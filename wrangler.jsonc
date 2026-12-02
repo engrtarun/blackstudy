@@ -12,9 +12,7 @@
     {
       "binding": "DB",
       "database_name": "blackstudy",
-      // Replace after `wrangler d1 create blackstudy`. Local development works
-      // with this placeholder because D1 is emulated in .wrangler/state.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "b6ce57d3-1568-401b-a657-4c32259601ec",
       "migrations_dir": "migrations"
     }
   ],
