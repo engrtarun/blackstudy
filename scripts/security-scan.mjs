@@ -8,7 +8,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const root = process.cwd();
-const scanRoots = ["src", "scripts", ".github", "next.config.ts", "wrangler.jsonc"];
+// `skills/` is vendored third-party content (see skills/registry.json) — it
+// belongs in the tripwire, not outside it. Markdown is covered by the manual
+// SEC-7.6 review because these rules only understand executable formats.
+const scanRoots = ["src", "scripts", ".github", "skills", "next.config.ts", "wrangler.jsonc"];
 const skip = new Set(["node_modules", ".next", ".open-next", ".wrangler", ".git", "dist"]);
 
 const failures = [];
@@ -49,10 +52,7 @@ const rules = [
   { id: "assigned-secret", re: /\b(password|secret|token|api[_-]?key)\s*[:=]\s*["'][^"'\s]{12,}["']/i, message: "Possible hardcoded credential" },
 ];
 
-const allowedEnv = new Set([
-  "NEXT_PUBLIC_SITE_URL",
-  "NEXT_PUBLIC_TURNSTILE_SITE_KEY",
-]);
+const allowedEnv = new Set(["NEXT_PUBLIC_SITE_URL"]);
 
 for (const file of files) {
   const rel = relative(root, file);
