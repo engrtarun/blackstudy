@@ -8,6 +8,8 @@
 A shared study library for notes, previous-year papers, videos, and reference
 material. Built for a small group of students, not for a college ERP.
 
+**Live:** <https://blackstudy.poco-tarundilwal.workers.dev>
+
 The design is a dark editorial reading room: deep ink surfaces, Instrument
 Serif headlines, Geist body text, and a single acid-lime accent used only for
 action and state. No dashboards full of widgets, no infinite card grids.
@@ -118,7 +120,8 @@ in Cloudflare and GitHub Actions secrets.
 
 ## Deployment
 
-Cloudflare Workers + D1. The full runbook is in
+Cloudflare Workers + D1. Production is live at
+<https://blackstudy.poco-tarundilwal.workers.dev>; the full runbook is in
 `docs/deployment.md`. The short version:
 
 ```bash

@@ -3,7 +3,9 @@
 The order is deliberate: a small library that is genuinely usable beats a large
 one that is half-connected. Dates are targets, not promises.
 
-## v0.1 — Foundation (current)
+## v0.1 — Foundation (shipped)
+
+Live: <https://blackstudy.poco-tarundilwal.workers.dev>
 
 - [x] Next.js 16 + Tailwind 4 + TypeScript
 - [x] Cloudflare Workers + D1 + Drizzle wiring
@@ -16,7 +18,7 @@ one that is half-connected. Dates are targets, not promises.
 - [x] Admin moderation panel
 - [x] Exam schedule with first-party PDF viewer
 - [x] Playwright smoke tests
-- [ ] Cloudflare deployment runbook
+- [x] Cloudflare deployment runbook
 
 ## v0.2 — Library quality
 
@@ -33,7 +35,7 @@ one that is half-connected. Dates are targets, not promises.
 - [ ] Contributor credit pages
 - [ ] "Request this subject" workflow
 - [ ] Weekly catalog health check (broken links)
-- [ ] Turnstile enforced in production
+- [x] Turnstile enforced in production
 
 ## v1.0 — Launch
 

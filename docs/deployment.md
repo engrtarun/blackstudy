@@ -5,6 +5,20 @@ no container in production: `bun run deploy` builds the OpenNext bundle and
 pushes it to Workers, with D1 as the database and static assets served from
 the same route.
 
+## Current production deployment
+
+| | |
+| --- | --- |
+| URL | <https://blackstudy.poco-tarundilwal.workers.dev> |
+| Worker | `blackstudy` |
+| D1 database | `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`) |
+| Deployed commit | `ebb9608` |
+| Last verified | 2026-12-02 |
+
+The production database is migrated but intentionally not seeded. The catalog
+starts empty; content arrives through approved contributions or an explicit
+seed run.
+
 ## One-time setup
 
 1. **Cloudflare account + API token.** Token needs `Account:Workers Scripts
@@ -47,7 +61,7 @@ the same route.
    - secret `CLOUDFLARE_API_TOKEN`
    - secret `CLOUDFLARE_ACCOUNT_ID`
    - variable `DEPLOY_ENABLED=true`
-   - variable `SITE_URL=https://your-production-origin`
+   - variable `SITE_URL=https://blackstudy.poco-tarundilwal.workers.dev`
 
    The public Turnstile site key lives in `wrangler.jsonc`; do not duplicate it
    as a GitHub secret. `TURNSTILE_SECRET_KEY` is a Worker secret and is not
@@ -72,7 +86,8 @@ the workflow verifies the commit but skips the deploy job.
 For a manual production deploy from an authenticated machine:
 
 ```bash
-export NEXT_PUBLIC_SITE_URL="https://your-production-origin"
+export NEXT_PUBLIC_SITE_URL="https://blackstudy.poco-tarundilwal.workers.dev"
+# PowerShell: $env:NEXT_PUBLIC_SITE_URL="https://blackstudy.poco-tarundilwal.workers.dev"
 bun run db:migrate:remote
 bun run deploy
 ```
@@ -82,13 +97,18 @@ apply migrations; run `db:migrate:remote` first.
 
 ## Turnstile
 
+The production widget already exists for
+`blackstudy.poco-tarundilwal.workers.dev`, and its public site key is in
+`wrangler.jsonc` `vars.TURNSTILE_SITE_KEY`.
+
 1. Create a widget in the Cloudflare dashboard (Turnstile → Add widget) for
    the production hostname.
 2. Put the **site key** in `wrangler.jsonc` `vars.TURNSTILE_SITE_KEY` and
    redeploy. The form renders the widget only when this value is non-empty.
 3. Put the **secret key** in `wrangler secret put TURNSTILE_SECRET_KEY`.
-4. Confirm the deployed `/contribute` page contains
-   `class="cf-turnstile"` and a successful submission is accepted.
+4. Confirm the deployed `/contribute` page loads the Turnstile script and
+   injects `input[name="cf-turnstile-response"]`. The script is added
+   client-side, so verify in a browser, not with a plain `curl` of the HTML.
 
 The site key is public by design. Never store it with `wrangler secret put`,
 and never put `TURNSTILE_SECRET_KEY` in `wrangler.jsonc`, `.env.example`, or a
@@ -101,9 +121,9 @@ GitHub Actions variable.
       (`next.config.ts`, area 10 of `docs/security/security-checklist.md`).
 - [ ] Enable Cloudflare HSTS on the custom domain.
 - [ ] Set up D1 backups (dashboard → database → Backups).
-- [ ] Verify `/exams/calendar` returns `text/calendar` with
+- [x] Verify `/exams/calendar` returns `text/calendar` with
       `TZID=Asia/Kolkata` on the real origin.
-- [ ] Confirm the Worker name is `blackstudy` and the D1 binding points at
+- [x] Confirm the Worker name is `blackstudy` and the D1 binding points at
       database `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`).
 
 ## Rollback
