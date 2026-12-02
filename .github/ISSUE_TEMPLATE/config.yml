@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/engrtarun/blackstudy/security/advisories/new
+    about: Report a vulnerability privately. Never post secrets in a public issue.
+  - name: Read the content policy first
+    url: https://github.com/engrtarun/blackstudy/blob/main/docs/CONTENT-POLICY.md
+    about: What can be linked, what cannot, and how takedown works.
+  - name: Contribution guide
+    url: https://github.com/engrtarun/blackstudy/blob/main/CONTRIBUTING.md
+    about: Setup, pull request conventions, and the verification gate.

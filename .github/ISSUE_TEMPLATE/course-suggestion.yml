@@ -1,0 +1,50 @@
+name: Course or subject suggestion
+description: Ask for a course, university, semester, or subject that is missing.
+title: "[Course] "
+labels: ["content", "course", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this when the catalog is missing a whole course or subject. If you
+        already have a specific link, use **Add a resource** instead.
+  - type: input
+    id: programme
+    attributes:
+      label: Programme
+      placeholder: BCA
+    validations:
+      required: true
+  - type: input
+    id: university
+    attributes:
+      label: University / board
+      placeholder: GGSIPU
+  - type: input
+    id: semester
+    attributes:
+      label: Semester(s)
+      placeholder: 3 and 4
+  - type: input
+    id: subjects
+    attributes:
+      label: Subject names and codes
+      description: Comma-separated is fine.
+      placeholder: DBMS (BCA-301), Operating Systems (BCA-302)
+    validations:
+      required: true
+  - type: input
+    id: syllabus
+    attributes:
+      label: Official syllabus URL (optional)
+      placeholder: https://example.edu/syllabus.pdf
+  - type: textarea
+    id: material
+    attributes:
+      label: What material exists?
+      description: Notes, papers, labs, videos — and where you usually find them.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Electives, university-specific rules, or a correction to the catalog.

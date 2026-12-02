@@ -1,0 +1,12 @@
+* @engrtarun
+
+# Security-sensitive paths need the maintainer's review.
+/src/db/ @engrtarun
+/migrations/ @engrtarun
+/src/lib/security.ts @engrtarun
+/src/lib/actions/ @engrtarun
+/src/app/admin/ @engrtarun
+/docs/security/ @engrtarun
+/.github/ @engrtarun
+/wrangler.jsonc @engrtarun
+/next.config.ts @engrtarun

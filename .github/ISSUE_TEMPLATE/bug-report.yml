@@ -1,0 +1,53 @@
+name: Bug report
+description: A page, link, filter, or form is broken or shows the wrong thing.
+title: "[Bug] "
+labels: ["type: bug", "needs triage"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page URL
+      placeholder: https://blackstudy.example/library/dbms-normalisation
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the exact error text if there is one. Do not paste secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open /library
+        2. Filter semester 3
+        3. Click a paper
+        4. The page returns 404
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - Desktop
+        - Laptop
+        - Tablet
+        - Phone
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 142, Safari iOS 18
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or context
+      description: Drag images in, or add console output with secrets removed.

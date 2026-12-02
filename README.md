@@ -1,5 +1,10 @@
 # BlackStudy
 
+[![CI](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml)
+[![Security](https://github.com/engrtarun/blackstudy/actions/workflows/security.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C8F169.svg)](LICENSE)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-8AB8A0.svg)](CONTRIBUTING.md)
+
 A shared study library for notes, previous-year papers, videos, and reference
 material. Built for a small group of students, not for a college ERP.
 
@@ -78,6 +83,18 @@ seed/                 demonstration data (safe to replace)
 docs/                 architecture, design, deployment, security
 skills/               vendored working skills for future contributors
 ```
+
+## Contribute
+
+This is an open catalog. You do not need to write code to help: use the
+**Add a resource** or **Course suggestion** issue form for any programme,
+university, or semester. A maintainer reviews the link and the copyright
+position before it appears.
+
+- [Contributing guide](CONTRIBUTING.md)
+- [Content policy](docs/CONTENT-POLICY.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## Security
 

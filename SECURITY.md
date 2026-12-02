@@ -12,10 +12,10 @@ payments, or AI must go through the security gate below before it ships.
 
 ## Reporting a vulnerability
 
-Do **not** open a public issue for a suspected vulnerability. Send a private
-report to the maintainer (GitHub security advisory on this repository is the
-preferred channel). Include reproduction steps and impact. Do not include real
-secrets, other people's data, or destructive proof-of-concepts.
+Do **not** open a public issue for a suspected vulnerability. Use the GitHub
+security advisory on this repository, or email **engr.tarundilwal@gmail.com**.
+Include reproduction steps and impact. Do not include real secrets, other
+people's data, or destructive proof-of-concepts.
 
 ## Security gate (mandatory for every change)
 

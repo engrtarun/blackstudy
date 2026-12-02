@@ -1,0 +1,97 @@
+name: Add a resource
+description: Suggest notes, a question paper, a video, or reference material for any course.
+title: "[Resource] "
+labels: ["content", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You do not need a GitHub account beyond opening this issue. A maintainer
+        will review the link before it appears in the library.
+
+        Do **not** upload copyrighted files. Link to the public source.
+        Read [the content policy](https://github.com/engrtarun/blackstudy/blob/main/docs/CONTENT-POLICY.md).
+  - type: input
+    id: programme
+    attributes:
+      label: Programme / course
+      description: For example, BCA, B.Sc. Computer Science, B.Tech CSE.
+      placeholder: BCA
+    validations:
+      required: true
+  - type: input
+    id: university
+    attributes:
+      label: University or board
+      placeholder: Guru Gobind Singh Indraprastha University
+  - type: dropdown
+    id: semester
+    attributes:
+      label: Semester
+      options:
+        - "1"
+        - "2"
+        - "3"
+        - "4"
+        - "5"
+        - "6"
+        - "7"
+        - "8"
+        - Not semester-based
+    validations:
+      required: true
+  - type: input
+    id: subject
+    attributes:
+      label: Subject
+      description: Include the subject code if you know it.
+      placeholder: Database Management Systems (BCA-301)
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Resource type
+      options:
+        - Notes
+        - Previous-year question paper
+        - Practice paper
+        - YouTube video or playlist
+        - Reference website or book
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Public URL
+      description: A direct http(s) link to the source. No shortened or affiliate links.
+      placeholder: https://example.edu/notes.pdf
+    validations:
+      required: true
+  - type: input
+    id: topic
+    attributes:
+      label: Chapter or topic
+      placeholder: Unit 3 — Normalisation and SQL joins
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is this useful?
+      description: One or two sentences. What does it cover well?
+      placeholder: Clear worked examples for BCNF and 3NF with previous-year questions.
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Credit name (optional)
+      description: The display name you want shown as the contributor.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: The link is publicly accessible and I am not uploading copyrighted material.
+          required: true
+        - label: This is not someone's private data, a paywalled file, or an affiliate link.
+          required: true
