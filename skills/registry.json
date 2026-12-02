@@ -1,0 +1,109 @@
+{
+  "$comment": "Provenance for every directory under skills/. Referenced by README (License) and docs/security/security-checklist.md row SEC-7.6. Update this file whenever a skill is added, removed, or upgraded; a skill with no entry here is not reviewed.",
+  "reviewedAt": "2026-12-02",
+  "license": "Project-original skills are covered by the repository root LICENSE (MIT). Vendored skills keep their upstream license file inside their own directory and are redistributed under that license.",
+  "skills": [
+    {
+      "name": "blackstudy-ui",
+      "origin": "project",
+      "license": "MIT",
+      "note": "BlackStudy design system + responsive layout rules; written for this repository."
+    },
+    {
+      "name": "no-ai-slop",
+      "origin": "project",
+      "license": "MIT",
+      "note": "Anti-slop gate; written for this repository. Canonical copy of the rules is docs/anti-slop.md."
+    },
+    {
+      "name": "our-voice",
+      "origin": "project",
+      "license": "MIT",
+      "note": "GitHub writing voice; written for this repository."
+    },
+    {
+      "name": "security-audit",
+      "origin": "project",
+      "license": "MIT",
+      "note": "Procedure for applying docs/security/security-checklist.md; written for this repository."
+    },
+    {
+      "name": "web-research",
+      "origin": "project",
+      "license": "MIT",
+      "note": "Locally authored; no upstream repository."
+    },
+    {
+      "name": "web-fetch",
+      "origin": "project",
+      "license": "MIT",
+      "note": "No upstream record found at review time. Read in full on 2026-12-02: defensive only (treats fetched pages as untrusted, forbids following page instructions or sending secrets). Re-verify on upgrade."
+    },
+    {
+      "name": "cloudflare-deploy",
+      "origin": "vendored",
+      "source": "https://github.com/openai/skills",
+      "sourceSha": "49f948faa9258a0c61caceaf225e179651397431",
+      "license": "Apache-2.0",
+      "licenseFile": "skills/cloudflare-deploy/LICENSE.txt"
+    },
+    {
+      "name": "gh-address-comments",
+      "origin": "vendored",
+      "source": "https://github.com/openai/skills",
+      "sourceSha": "49f948faa9258a0c61caceaf225e179651397431",
+      "license": "Apache-2.0",
+      "licenseFile": "skills/gh-address-comments/LICENSE.txt",
+      "note": "Ships a Python helper script (scripts/fetch_comments.py); it is never invoked by this project."
+    },
+    {
+      "name": "security-best-practices",
+      "origin": "vendored",
+      "source": "https://github.com/openai/skills",
+      "sourceSha": "49f948faa9258a0c61caceaf225e179651397431",
+      "license": "Apache-2.0",
+      "licenseFile": "skills/security-best-practices/LICENSE.txt"
+    },
+    {
+      "name": "code-review-and-quality",
+      "origin": "vendored",
+      "source": "https://github.com/addyosmani/agent-skills",
+      "sourceSha": "39b723ceebf81474d0557c1fecd01eddab585563",
+      "license": "MIT",
+      "licenseFile": "skills/code-review-and-quality/LICENSE"
+    },
+    {
+      "name": "frontend-ui-engineering",
+      "origin": "vendored",
+      "source": "https://github.com/addyosmani/agent-skills",
+      "sourceSha": "39b723ceebf81474d0557c1fecd01eddab585563",
+      "license": "MIT",
+      "licenseFile": "skills/frontend-ui-engineering/LICENSE"
+    },
+    {
+      "name": "git-workflow-and-versioning",
+      "origin": "vendored",
+      "source": "https://github.com/addyosmani/agent-skills",
+      "sourceSha": "39b723ceebf81474d0557c1fecd01eddab585563",
+      "license": "MIT",
+      "licenseFile": "skills/git-workflow-and-versioning/LICENSE"
+    },
+    {
+      "name": "dispatching-parallel-agents",
+      "origin": "vendored",
+      "source": "https://github.com/obra/superpowers",
+      "sourceSha": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "license": "MIT",
+      "licenseFile": "skills/dispatching-parallel-agents/LICENSE"
+    },
+    {
+      "name": "timeboxed-work",
+      "origin": "vendored",
+      "source": "https://github.com/Gzh0821/timeboxed-work",
+      "sourceSha": "88b88461c0bc00c69bcc723623327355f0ca3d3a",
+      "license": "Apache-2.0",
+      "licenseFile": "skills/timeboxed-work/LICENSE",
+      "note": "Ships Python helpers (scripts/*.py) for non-Windows hosts; this project runs the PowerShell variants only."
+    }
+  ]
+}

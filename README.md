@@ -128,10 +128,17 @@ bun run db:migrate:remote
 bun run deploy
 ```
 
-Then add `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `RATE_LIMIT_SALT`, and the
-Turnstile keys with `wrangler secret put`.
+Then add `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `RATE_LIMIT_SALT`, and
+`TURNSTILE_SECRET_KEY` with `wrangler secret put`. Set the public
+`TURNSTILE_SITE_KEY` as a normal Worker variable in `wrangler.jsonc` `vars`
+(never as a secret), and set `NEXT_PUBLIC_SITE_URL` to the production origin
+for the build.
 
 ## License
 
-Private project. Third-party skill sources and their licenses are listed in
-`skills/registry.json`.
+MIT — see [LICENSE](LICENSE).
+
+The `skills/` directory is a mix: skills written for this repository are
+covered by that license, and vendored third-party skills keep their own
+upstream license file inside their directory. Every entry — source repository,
+commit, and license — is listed in [`skills/registry.json`](skills/registry.json).
