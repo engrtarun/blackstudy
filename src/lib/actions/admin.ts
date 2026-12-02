@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { contributions, resources, reviews, subjects } from "@/db/schema";
 import { purgeHiddenContent } from "@/db/queries";
@@ -102,10 +102,14 @@ export async function decideContribution(formData: FormData) {
   }
 
   if (parsed.data.decision === "reject") {
-    await db
+    // The status predicate makes rejection a one-way claim: a second admin
+    // (or a double submit) cannot overwrite a decision that already landed.
+    const rejected = await db
       .update(contributions)
       .set({ status: "rejected", reviewedAt: new Date().toISOString() })
-      .where(and(eq(contributions.id, contribution.id), eq(contributions.status, "pending")));
+      .where(and(eq(contributions.id, contribution.id), eq(contributions.status, "pending")))
+      .returning({ id: contributions.id });
+    if (rejected.length === 0) redirect("/admin/contributions?error=missing");
     revalidatePath("/admin/contributions");
     revalidatePath("/admin");
     redirect("/admin/contributions?done=rejected");
@@ -122,13 +126,30 @@ export async function decideContribution(formData: FormData) {
     .limit(1);
   if (!subject) redirect("/admin/contributions?error=subject");
 
-  const resourceId = crypto.randomUUID();
+  // Claim the pending row before inserting anything. D1 serialises writes, so
+  // exactly one concurrent request can move the row out of `pending`; the
+  // losers see zero returned rows and stop before creating a resource.
+  const resourceId = `contribution-${contribution.id}`;
+  const now = new Date().toISOString();
+  const claimed = await db
+    .update(contributions)
+    .set({ status: "approved", publishedResourceId: resourceId, reviewedAt: now })
+    .where(
+      and(
+        eq(contributions.id, contribution.id),
+        eq(contributions.status, "pending"),
+        isNull(contributions.publishedResourceId),
+      ),
+    )
+    .returning({ id: contributions.id });
+
+  if (claimed.length === 0) redirect("/admin/contributions?error=missing");
+
   const base = slugify(contribution.title) || "resource";
   const slug = `${base}-${crypto.randomUUID().slice(0, 6)}`;
-  const now = new Date().toISOString();
 
-  await db.batch([
-    db.insert(resources).values({
+  try {
+    await db.insert(resources).values({
       id: resourceId,
       slug,
       kind: contribution.kind,
@@ -144,12 +165,22 @@ export async function decideContribution(formData: FormData) {
       featured: false,
       createdAt: now,
       updatedAt: now,
-    }),
-    db
+    });
+  } catch {
+    // Roll the claim back so the suggestion stays actionable instead of being
+    // marked approved with no published resource.
+    await db
       .update(contributions)
-      .set({ status: "approved", publishedResourceId: resourceId, reviewedAt: now })
-      .where(and(eq(contributions.id, contribution.id), eq(contributions.status, "pending"))),
-  ]);
+      .set({ status: "pending", publishedResourceId: null, reviewedAt: null })
+      .where(
+        and(
+          eq(contributions.id, contribution.id),
+          eq(contributions.status, "approved"),
+          eq(contributions.publishedResourceId, resourceId),
+        ),
+      );
+    redirect("/admin/contributions?error=save");
+  }
 
   revalidatePath("/");
   revalidatePath("/library");

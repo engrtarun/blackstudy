@@ -15,31 +15,50 @@ the same route.
    ```
    `wrangler.jsonc` already binds `blackstudy` with its production
    `database_id`; only change it if you create a different database.
-3. **Apply schema and seed:**
+3. **Apply schema (and only then, optionally, seed):**
    ```bash
    bun run db:migrate:remote
    bun run db:seed:remote     # demonstration data; skip for a fresh catalog
    ```
+   Never run the demo seed against a database that already holds real
+   contributions or reviews. Check `wrangler d1 execute blackstudy --remote
+   --command "SELECT ..."` before migrating if the database is not empty.
 4. **Set secrets** (never commit these; `wrangler secret put` prompts for the
    value):
    ```bash
    bunx wrangler secret put ADMIN_PASSWORD
    bunx wrangler secret put ADMIN_SESSION_SECRET   # long random string
    bunx wrangler secret put RATE_LIMIT_SALT        # long random string
-   bunx wrangler secret put TURNSTILE_SITE_KEY     # optional, see below
    bunx wrangler secret put TURNSTILE_SECRET_KEY
    ```
-   Without `ADMIN_PASSWORD` the admin panel is disabled rather than exposed.
-5. **Environment variables** in `wrangler.jsonc` or the dashboard:
-   `NEXT_PUBLIC_SITE_URL` (canonical origin, used by sitemap/canonical tags).
-   The Turnstile site key is read at runtime as `TURNSTILE_SITE_KEY` (step 4).
+   Without `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` the admin panel is
+   disabled rather than exposed. Without `TURNSTILE_SECRET_KEY` public writing
+   fails closed in production.
+5. **Set public Worker variables** in `wrangler.jsonc` (`vars`) or the
+   dashboard:
+   - `TURNSTILE_SITE_KEY` — the public site key from the Turnstile widget. It
+     is embedded in the form HTML, so it belongs in `vars`, **not** in
+     `wrangler secret put`. The matching `TURNSTILE_SECRET_KEY` stays a secret.
+   - `NEXT_PUBLIC_SITE_URL` — the canonical origin, used by the sitemap,
+     canonical tags, and Open Graph metadata. It is read at build time, so set
+     it in the build environment as well as in the Worker vars when using the
+     CLI.
+6. **GitHub Actions (optional, recommended).** The deploy workflow reads:
+   - secret `CLOUDFLARE_API_TOKEN`
+   - secret `CLOUDFLARE_ACCOUNT_ID`
+   - variable `DEPLOY_ENABLED=true`
+   - variable `SITE_URL=https://your-production-origin`
+
+   The public Turnstile site key lives in `wrangler.jsonc`; do not duplicate it
+   as a GitHub secret. `TURNSTILE_SECRET_KEY` is a Worker secret and is not
+   passed through the workflow.
 
 ## Deploy order (matters)
 
 Config first, push second. Every setting the first workflow run needs —
-secrets, env vars, Pages/Workers enablement — must exist before the first
-`main` push, or that run fails. If it does: fix the config, re-run the
-workflow, do not re-push.
+secrets, env vars, Workers enablement — must exist before the first `main`
+push, or that run fails. If it does: fix the config, re-run the workflow, do
+not re-push.
 
 ```bash
 bun run verify && bun run test:e2e   # local gate
@@ -47,8 +66,33 @@ git push origin main                 # CI re-runs the same gates
 ```
 
 CI (`.github/workflows/deploy.yml`) deploys only after lint, typecheck,
-security scan, audit, and build pass. Turnstile keys are absent in CI, and
-the check fails closed in production — see `docs/security/threat-model.md`.
+security scan, audit, build, and E2E pass. If `DEPLOY_ENABLED` is not `true`,
+the workflow verifies the commit but skips the deploy job.
+
+For a manual production deploy from an authenticated machine:
+
+```bash
+export NEXT_PUBLIC_SITE_URL="https://your-production-origin"
+bun run db:migrate:remote
+bun run deploy
+```
+
+`bun run deploy` runs the OpenNext build and `wrangler deploy`. It does not
+apply migrations; run `db:migrate:remote` first.
+
+## Turnstile
+
+1. Create a widget in the Cloudflare dashboard (Turnstile → Add widget) for
+   the production hostname.
+2. Put the **site key** in `wrangler.jsonc` `vars.TURNSTILE_SITE_KEY` and
+   redeploy. The form renders the widget only when this value is non-empty.
+3. Put the **secret key** in `wrangler secret put TURNSTILE_SECRET_KEY`.
+4. Confirm the deployed `/contribute` page contains
+   `class="cf-turnstile"` and a successful submission is accepted.
+
+The site key is public by design. Never store it with `wrangler secret put`,
+and never put `TURNSTILE_SECRET_KEY` in `wrangler.jsonc`, `.env.example`, or a
+GitHub Actions variable.
 
 ## After the first deploy
 
@@ -57,7 +101,10 @@ the check fails closed in production — see `docs/security/threat-model.md`.
       (`next.config.ts`, area 10 of `docs/security/security-checklist.md`).
 - [ ] Enable Cloudflare HSTS on the custom domain.
 - [ ] Set up D1 backups (dashboard → database → Backups).
-- [ ] Verify `/exams/calendar` returns `text/calendar` on the real origin.
+- [ ] Verify `/exams/calendar` returns `text/calendar` with
+      `TZID=Asia/Kolkata` on the real origin.
+- [ ] Confirm the Worker name is `blackstudy` and the D1 binding points at
+      database `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`).
 
 ## Rollback
 
