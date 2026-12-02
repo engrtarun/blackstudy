@@ -1,26 +1,230 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-ink: #0b0d0c;
+  --color-forest: #111512;
+  --color-card: #171c18;
+  --color-line: #2a2b28;
+  --color-paper: #f1f0e8;
+  --color-muted: #96958f;
+  --color-lime: #c8f169;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-display), "Iowan Old Style", Georgia, serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-ink);
+  }
+
+  body {
+    background-color: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-sans);
+    font-synthesis-weight: none;
+    line-height: 1.6;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: var(--color-lime);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-lime);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .field {
+    width: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-forest);
+    padding: 0.7rem 0.85rem;
+    color: var(--color-paper);
+    font-size: 0.9375rem;
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .field::placeholder {
+    color: color-mix(in oklab, var(--color-muted) 70%, transparent);
+  }
+
+  .field:hover {
+    border-color: color-mix(in oklab, var(--color-line) 60%, var(--color-muted));
+  }
+
+  .field:focus {
+    border-color: var(--color-lime);
+    outline: none;
+    background-color: var(--color-card);
+  }
+
+  .field[aria-invalid="true"] {
+    border-color: #e08b7a;
+  }
+
+  .prose-editorial {
+    font-size: 1.0625rem;
+    line-height: 1.75;
+    color: color-mix(in oklab, var(--color-paper) 88%, var(--color-muted));
+  }
+
+  .prose-editorial > * + * {
+    margin-top: 1.15em;
+  }
+
+  .prose-editorial h2 {
+    margin-top: 2.4em;
+    font-family: var(--font-serif);
+    font-size: 1.75rem;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--color-paper);
+  }
+
+  .prose-editorial h3 {
+    margin-top: 1.9em;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--color-paper);
+  }
+
+  .prose-editorial a {
+    color: var(--color-lime);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .prose-editorial ul,
+  .prose-editorial ol {
+    padding-left: 1.25rem;
+  }
+
+  .prose-editorial ul {
+    list-style: disc;
+  }
+
+  .prose-editorial ol {
+    list-style: decimal;
+  }
+
+  .prose-editorial li + li {
+    margin-top: 0.4em;
+  }
+
+  .prose-editorial li::marker {
+    color: var(--color-lime);
+  }
+
+  .prose-editorial strong {
+    color: var(--color-paper);
+    font-weight: 590;
+  }
+
+  .prose-editorial blockquote {
+    border-left: 2px solid var(--color-lime);
+    padding-left: 1rem;
+    font-family: var(--font-serif);
+    font-size: 1.2rem;
+    font-style: italic;
+    color: var(--color-paper);
+  }
+}
+
+@utility dot-grid {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--color-line) 85%, transparent) 0.75px,
+    transparent 0.75px
+  );
+  background-size: 22px 22px;
+}
+
+@utility text-pretty {
+  text-wrap: pretty;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 620ms var(--ease-out-soft) both;
+  }
+
+  .rise-late {
+    animation: rise 620ms var(--ease-out-soft) 120ms both;
+  }
+
+  .rise-later {
+    animation: rise 620ms var(--ease-out-soft) 240ms both;
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
 }

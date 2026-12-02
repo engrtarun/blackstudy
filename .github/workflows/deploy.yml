@@ -14,8 +14,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Full CI: install, lint, typecheck, security scan, dependency audit,
+  # production build, then e2e. Reusing ci.yml keeps one definition of
+  # "verified" instead of duplicating the steps.
+  verify:
+    name: verify
+    uses: ./.github/workflows/ci.yml
+
   deploy:
     name: deploy
+    needs: verify
     if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -44,5 +52,4 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.SITE_URL }}
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           NEXT_TELEMETRY_DISABLED: "1"

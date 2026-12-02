@@ -1,9 +1,12 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  # Runs on its own for pull requests. Pushes to main are verified by
+  # deploy.yml, which calls this workflow as its `verify` job — keeping a
+  # `push` trigger here too would give both runs the same concurrency group
+  # and cancel each other.
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read

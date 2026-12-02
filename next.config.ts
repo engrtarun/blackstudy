@@ -19,6 +19,9 @@ const contentSecurityPolicy = [
   "font-src 'self' data:",
   "connect-src 'self' https://challenges.cloudflare.com",
   "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
+  // pdf.js spawns its worker from a same-origin URL; blob: covers the
+  // fallback path when the module URL worker cannot be constructed.
+  "worker-src 'self' blob:",
   "upgrade-insecure-requests",
 ].join("; ");
 

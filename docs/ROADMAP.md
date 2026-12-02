@@ -8,13 +8,14 @@ one that is half-connected. Dates are targets, not promises.
 - [x] Next.js 16 + Tailwind 4 + TypeScript
 - [x] Cloudflare Workers + D1 + Drizzle wiring
 - [x] Security gate, threat model, CI, contribution templates
-- [ ] Design tokens, shell, and responsive navigation
-- [ ] D1 schema, migrations, and demonstration seed
-- [ ] Catalog: home, library, filters, detail pages
-- [ ] Reviews with display name (no accounts)
-- [ ] Moderated link contributions
-- [ ] Admin moderation panel
-- [ ] Playwright smoke tests
+- [x] Design tokens, shell, and responsive navigation
+- [x] D1 schema, migrations, and demonstration seed
+- [x] Catalog: home, library, filters, detail pages
+- [x] Reviews with display name (no accounts)
+- [x] Moderated link contributions
+- [x] Admin moderation panel
+- [x] Exam schedule with first-party PDF viewer
+- [x] Playwright smoke tests
 - [ ] Cloudflare deployment runbook
 
 ## v0.2 — Library quality

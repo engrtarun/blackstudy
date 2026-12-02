@@ -16,6 +16,12 @@
       "migrations_dir": "migrations"
     }
   ],
+  "vars": {
+    // Public Turnstile site key. It is embedded in the form markup, so it is a
+    // normal Worker variable, never a secret. Leave empty to disable the widget;
+    // TURNSTILE_SECRET_KEY stays a secret and is verified server-side.
+    "TURNSTILE_SITE_KEY": ""
+  },
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",

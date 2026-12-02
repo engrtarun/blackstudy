@@ -51,3 +51,6 @@ AUDIT.local.md
 
 # local SQLite / D1 scratch data
 /data/
+
+# Agent scratch pad (todo-tracker skill); not project content
+/TODO.md

@@ -73,6 +73,8 @@ Then fill `change-review-template.md`. No merge with open Critical/High.
 | SEC-5.5 | Medium | No open redirects. No `redirect`/`next` parameter is trusted. | Grep `redirect(`. |
 | SEC-5.6 | High | Errors are generic to users; stack traces/paths never rendered. | Force an action error; inspect UI. |
 | SEC-5.7 | Medium | Request body limits: review ≤ 600 chars, contribution ≤ 2 KB, name ≤ 40. | Zod limits; D1 row sizes. |
+| SEC-5.8 | High | PDF rendering is hardened: scripting/XFA off, same-origin worker, CSP `worker-src 'self' blob:`. The date-sheet PDF is a pinned first-party asset (sha256 in `src/data/exams.ts`). | Open `/exams`, confirm no network calls beyond `public/exams/`, check CSP header. |
+| SEC-5.9 | Medium | PDF and `.ics` downloads are same-origin static files with `Content-Disposition` and `nosniff`; no user-controlled file path anywhere. | `GET /exams/calendar` returns `text/calendar`; download link points at `/exams/*`. |
 
 ## 6. Abuse protection
 

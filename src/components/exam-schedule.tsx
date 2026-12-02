@@ -1,0 +1,268 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarPlus, ChevronRight, FileText } from "lucide-react";
+import {
+  countdownLabel,
+  focusIndex,
+  formatClock,
+  formatExamDate,
+  formatWeekday,
+  paperDateTime,
+  paperPhase,
+  type ExamPaper,
+  type ExamSession,
+} from "@/data/exams";
+import { useNow } from "@/lib/use-now";
+import { cn } from "@/lib/utils";
+
+function StatusChip({ phase, label }: { phase: "upcoming" | "live" | "done"; label: string }) {
+  if (phase === "live") {
+    return (
+      <span className="label inline-flex items-center gap-1.5 rounded-full bg-lime px-2.5 py-1 text-ink">
+        <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-ink" />
+        In progress
+      </span>
+    );
+  }
+  if (phase === "done") {
+    return <span className="label rounded-full border border-line px-2.5 py-1 text-muted/70">{label}</span>;
+  }
+  return <span className="label rounded-full border border-paper/25 px-2.5 py-1 text-paper/80">{label}</span>;
+}
+
+function Countdown({ paper }: { paper: ExamPaper }) {
+  const [seconds, setSeconds] = useState<number | null>(null);
+  const target = paperDateTime(paper, "start");
+
+  // 1s tick. The parent only mounts this while the paper is upcoming, so no
+  // phase branch is needed here — unmount is the phase change.
+  useEffect(() => {
+    const tick = () => setSeconds(Math.max(0, target - Date.now()));
+    // Defer the first read past hydration (same reason as useNow).
+    const frame = window.requestAnimationFrame(tick);
+    const id = window.setInterval(tick, 1000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearInterval(id);
+    };
+  }, [target]);
+
+  if (seconds === null) return null;
+  return (
+    <span className="font-mono text-sm tabular-nums text-lime" aria-label="Time until this paper starts">
+      {formatClock(seconds)}
+    </span>
+  );
+}
+
+function ScheduleRow({
+  paper,
+  index,
+  now,
+  focused,
+}: {
+  paper: ExamPaper;
+  index: number;
+  now: number;
+  focused: boolean;
+}) {
+  const phase = paperPhase(paper, now);
+  const label = countdownLabel(paper, now);
+
+  return (
+    <li
+      className={cn(
+        "relative border-t border-line transition-colors",
+        focused && phase === "upcoming" && "bg-forest/70",
+        phase === "done" && "opacity-55",
+      )}
+    >
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-5 sm:px-6">
+        {/* Date block — mono, tabular, the row's anchor on mobile */}
+        <div className="flex w-16 shrink-0 flex-col items-start">
+          <span className="font-mono text-xs text-muted/70">{formatWeekday(paper)}</span>
+          <span className="font-serif text-2xl leading-none text-paper">{formatExamDate(paper).split(" ")[0]}</span>
+          <span className="font-mono text-[0.6875rem] text-muted/70">
+            {formatExamDate(paper).split(" ").slice(1).join(" ")}
+          </span>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-mono text-[0.6875rem] text-muted">{paper.code}</span>
+            <StatusChip phase={phase} label={label} />
+          </div>
+          <h3 className="mt-1.5 text-base font-medium leading-snug text-paper">{paper.subject}</h3>
+          <p className="mt-1 font-mono text-xs text-muted/80">
+            {paper.start}–{paper.end} IST · {paper.durationMinutes} min · {paper.marks} marks
+          </p>
+          {focused && phase === "upcoming" ? (
+            <div className="mt-2.5">
+              <Countdown paper={paper} />
+            </div>
+          ) : null}
+        </div>
+
+        <span className="label ml-auto hidden shrink-0 text-muted/60 sm:block">
+          {String(index + 1).padStart(2, "0")}
+        </span>
+      </div>
+      {focused && phase === "upcoming" ? (
+        <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-lime" />
+      ) : null}
+    </li>
+  );
+}
+
+export function ExamSchedule({ session, documentHref }: { session: ExamSession; documentHref: string }) {
+  const now = useNow(30_000);
+  const railRef = useRef<HTMLDivElement>(null);
+  const [autoScrolled, setAutoScrolled] = useState(false);
+
+  const effectiveNow = now ?? Date.parse(`${session.papers[0].date}T00:00:00+05:30`);
+  const focus = useMemo(
+    () => focusIndex(session.papers, effectiveNow),
+    [session.papers, effectiveNow],
+  );
+  const focusedPaper = session.papers[focus];
+
+  // Slide the timeline rail to the active marker once, after hydration.
+  useEffect(() => {
+    if (autoScrolled || now === null || !railRef.current) return;
+    const rail = railRef.current;
+    const marker = rail.querySelector<HTMLElement>('[data-focus="true"]');
+    if (marker) {
+      rail.scrollLeft = marker.offsetLeft - rail.clientWidth / 2 + marker.clientWidth / 2;
+    }
+    setAutoScrolled(true);
+  }, [now, autoScrolled]);
+
+  const remaining = session.papers.filter((paper) => paperPhase(paper, effectiveNow) !== "done").length;
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-forest/40">
+      {/* Timeline rail: dates on a line, focus auto-advances as days pass */}
+      <div
+        ref={railRef}
+        className="flex gap-1 overflow-x-auto border-b border-line px-4 py-5 sm:px-6"
+        role="list"
+        aria-label="Exam timeline"
+      >
+        {session.papers.map((paper, index) => {
+          const phase = paperPhase(paper, effectiveNow);
+          const isFocus = index === focus;
+          return (
+            <div
+              key={paper.code}
+              role="listitem"
+              data-focus={isFocus ? "true" : "false"}
+              className={cn(
+                "flex min-w-24 flex-1 flex-col gap-2 border-t-2 pt-3 transition-colors",
+                isFocus ? "border-lime" : phase === "done" ? "border-line" : "border-paper/25",
+              )}
+            >
+              <span
+                className={cn(
+                  "font-mono text-[0.6875rem]",
+                  isFocus ? "text-lime" : "text-muted/70",
+                )}
+              >
+                {formatWeekday(paper)} {formatExamDate(paper).split(" ")[0]}
+              </span>
+              <span
+                className={cn(
+                  "text-xs leading-snug",
+                  isFocus ? "text-paper" : "text-muted",
+                  phase === "done" && "line-through decoration-line",
+                )}
+              >
+                {paper.subject.length > 26 ? `${paper.subject.slice(0, 24)}…` : paper.subject}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Focus strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-ink/60 px-4 py-4 sm:px-6">
+        <div className="min-w-0">
+          <p className="label text-muted/70">
+            {remaining === 0 ? "Schedule complete" : remaining === 1 ? "Last paper" : `${remaining} papers left`}
+          </p>
+          <p className="mt-1 truncate text-sm text-paper">
+            Next up: <span className="text-lime">{focusedPaper.subject}</span>
+            {remaining > 0 ? ` · ${countdownLabel(focusedPaper, effectiveNow)}` : ""}
+          </p>
+        </div>
+        <a
+          href={documentHref}
+          className="label inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-line px-3 py-2 text-muted transition-colors hover:border-paper/40 hover:text-paper"
+        >
+          <FileText className="size-3.5" aria-hidden />
+          Official PDF
+          <ChevronRight className="size-3" aria-hidden />
+        </a>
+      </div>
+
+      <ul aria-label="Exam schedule">
+        {session.papers.map((paper, index) => (
+          <ScheduleRow
+            key={paper.code}
+            paper={paper}
+            index={index}
+            now={effectiveNow}
+            focused={index === focus}
+          />
+        ))}
+      </ul>
+
+      <div className="border-t border-line px-4 py-4 sm:px-6">
+        <a
+          href="/exams/calendar"
+          className="label inline-flex items-center gap-2 text-lime underline underline-offset-4 hover:text-paper"
+        >
+          <CalendarPlus className="size-3.5" aria-hidden />
+          Add all papers to your calendar (.ics)
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** Small strip for the homepage: countdown to the next paper only. */
+export function ExamBanner({ session }: { session: ExamSession }) {
+  const now = useNow(30_000);
+  const effectiveNow = now ?? Date.parse(`${session.papers[0].date}T00:00:00+05:30`);
+  const focus = focusIndex(session.papers, effectiveNow);
+  const paper = session.papers[focus];
+  const phase = paperPhase(paper, effectiveNow);
+  const allDone = session.papers.every((item) => paperPhase(item, effectiveNow) === "done");
+
+  return (
+    <section className="border-b border-line bg-forest/40">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3.5 md:px-10">
+        <span className="label shrink-0 text-lime">
+          {allDone ? "Exams wrapped" : phase === "live" ? "Exam live now" : "Next exam"}
+        </span>
+        <p className="min-w-0 flex-1 truncate text-sm text-paper">
+          {allDone
+            ? `${session.label} is over. The date sheet stays available.`
+            : `${paper.subject} · ${formatExamDate(paper)} · ${paper.start} IST`}
+        </p>
+        {!allDone ? (
+          <span className="label shrink-0 text-muted">
+            {phase === "live" ? "In progress" : countdownLabel(paper, effectiveNow)}
+          </span>
+        ) : null}
+        <a
+          href="/exams"
+          className="label inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-line px-2.5 py-1.5 text-paper transition-colors hover:border-paper/40"
+        >
+          Open schedule
+          <ChevronRight className="size-3" aria-hidden />
+        </a>
+      </div>
+    </section>
+  );
+}
