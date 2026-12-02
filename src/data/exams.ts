@@ -5,6 +5,9 @@
 export type ExamPaper = {
   code: string;
   subject: string;
+  /** Slug of the catalog subject this paper belongs to, when the subject
+   *  exists in the catalog (used by homepage subject cards). */
+  subjectSlug?: string;
   /** ISO local date, YYYY-MM-DD */
   date: string;
   /** 24h HH:MM */
@@ -54,11 +57,11 @@ export const examSessions: ExamSession[] = [
     label: "BCA III Semester, December 2026",
     timeZone: "Asia/Kolkata",
     papers: [
-      { code: "0322301", subject: "Probability & Statistics", date: "2026-12-05", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322302", subject: "Database Management Systems", date: "2026-12-08", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322303", subject: "Python Programming", date: "2026-12-10", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322304", subject: "Software Engineering", date: "2026-12-12", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322305", subject: "Basics of Data Analytics Using Spreadsheet", date: "2026-12-15", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322301", subject: "Probability & Statistics", subjectSlug: "probability-statistics", date: "2026-12-05", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322302", subject: "Database Management Systems", subjectSlug: "dbms", date: "2026-12-08", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322303", subject: "Python Programming", subjectSlug: "python-programming", date: "2026-12-10", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322304", subject: "Software Engineering", subjectSlug: "software-engineering", date: "2026-12-12", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322305", subject: "Basics of Data Analytics Using Spreadsheet", subjectSlug: "data-analytics-using-spreadsheet", date: "2026-12-15", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
     ],
   },
 ];

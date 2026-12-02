@@ -1,21 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Search, Star } from "lucide-react";
-import { getCatalogTotals, getFeatured, getLatest, getSemesterSummary, listPublicReviews } from "@/db/queries";
+import { ArrowRight, ArrowUpRight, Star } from "lucide-react";
+import {
+  getCatalogTotals,
+  getLatest,
+  getSemesterSummary,
+  getSubjectsWithCounts,
+  listPublicReviews,
+} from "@/db/queries";
 import { ExamBanner } from "@/components/exam-schedule";
+import { SearchPill } from "@/components/search-pill";
 import { Eyebrow, SectionHeading } from "@/components/ui/section";
 import { ResourceRow } from "@/components/resource-row";
 import { Stars } from "@/components/stars";
 import { buttonStyles } from "@/components/ui/button";
-import { examSessions } from "@/data/exams";
-import { formatDate, kindLabel } from "@/lib/utils";
+import { examSessions, paperPhase } from "@/data/exams";
+import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "A shared study library",
   description:
-    "Notes, previous-year papers, videos, and references for BCA and other programmes. Search the catalog, read reviews, and contribute a link without creating an account.",
+    "Notes, previous-year papers, videos, and references for BCA — collected by students, open to everyone.",
   alternates: { canonical: "/" },
 };
 
@@ -27,20 +34,35 @@ const popular = [
 ];
 
 export default async function HomePage() {
-  const [featured, latest, semesters, totals, reviewData] = await Promise.all([
-    getFeatured(4),
-    getLatest(6),
-    getSemesterSummary(),
-    getCatalogTotals(),
-    listPublicReviews({ pageSize: 3, forHome: true }),
-  ]);
+  const [latest, semesters, totals, subjects, reviewData] =
+    await Promise.all([
+      getLatest(6),
+      getSemesterSummary(),
+      getCatalogTotals(),
+      getSubjectsWithCounts(),
+      listPublicReviews({ pageSize: 3, forHome: true }),
+    ]);
 
-  const startHere = featured.length > 0 ? featured : latest.slice(0, 4);
+  const examSlugs = examSessions[0].papers.map((p) => p.subjectSlug).filter(Boolean);
+  const sem3Subjects = subjects
+    .filter((s) => s.semester === 3 && examSlugs.includes(s.slug))
+    .sort((a, b) => examSlugs.indexOf(a.slug) - examSlugs.indexOf(b.slug));
 
   return (
     <>
       <ExamBanner session={examSessions[0]} />
-      <section className="relative overflow-hidden border-b border-line">
+
+      {/* Dribbble-style hero: search pill front and centre */}
+      <section className="border-b border-line px-5 py-6 md:px-10 md:py-10">
+        <div className="mx-auto flex max-w-6xl flex-col items-start gap-3 md:flex-row md:items-center md:justify-between">
+          <SearchPill />
+          <p className="max-w-xs text-xs leading-relaxed text-muted/60">
+            Search by subject, chapter, paper, or resource title. No account needed.
+          </p>
+        </div>
+      </section>
+
+      <section className="relative overflow-hidden border-b border-line px-5 pt-14 pb-20 md:px-10 md:pt-20 md:pb-28">
         <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-40" />
         <div className="relative px-5 pb-14 pt-14 md:px-10 md:pb-20 md:pt-20">
           <div className="mx-auto max-w-6xl">
@@ -52,27 +74,6 @@ export default async function HomePage() {
               Notes, previous-year papers, lectures, and references for BCA — collected by
               students, checked by maintainers, open to everyone.
             </p>
-
-            <form action="/library" className="rise-late mt-9 max-w-2xl">
-              <div className="flex items-center gap-2 border-b border-line pb-2 focus-within:border-lime">
-                <Search className="size-5 shrink-0 text-muted" aria-hidden />
-                <label htmlFor="home-search" className="sr-only">
-                  Search the library
-                </label>
-                <input
-                  id="home-search"
-                  name="q"
-                  type="search"
-                  maxLength={80}
-                  placeholder="Search a subject, chapter, or paper…"
-                  className="h-11 min-w-0 flex-1 bg-transparent text-base text-paper outline-none placeholder:text-muted/60 md:text-lg"
-                />
-                <button type="submit" aria-label="Search" className={buttonStyles({ size: "sm" })}>
-                  Search
-                  <ArrowRight className="size-3.5" aria-hidden />
-                </button>
-              </div>
-            </form>
 
             <div className="rise-later mt-5 flex flex-wrap items-center gap-2">
               <span className="label text-muted/50">Popular</span>
@@ -106,80 +107,73 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* Subject cards: the five semester-3 exam subjects */}
       <section className="px-5 py-14 md:px-10 md:py-20">
         <div className="mx-auto max-w-6xl">
           <SectionHeading
-            eyebrow="Start here"
-            title="Four entries worth opening first"
-            description="A mix of notes, references, and lectures that cover the ground most students ask about."
+            eyebrow="Semester 3 · BCA · December 2026"
+            title="Your exam subjects, one tap away"
+            description="Pick a subject to see all its notes, videos, papers, and references — everything for the paper, in one place."
             action={
-              <Link href="/library" className="label inline-flex items-center gap-2 text-muted hover:text-lime">
-                All material
+              <Link
+                href="/library?semester=3"
+                className="label inline-flex items-center gap-2 text-muted hover:text-lime"
+              >
+                All semester-3 material
                 <ArrowUpRight className="size-3.5" aria-hidden />
               </Link>
             }
           />
 
-          {startHere.length > 0 ? (
-            <ol className="mt-8 grid gap-px border border-line bg-line sm:grid-cols-2">
-              {startHere.map((resource, index) => (
-                <li key={resource.id} className="group relative bg-ink">
-                  <Link href={`/library/${resource.slug}`} className="flex h-full flex-col p-5 md:p-7">
-                    <div className="flex items-center justify-between">
-                      <span className="label text-muted/60">
-                        {String(index + 1).padStart(2, "0")} · {kindLabel(resource.kind)}
+          <ul className="mt-10 grid gap-6 md:grid-cols-3 lg:grid-cols-5">
+            {sem3Subjects.map((subject) => {
+              const paper = examSessions[0].papers.find((p) => p.subjectSlug === subject.slug);
+              // eslint-disable-next-line react-hooks/purity
+              const phase = paper ? paperPhase(paper, Date.now()) : "upcoming";
+              return (
+                <li key={subject.id} className="group relative rounded-lg border border-line bg-ink overflow-hidden hover:border-lime/50 transition-all duration-200">
+                  <Link
+                    href={`/subjects/${subject.slug}`}
+                    className="block h-full p-5 sm:p-6"
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="label text-muted">{subject.code}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[0.65rem] font-mono ${
+                          phase === "done"
+                            ? "bg-emerald/10 text-emerald border border-emerald/30"
+                            : phase === "live"
+                              ? "bg-amber/10 text-amber border border-amber/30"
+                              : "bg-lime/10 text-ink border border-lime/30"
+                        }`}
+                      >
+                        {phase === "done" ? "Finished" : phase === "live" ? "Live" : "Upcoming"}
                       </span>
-                      <ArrowUpRight
-                        className="size-4 text-line transition-colors group-hover:text-lime"
-                        aria-hidden
-                      />
                     </div>
-                    <h3 className="mt-8 max-w-md font-serif text-2xl leading-tight tracking-[-0.015em] text-paper transition-colors group-hover:text-lime md:text-[1.75rem]">
-                      {resource.title}
+                    <h3 className="mt-1 font-serif text-xl leading-snug text-paper group-hover:text-lime transition-colors">
+                      {subject.name}
                     </h3>
                     <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-muted">
-                      {resource.description}
+                      {subject.description}
                     </p>
-                    <p className="label mt-auto pt-8 text-muted/60">
-                      {resource.subject.code} · Sem {resource.semester}
-                      {resource.chapter ? ` · ${resource.chapter}` : ""}
-                    </p>
+                    <div className="mt-6 flex items-center justify-between text-xs text-muted/60">
+                      <span>
+                        {subject.resourceCount} resource{subject.resourceCount !== 1 ? "s" : ""}
+                      </span>
+                      <ArrowRight className="size-3.5 text-line group-hover:text-lime transition-colors" aria-hidden />
+                    </div>
                   </Link>
+                  <div className="absolute inset-x-0 bottom-0 h-[3px] bg-lime scale-x-0 group-hover:scale-x-100 origin-left transition-transform duration-300" />
                 </li>
-              ))}
-            </ol>
-          ) : (
+              );
+            })}
+          </ul>
+
+          {sem3Subjects.length === 0 && (
             <p className="mt-8 border-t border-line pt-6 text-sm text-muted">
-              The catalog is empty. Seed the local database or approve a contribution.
+              No subjects yet. Seed the catalog or wait for the first contribution.
             </p>
           )}
-        </div>
-      </section>
-
-      <section className="border-y border-line bg-forest/30 px-5 py-14 md:px-10 md:py-20">
-        <div className="mx-auto max-w-6xl">
-          <SectionHeading
-            eyebrow="By semester"
-            title="Find your term, then narrow down"
-            description="Every subject in the catalog, organised the way the syllabus is."
-          />
-          <div className="mt-8 grid grid-cols-2 gap-px border border-line bg-line md:grid-cols-3 lg:grid-cols-6">
-            {semesters.map((semester) => (
-              <Link
-                key={semester.semester}
-                href={`/library?semester=${semester.semester}`}
-                className="group bg-ink p-4 transition-colors hover:bg-card md:p-5"
-              >
-                <p className="font-serif text-4xl leading-none text-line transition-colors group-hover:text-lime">
-                  {String(semester.semester).padStart(2, "0")}
-                </p>
-                <p className="label mt-5 text-paper">Semester {semester.semester}</p>
-                <p className="mt-1 text-xs text-muted">
-                  {semester.subjects} subjects · {semester.resources} resources
-                </p>
-              </Link>
-            ))}
-          </div>
         </div>
       </section>
 
@@ -282,6 +276,33 @@ export default async function HomePage() {
               </a>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Dribbble-style subject marquee: a never-ending scroll of the catalog */}
+      <section
+        aria-label="Subjects in the library"
+        className="marquee overflow-hidden border-t border-line bg-forest/30 py-6 md:py-8"
+      >
+        <div className="marquee-track flex w-max items-center gap-10 md:gap-14">
+          {[0, 1].map((copy) => (
+            <ul key={copy} aria-hidden={copy === 1} className="flex items-center gap-10 md:gap-14">
+              {subjects.map((subject) => (
+                <li key={`${copy}-${subject.id}`} className="flex items-center gap-10 md:gap-14">
+                  <Link
+                    href={`/subjects/${subject.slug}`}
+                    className="group flex items-center gap-3 whitespace-nowrap text-lg text-muted transition-colors hover:text-lime md:text-xl"
+                  >
+                    <span
+                      aria-hidden
+                      className="size-1.5 shrink-0 rounded-full bg-lime/50 transition-colors group-hover:bg-lime"
+                    />
+                    {subject.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ))}
         </div>
       </section>
     </>

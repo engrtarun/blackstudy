@@ -1,26 +1,30 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Mona_Sans, Source_Serif_4, IBM_Plex_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Fonts taken from the Dribbble design reference: Mona Sans carries the UI,
+// Source Serif 4 carries the editorial headings (incl. italic), IBM Plex Mono
+// carries the labels/microcopy. Served self-hosted by next/font, so the site's
+// strict CSP font-src keeps working without cross-origin font requests.
+const monaSans = Mona_Sans({
+  variable: "--font-mona",
   subsets: ["latin"],
+  weight: ["200", "300", "400", "500", "600", "700", "800", "900"],
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const plexMono = IBM_Plex_Mono({
+  variable: "--font-plex-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
-// Instrument Serif carries the editorial voice: high contrast at display sizes
-// on a dark background, where a text serif like Newsreader reads thin.
-const displaySerif = Instrument_Serif({
-  variable: "--font-display",
-  weight: "400",
+const sourceSerif = Source_Serif_4({
+  variable: "--font-source-serif",
   subsets: ["latin"],
+  weight: ["400", "600"],
   style: ["normal", "italic"],
   display: "swap",
 });
@@ -67,7 +71,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${displaySerif.variable} h-full`}
+      className={`${monaSans.variable} ${plexMono.variable} ${sourceSerif.variable} h-full`}
     >
       <body className="min-h-dvh bg-ink font-sans text-paper antialiased">
         {children}
