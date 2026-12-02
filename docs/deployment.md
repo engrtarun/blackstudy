@@ -9,8 +9,10 @@ the same route.
 
 | | |
 | --- | --- |
-| URL | <https://blackstudy.poco-tarundilwal.workers.dev> |
+| Public URL | <https://blackstudy.pages.dev> |
+| Worker backend | <https://blackstudy.poco-tarundilwal.workers.dev> |
 | Worker | `blackstudy` |
+| Pages project | `blackstudy` (`pages-proxy/`) |
 | D1 database | `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`) |
 | Deployed commit | `ebb9608` |
 | Last verified | 2026-12-02 |
@@ -18,6 +20,29 @@ the same route.
 The production database is migrated but intentionally not seeded. The catalog
 starts empty; content arrives through approved contributions or an explicit
 seed run.
+
+## Pages proxy
+
+The Worker's native hostname includes the Cloudflare account subdomain
+(`blackstudy.poco-tarundilwal.workers.dev`). A small Pages project named
+`blackstudy` gives the site a clean public origin at
+`https://blackstudy.pages.dev` without changing the account subdomain or any
+other Worker.
+
+`pages-proxy/_worker.js` forwards requests to the Worker, rewrites a matching
+`Origin`/`Referer` so the Worker's same-origin guard accepts form posts, and
+passes cookies, redirects, and streaming bodies through. The Worker remains
+the backend that owns D1, secrets, and the OpenNext bundle.
+
+Deploy the proxy after the Worker:
+
+```bash
+bun run pages:deploy
+```
+
+Keep the Worker's `workers.dev` route enabled; the proxy needs it. If the
+Worker hostname ever changes, update `TARGET_ORIGIN` in
+`pages-proxy/_worker.js` and redeploy the Pages project.
 
 ## One-time setup
 
@@ -61,7 +86,7 @@ seed run.
    - secret `CLOUDFLARE_API_TOKEN`
    - secret `CLOUDFLARE_ACCOUNT_ID`
    - variable `DEPLOY_ENABLED=true`
-   - variable `SITE_URL=https://blackstudy.poco-tarundilwal.workers.dev`
+   - variable `SITE_URL=https://blackstudy.pages.dev`
 
    The public Turnstile site key lives in `wrangler.jsonc`; do not duplicate it
    as a GitHub secret. `TURNSTILE_SECRET_KEY` is a Worker secret and is not
@@ -80,16 +105,18 @@ git push origin main                 # CI re-runs the same gates
 ```
 
 CI (`.github/workflows/deploy.yml`) deploys only after lint, typecheck,
-security scan, audit, build, and E2E pass. If `DEPLOY_ENABLED` is not `true`,
-the workflow verifies the commit but skips the deploy job.
+security scan, audit, build, and E2E pass. When it deploys, it publishes the
+Worker first and then the Pages proxy. If `DEPLOY_ENABLED` is not `true`, the
+workflow verifies the commit but skips the deploy job.
 
 For a manual production deploy from an authenticated machine:
 
 ```bash
-export NEXT_PUBLIC_SITE_URL="https://blackstudy.poco-tarundilwal.workers.dev"
-# PowerShell: $env:NEXT_PUBLIC_SITE_URL="https://blackstudy.poco-tarundilwal.workers.dev"
+export NEXT_PUBLIC_SITE_URL="https://blackstudy.pages.dev"
+# PowerShell: $env:NEXT_PUBLIC_SITE_URL="https://blackstudy.pages.dev"
 bun run db:migrate:remote
 bun run deploy
+bun run pages:deploy
 ```
 
 `bun run deploy` runs the OpenNext build and `wrangler deploy`. It does not
@@ -97,7 +124,7 @@ apply migrations; run `db:migrate:remote` first.
 
 ## Turnstile
 
-The production widget already exists for
+The production widget already exists for both `blackstudy.pages.dev` and
 `blackstudy.poco-tarundilwal.workers.dev`, and its public site key is in
 `wrangler.jsonc` `vars.TURNSTILE_SITE_KEY`.
 
@@ -125,6 +152,8 @@ GitHub Actions variable.
       `TZID=Asia/Kolkata` on the real origin.
 - [x] Confirm the Worker name is `blackstudy` and the D1 binding points at
       database `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`).
+- [x] Publish the public Pages proxy at <https://blackstudy.pages.dev>.
+- [x] Confirm the Turnstile widget covers both the Pages and Worker hostnames.
 
 ## Rollback
 

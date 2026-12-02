@@ -5,7 +5,7 @@ one that is half-connected. Dates are targets, not promises.
 
 ## v0.1 — Foundation (shipped)
 
-Live: <https://blackstudy.poco-tarundilwal.workers.dev>
+Live: <https://blackstudy.pages.dev>
 
 - [x] Next.js 16 + Tailwind 4 + TypeScript
 - [x] Cloudflare Workers + D1 + Drizzle wiring

@@ -8,7 +8,7 @@
 A shared study library for notes, previous-year papers, videos, and reference
 material. Built for a small group of students, not for a college ERP.
 
-**Live:** <https://blackstudy.poco-tarundilwal.workers.dev>
+**Live:** <https://blackstudy.pages.dev>
 
 The design is a dark editorial reading room: deep ink surfaces, Instrument
 Serif headlines, Geist body text, and a single acid-lime accent used only for
@@ -121,8 +121,9 @@ in Cloudflare and GitHub Actions secrets.
 ## Deployment
 
 Cloudflare Workers + D1. Production is live at
-<https://blackstudy.poco-tarundilwal.workers.dev>; the full runbook is in
-`docs/deployment.md`. The short version:
+<https://blackstudy.pages.dev> — a Pages proxy in front of the `blackstudy`
+Worker, so the public URL does not expose the account subdomain. The full
+runbook is in `docs/deployment.md`. The short version:
 
 ```bash
 wrangler login

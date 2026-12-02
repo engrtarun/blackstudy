@@ -18,7 +18,7 @@
   ],
   "vars": {
     // Canonical public origin used for metadata, sitemap and absolute links.
-    "NEXT_PUBLIC_SITE_URL": "https://blackstudy.poco-tarundilwal.workers.dev",
+    "NEXT_PUBLIC_SITE_URL": "https://blackstudy.pages.dev",
     // Public Turnstile site key. It is embedded in the form markup, so it is a
     // normal Worker variable, never a secret. Leave empty to disable the widget;
     // TURNSTILE_SECRET_KEY stays a secret and is verified server-side.
