@@ -1,0 +1,107 @@
+# BlackStudy
+
+A shared study library for notes, previous-year papers, videos, and reference
+material. Built for a small group of students, not for a college ERP.
+
+The design is a dark editorial reading room: deep ink surfaces, Newsreader
+headlines, Geist body text, and a single acid-lime accent used only for action
+and state. No dashboards full of widgets, no infinite card grids.
+
+## What works in v1
+
+- Subject-wise catalog across notes, papers, videos, and resources
+- Search, semester/subject filters, and shareable URLs
+- Resource detail pages with related material
+- Anonymous reviews with a display name (no account, no login)
+- Moderated link contributions (pending until an admin approves)
+- Local bookmarks and recently viewed (stored in the browser)
+- Admin moderation panel protected by a password session
+
+File uploads are intentionally out of scope for v1. Suggestions are links to
+material hosted elsewhere; this keeps malware scanning and storage permissions
+out of the launch surface. See `docs/security/threat-model.md`.
+
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| App | Next.js 16.4 (App Router, Server Components, Server Actions) |
+| UI | React 19, Tailwind CSS 4, Lucide, Sonner |
+| Data | Cloudflare D1 (SQLite) + Drizzle ORM |
+| Runtime | Cloudflare Workers via `@opennextjs/cloudflare` |
+| Validation | Zod 4 (server + client) |
+| Forms | React Hook Form for the contribution form |
+| Tests | Playwright |
+| Package manager | Bun 1.4 |
+
+Local development runs the same D1 binding through OpenNext's dev integration;
+there is no mock database layer.
+
+## Run locally
+
+```bash
+bun install
+cp .dev.vars.example .dev.vars     # fill in local values
+bun run db:migrate:local
+bun run db:seed:local
+bun run dev
+```
+
+Open <http://localhost:3000>. The local D1 database lives in
+`.wrangler/state/` and is git-ignored.
+
+Admin is at `/admin`; the local password comes from `ADMIN_PASSWORD` in
+`.dev.vars`. Admin is disabled when the variable is missing.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `bun run dev` | Next.js dev server with Cloudflare bindings |
+| `bun run build` | Production Next.js build |
+| `bun run preview` | Build + run in the Workers runtime |
+| `bun run deploy` | Build + deploy to Cloudflare |
+| `bun run verify` | Lint, types, security scan, audit, build |
+| `bun run test:e2e` | Playwright suite |
+| `bun run db:migrate:local` | Apply D1 migrations locally |
+| `bun run db:seed:local` | Load demonstration catalog data |
+
+## Layout
+
+```
+src/app/              routes (library, detail, contribute, admin, api)
+src/components/       shell, catalog, forms, ui primitives
+src/db/               Drizzle schema and data-access layer
+src/lib/              validation, security helpers, server actions
+migrations/           D1 migrations
+seed/                 demonstration data (safe to replace)
+docs/                 architecture, design, deployment, security
+skills/               vendored working skills for future contributors
+```
+
+## Security
+
+The repository uses a mandatory change gate: `docs/security/security-checklist.md`
+plus a per-change review in `docs/security/reviews/`. Read `SECURITY.md` before
+opening a pull request. No secrets belong in the repo; production values live
+in Cloudflare and GitHub Actions secrets.
+
+## Deployment
+
+Cloudflare Workers + D1. The full runbook is in
+`docs/deployment-guide.md`. The short version:
+
+```bash
+wrangler login
+wrangler d1 create blackstudy       # put the id in wrangler.jsonc
+bun run db:migrate:remote
+bun run deploy
+```
+
+Then add `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `RATE_LIMIT_SALT`, and the
+Turnstile keys with `wrangler secret put`.
+
+## License
+
+Private project. Third-party skill sources and their licenses are listed in
+`skills/registry.json`.
