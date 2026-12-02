@@ -140,6 +140,26 @@ function icsDate(isoDate: string, time: string): string {
   return `${isoDate.replace(/-/g, "")}T${time.replace(":", "")}00`;
 }
 
+/**
+ * A VTIMEZONE block is required whenever a DTSTART/DTEND carries a TZID.
+ * Asia/Kolkata has no daylight-saving transitions, so one STANDARD component
+ * with a fixed +05:30 offset is complete and stable.
+ */
+function icsTimeZone(timeZone: string): string[] {
+  return [
+    "BEGIN:VTIMEZONE",
+    `TZID:${timeZone}`,
+    `X-LIC-LOCATION:${timeZone}`,
+    "BEGIN:STANDARD",
+    "DTSTART:19700101T000000",
+    "TZOFFSETFROM:+0530",
+    "TZOFFSETTO:+0530",
+    "TZNAME:IST",
+    "END:STANDARD",
+    "END:VTIMEZONE",
+  ];
+}
+
 /** Full ICS export of a session. Generated server-side in /exams/calendar. */
 export function buildIcs(session: ExamSession, origin: string): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -150,6 +170,8 @@ export function buildIcs(session: ExamSession, origin: string): string {
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${icsEscape(session.label)}`,
+    `X-WR-TIMEZONE:${session.timeZone}`,
+    ...icsTimeZone(session.timeZone),
   ];
 
   for (const paper of session.papers) {
@@ -158,8 +180,10 @@ export function buildIcs(session: ExamSession, origin: string): string {
       // Deterministic UID so re-importing updates instead of duplicating.
       `UID:${paper.code}-${paper.date}@blackstudy`,
       `DTSTAMP:${stamp}`,
-      `DTSTART:${icsDate(paper.date, paper.start)}`,
-      `DTEND:${icsDate(paper.date, paper.end)}`,
+      // TZID (plus the VTIMEZONE above) keeps the exam wall-clock time in IST
+      // instead of exporting a floating time that shifts in other zones.
+      `DTSTART;TZID=${session.timeZone}:${icsDate(paper.date, paper.start)}`,
+      `DTEND;TZID=${session.timeZone}:${icsDate(paper.date, paper.end)}`,
       `SUMMARY:${icsEscape(`${paper.subject} (${paper.code})`)}`,
       `DESCRIPTION:${icsEscape(`${session.label}. ${paper.durationMinutes} minutes, ${paper.marks} marks. Schedule: ${origin}/exams`)}`,
       `URL:${origin}/exams`,
