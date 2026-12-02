@@ -1,0 +1,14 @@
+.git
+.github
+.next
+.open-next
+.wrangler
+node_modules
+test-results
+playwright-report
+*.md
+!README.md
+.dev.vars
+.env*
+Dockerfile
+docker-compose.yml

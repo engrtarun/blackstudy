@@ -1,0 +1,28 @@
+# Development stack: app + persistent local D1 state.
+# Usage: docker compose up --build   (http://localhost:3000)
+services:
+  web:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    volumes:
+      # Keep wrangler's local D1 (and .next cache) across restarts.
+      - d1-state:/app/.wrangler
+      - next-cache:/app/.next
+    # Read-only root would break .next/.wrangler writes; keep the default.
+
+  test:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]
+    environment:
+      CI: "1"
+
+volumes:
+  d1-state:
+  next-cache:
