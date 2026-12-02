@@ -55,7 +55,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-7 text-center">
         <Link
           href="/"
-          className="font-serif text-2xl tracking-tight text-paper transition-opacity hover:opacity-70"
+          className="font-serif text-3xl italic tracking-tight text-paper transition-opacity hover:opacity-70"
         >
           BlackStudy
         </Link>
