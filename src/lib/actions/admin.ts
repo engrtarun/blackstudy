@@ -1,0 +1,203 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import { contributions, resources, reviews, subjects } from "@/db/schema";
+import { purgeHiddenContent } from "@/db/queries";
+import {
+  adminConfig,
+  assertSameOrigin,
+  clearAdminSessionCookie,
+  createSessionToken,
+  getAdminSession,
+  getClientIp,
+  rateLimit,
+  setAdminSessionCookie,
+  verifyAdminPassword,
+} from "@/lib/security";
+import {
+  adminLoginSchema,
+  contributionDecisionSchema,
+  purgeSchema,
+  reviewDecisionSchema,
+  type ActionState,
+} from "@/lib/validation";
+import { slugify, youtubeId } from "@/lib/utils";
+
+const LOGIN_PATH = "/admin/login";
+
+async function requireAdmin() {
+  if (!(await getAdminSession())) redirect(LOGIN_PATH);
+}
+
+async function guardOrigin() {
+  if (!(await assertSameOrigin())) redirect("/admin?error=origin");
+}
+
+export async function loginAdmin(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  if (!(await assertSameOrigin())) {
+    return { status: "error", message: "That request could not be verified. Reload and try again." };
+  }
+
+  const config = await adminConfig();
+  if (!config.enabled) {
+    return {
+      status: "error",
+      message: "Admin is not configured on this deployment. Set ADMIN_PASSWORD and ADMIN_SESSION_SECRET.",
+    };
+  }
+
+  const parsed = adminLoginSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { status: "error", message: "Enter the admin password." };
+  }
+
+  const ip = await getClientIp();
+  const limit = await rateLimit("admin-login", ip, 5, 900);
+  if (!limit.allowed) {
+    return {
+      status: "error",
+      message: `Too many attempts. Try again in ${Math.ceil(limit.retryAfterSeconds / 60)} minutes.`,
+    };
+  }
+
+  const valid = await verifyAdminPassword(parsed.data.password, config.password ?? "");
+  if (!valid) {
+    return { status: "error", message: "That password is not correct." };
+  }
+
+  const token = await createSessionToken(config.secret ?? "");
+  await setAdminSessionCookie(token);
+  redirect("/admin");
+}
+
+export async function logoutAdmin() {
+  if (await assertSameOrigin()) {
+    await clearAdminSessionCookie();
+  }
+  redirect(LOGIN_PATH);
+}
+
+export async function decideContribution(formData: FormData) {
+  await guardOrigin();
+  await requireAdmin();
+
+  const parsed = contributionDecisionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/contributions?error=invalid");
+
+  const db = await getDb();
+  const [contribution] = await db
+    .select()
+    .from(contributions)
+    .where(eq(contributions.id, parsed.data.id))
+    .limit(1);
+
+  if (!contribution || contribution.status !== "pending") {
+    redirect("/admin/contributions?error=missing");
+  }
+
+  if (parsed.data.decision === "reject") {
+    await db
+      .update(contributions)
+      .set({ status: "rejected", reviewedAt: new Date().toISOString() })
+      .where(and(eq(contributions.id, contribution.id), eq(contributions.status, "pending")));
+    revalidatePath("/admin/contributions");
+    revalidatePath("/admin");
+    redirect("/admin/contributions?done=rejected");
+  }
+
+  if (!contribution.subjectId) {
+    redirect("/admin/contributions?error=subject");
+  }
+
+  const [subject] = await db
+    .select()
+    .from(subjects)
+    .where(eq(subjects.id, contribution.subjectId))
+    .limit(1);
+  if (!subject) redirect("/admin/contributions?error=subject");
+
+  const resourceId = crypto.randomUUID();
+  const base = slugify(contribution.title) || "resource";
+  const slug = `${base}-${crypto.randomUUID().slice(0, 6)}`;
+  const now = new Date().toISOString();
+
+  await db.batch([
+    db.insert(resources).values({
+      id: resourceId,
+      slug,
+      kind: contribution.kind,
+      title: contribution.title,
+      description: contribution.description,
+      subjectId: subject.id,
+      semester: subject.semester,
+      tags: "[]",
+      externalUrl: contribution.url,
+      youtubeId: contribution.kind === "video" ? youtubeId(contribution.url) : null,
+      contributorName: contribution.contributorName,
+      status: "published",
+      featured: false,
+      createdAt: now,
+      updatedAt: now,
+    }),
+    db
+      .update(contributions)
+      .set({ status: "approved", publishedResourceId: resourceId, reviewedAt: now })
+      .where(and(eq(contributions.id, contribution.id), eq(contributions.status, "pending"))),
+  ]);
+
+  revalidatePath("/");
+  revalidatePath("/library");
+  revalidatePath("/admin/contributions");
+  revalidatePath("/admin");
+  revalidatePath(`/library/${slug}`);
+  redirect("/admin/contributions?done=approved");
+}
+
+export async function moderateReview(formData: FormData) {
+  await guardOrigin();
+  await requireAdmin();
+
+  const parsed = reviewDecisionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/reviews?error=invalid");
+
+  const db = await getDb();
+  const [review] = await db
+    .select({ id: reviews.id, resourceId: reviews.resourceId, resourceSlug: resources.slug })
+    .from(reviews)
+    .leftJoin(resources, eq(reviews.resourceId, resources.id))
+    .where(eq(reviews.id, parsed.data.id))
+    .limit(1);
+
+  if (!review) redirect("/admin/reviews?error=missing");
+
+  await db
+    .update(reviews)
+    .set({ status: parsed.data.decision === "hide" ? "rejected" : "approved" })
+    .where(eq(reviews.id, review.id));
+
+  revalidatePath("/reviews");
+  revalidatePath("/admin/reviews");
+  revalidatePath("/admin");
+  if (review.resourceSlug) revalidatePath(`/library/${review.resourceSlug}`);
+  redirect(`/admin/reviews?done=${parsed.data.decision}`);
+}
+
+export async function purgeHidden(formData: FormData) {
+  await guardOrigin();
+  await requireAdmin();
+
+  const parsed = purgeSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin?error=invalid");
+
+  const result = await purgeHiddenContent(30);
+  revalidatePath("/admin");
+  revalidatePath("/admin/reviews");
+  revalidatePath("/admin/contributions");
+  redirect(`/admin?purged=${result.reviews + result.contributions}`);
+}

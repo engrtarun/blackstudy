@@ -14,8 +14,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Full CI: install, lint, typecheck, security scan, dependency audit,
+  # production build, then e2e. Reusing ci.yml keeps one definition of
+  # "verified" instead of duplicating the steps.
+  verify:
+    name: verify
+    uses: ./.github/workflows/ci.yml
+
   deploy:
     name: deploy
+    needs: verify
     if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25

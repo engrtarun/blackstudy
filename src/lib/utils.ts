@@ -1,0 +1,95 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatDate(value: string | Date, style: "short" | "long" = "short") {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: style === "long" ? "long" : "short",
+    year: "numeric",
+  }).format(date);
+}
+
+export function plural(count: number, singular: string, pluralForm?: string) {
+  return `${count} ${count === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
+}
+
+export function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+const KIND_LABELS = {
+  note: "Notes",
+  paper: "Paper",
+  video: "Video",
+  resource: "Reference",
+} as const;
+
+export type ResourceKind = keyof typeof KIND_LABELS;
+
+export function kindLabel(kind: string) {
+  return KIND_LABELS[kind as ResourceKind] ?? "Resource";
+}
+
+export function kindHref(kind: string) {
+  if (kind === "note") return "/notes";
+  if (kind === "paper") return "/papers";
+  if (kind === "video") return "/videos";
+  return "/resources";
+}
+
+export function parseTags(value: string | null | undefined): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((tag): tag is string => typeof tag === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/[\s_]+/g, "-")
+    .replace(/-+/g, "-")
+    .slice(0, 70);
+}
+
+export function youtubeId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname === "youtu.be") return parsed.pathname.slice(1) || null;
+    if (!/(^|\.)youtube(-nocookie)?\.com$/.test(parsed.hostname)) return null;
+    if (parsed.pathname === "/watch") return parsed.searchParams.get("v");
+    const match = parsed.pathname.match(/^\/(embed|shorts|live)\/([\w-]{11})/);
+    return match?.[2] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function clampPage(value: string | undefined, pageCount: number) {
+  const parsed = Number.parseInt(value ?? "1", 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return pageCount > 0 ? Math.min(parsed, pageCount) : 1;
+}
+
+export function readingTime(text: string) {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 220));
+}

@@ -3,20 +3,22 @@
 [![CI](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml)
 [![Security](https://github.com/engrtarun/blackstudy/actions/workflows/security.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8F169.svg)](LICENSE)
-[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-8AB8A0.svg)](CONTRIBUTING.md)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-F1F0E8.svg)](CONTRIBUTING.md)
 
 A shared study library for notes, previous-year papers, videos, and reference
 material. Built for a small group of students, not for a college ERP.
 
-The design is a dark editorial reading room: deep ink surfaces, Newsreader
-headlines, Geist body text, and a single acid-lime accent used only for action
-and state. No dashboards full of widgets, no infinite card grids.
+The design is a dark editorial reading room: deep ink surfaces, Instrument
+Serif headlines, Geist body text, and a single acid-lime accent used only for
+action and state. No dashboards full of widgets, no infinite card grids.
 
 ## What works in v1
 
 - Subject-wise catalog across notes, papers, videos, and resources
 - Search, semester/subject filters, and shareable URLs
 - Resource detail pages with related material
+- Exam schedule with an auto-updating countdown and the official date-sheet
+  PDF in a first-party viewer (`/exams`)
 - Anonymous reviews with a display name (no account, no login)
 - Moderated link contributions (pending until an admin approves)
 - Local bookmarks and recently viewed (stored in the browser)
@@ -58,6 +60,17 @@ Open <http://localhost:3000>. The local D1 database lives in
 Admin is at `/admin`; the local password comes from `ADMIN_PASSWORD` in
 `.dev.vars`. Admin is disabled when the variable is missing.
 
+## Run with Docker
+
+```bash
+docker compose up --build          # app on http://localhost:3000
+docker compose --profile test run test   # verify + Playwright inside the container
+```
+
+The `dev` target runs migrations, seed, and the dev server; D1 state persists
+in the `d1-state` volume. Production is still Cloudflare Workers — the image
+is for contributors and CI, not for serving traffic.
+
 ## Scripts
 
 | Command | What it does |
@@ -67,7 +80,7 @@ Admin is at `/admin`; the local password comes from `ADMIN_PASSWORD` in
 | `bun run preview` | Build + run in the Workers runtime |
 | `bun run deploy` | Build + deploy to Cloudflare |
 | `bun run verify` | Lint, types, security scan, audit, build |
-| `bun run test:e2e` | Playwright suite |
+| `bun run test:e2e` | Playwright suite (mobile + desktop Chromium) |
 | `bun run db:migrate:local` | Apply D1 migrations locally |
 | `bun run db:seed:local` | Load demonstration catalog data |
 
@@ -106,7 +119,7 @@ in Cloudflare and GitHub Actions secrets.
 ## Deployment
 
 Cloudflare Workers + D1. The full runbook is in
-`docs/deployment-guide.md`. The short version:
+`docs/deployment.md`. The short version:
 
 ```bash
 wrangler login

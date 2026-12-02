@@ -1,0 +1,425 @@
+import "server-only";
+import { and, asc, desc, eq, like, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
+import { getDb } from "./index";
+import {
+  contributions,
+  resources,
+  reviews,
+  subjects,
+  type Contribution,
+  type Resource,
+  type Review,
+  type Subject,
+} from "./schema";
+import { parseTags } from "@/lib/utils";
+
+export type CatalogResource = Omit<Resource, "tags"> & {
+  tags: string[];
+  subject: Subject;
+};
+
+export type ResourceFilters = {
+  kind?: Resource["kind"];
+  semester?: number;
+  subject?: string;
+  q?: string;
+  sort?: "newest" | "oldest" | "title";
+  page?: number;
+  pageSize?: number;
+};
+
+export const PAGE_SIZE = 12;
+
+function toCatalog(row: { resource: Resource; subject: Subject }): CatalogResource {
+  return {
+    ...row.resource,
+    tags: parseTags(row.resource.tags),
+    subject: row.subject,
+  };
+}
+
+function searchCondition(q: string | undefined): SQL | undefined {
+  if (!q) return undefined;
+  const term = `%${q.slice(0, 80)}%`;
+  // Subject name is included: typing "DBMS" must return the subject's
+  // resources even when no single title contains the acronym. Callers all
+  // inner-join subjects (listResources, search dialog), so the column is
+  // always in scope.
+  return or(
+    like(resources.title, term),
+    like(resources.description, term),
+    like(resources.tags, term),
+    like(resources.chapter, term),
+    like(resources.topic, term),
+    like(subjects.name, term),
+    like(subjects.code, term),
+  );
+}
+
+function resourceConditions(filters: ResourceFilters) {
+  const conditions: SQL[] = [eq(resources.status, "published")];
+  if (filters.kind) conditions.push(eq(resources.kind, filters.kind));
+  if (filters.semester) conditions.push(eq(resources.semester, filters.semester));
+  if (filters.subject) conditions.push(eq(subjects.slug, filters.subject));
+  const search = searchCondition(filters.q);
+  if (search) conditions.push(search);
+  return and(...conditions);
+}
+
+export async function listResources(filters: ResourceFilters = {}) {
+  const db = await getDb();
+  const pageSize = filters.pageSize ?? PAGE_SIZE;
+  const page = Math.max(1, filters.page ?? 1);
+  const where = resourceConditions(filters);
+
+  const order =
+    filters.sort === "oldest"
+      ? asc(resources.createdAt)
+      : filters.sort === "title"
+        ? asc(resources.title)
+        : desc(resources.createdAt);
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(where);
+
+  const total = countRow?.count ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, pageCount);
+
+  const rows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(where)
+    .orderBy(order)
+    .limit(pageSize)
+    .offset((safePage - 1) * pageSize);
+
+  return {
+    items: rows.map(toCatalog),
+    total,
+    page: safePage,
+    pageCount,
+    pageSize,
+  };
+}
+
+export async function getFeatured(limit = 4) {
+  const db = await getDb();
+  const rows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(and(eq(resources.status, "published"), eq(resources.featured, true)))
+    .orderBy(desc(resources.createdAt))
+    .limit(limit);
+  return rows.map(toCatalog);
+}
+
+export async function getLatest(limit = 6) {
+  const db = await getDb();
+  const rows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(eq(resources.status, "published"))
+    .orderBy(desc(resources.createdAt))
+    .limit(limit);
+  return rows.map(toCatalog);
+}
+
+export async function getResourceBySlug(slug: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(and(eq(resources.slug, slug), eq(resources.status, "published")))
+    .limit(1);
+  return row ? toCatalog(row) : null;
+}
+
+export async function getRelatedResources(resource: CatalogResource, limit = 3) {
+  const db = await getDb();
+  const rows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(
+      and(
+        eq(resources.status, "published"),
+        eq(resources.subjectId, resource.subjectId),
+        ne(resources.id, resource.id),
+      ),
+    )
+    .orderBy(desc(resources.featured), desc(resources.createdAt))
+    .limit(limit);
+  return rows.map(toCatalog);
+}
+
+export async function getResourceReviews(resourceId: string, limit = 20) {
+  const db = await getDb();
+  return db
+    .select()
+    .from(reviews)
+    .where(and(eq(reviews.resourceId, resourceId), eq(reviews.status, "approved")))
+    .orderBy(desc(reviews.createdAt))
+    .limit(limit);
+}
+
+export async function getResourceRating(resourceId: string) {
+  const db = await getDb();
+  const [row] = await db
+    .select({ average: sql<number | null>`avg(${reviews.rating})`, count: sql<number>`count(*)` })
+    .from(reviews)
+    .where(and(eq(reviews.resourceId, resourceId), eq(reviews.status, "approved")));
+  return {
+    average: row?.average ? Number(row.average) : null,
+    count: row?.count ?? 0,
+  };
+}
+
+export async function getSubjectsWithCounts() {
+  const db = await getDb();
+  const rows = await db
+    .select({
+      subject: subjects,
+      resourceCount: sql<number>`count(${resources.id})`,
+    })
+    .from(subjects)
+    .leftJoin(
+      resources,
+      and(eq(resources.subjectId, subjects.id), eq(resources.status, "published")),
+    )
+    .groupBy(subjects.id)
+    .orderBy(asc(subjects.semester), asc(subjects.name));
+  return rows.map((row) => ({ ...row.subject, resourceCount: row.resourceCount }));
+}
+
+export async function getSubjectBySlug(slug: string) {
+  const db = await getDb();
+  const [subject] = await db.select().from(subjects).where(eq(subjects.slug, slug)).limit(1);
+  if (!subject) return null;
+  const rows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(and(eq(resources.subjectId, subject.id), eq(resources.status, "published")))
+    .orderBy(desc(resources.createdAt));
+  return { subject, resources: rows.map(toCatalog) };
+}
+
+export async function getSemesterSummary() {
+  const db = await getDb();
+  const [resourceRows, subjectRows] = await Promise.all([
+    db
+      .select({ semester: resources.semester, count: sql<number>`count(*)` })
+      .from(resources)
+      .where(eq(resources.status, "published"))
+      .groupBy(resources.semester)
+      .orderBy(asc(resources.semester)),
+    db
+      .select({ semester: subjects.semester, count: sql<number>`count(*)` })
+      .from(subjects)
+      .groupBy(subjects.semester)
+      .orderBy(asc(subjects.semester)),
+  ]);
+  const resourcesBySemester = new Map(resourceRows.map((row) => [row.semester, row.count]));
+  const semesters = new Set<number>([
+    ...subjectRows.map((row) => row.semester),
+    ...resourceRows.map((row) => row.semester),
+  ]);
+  return [...semesters]
+    .sort((a, b) => a - b)
+    .map((semester) => ({
+      semester,
+      resources: resourcesBySemester.get(semester) ?? 0,
+      subjects: subjectRows.find((row) => row.semester === semester)?.count ?? 0,
+    }));
+}
+
+export async function getCatalogTotals() {
+  const db = await getDb();
+  const [[resourceRow], [subjectRow], [reviewRow]] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(resources)
+      .where(eq(resources.status, "published")),
+    db.select({ count: sql<number>`count(*)` }).from(subjects),
+    db
+      .select({ count: sql<number>`count(*)` })
+      .from(reviews)
+      .where(eq(reviews.status, "approved")),
+  ]);
+  return {
+    resources: resourceRow?.count ?? 0,
+    subjects: subjectRow?.count ?? 0,
+    reviews: reviewRow?.count ?? 0,
+  };
+}
+
+export type PublicReview = Review & { resourceTitle: string | null; resourceSlug: string | null };
+
+export async function listPublicReviews({
+  page = 1,
+  pageSize = 12,
+  forHome = false,
+}: { page?: number; pageSize?: number; forHome?: boolean } = {}) {
+  const db = await getDb();
+  const where = eq(reviews.status, "approved");
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)`, average: sql<number | null>`avg(${reviews.rating})` })
+    .from(reviews)
+    .where(where);
+
+  const query = db
+    .select({
+      review: reviews,
+      resourceTitle: resources.title,
+      resourceSlug: resources.slug,
+    })
+    .from(reviews)
+    .leftJoin(resources, eq(reviews.resourceId, resources.id))
+    .where(where)
+    .orderBy(desc(reviews.createdAt));
+
+  const rows = forHome
+    ? await query.limit(pageSize)
+    : await query.limit(pageSize).offset((page - 1) * pageSize);
+
+  return {
+    items: rows.map((row) => ({
+      ...row.review,
+      resourceTitle: row.resourceTitle,
+      resourceSlug: row.resourceSlug,
+    })) satisfies PublicReview[],
+    total: countRow?.count ?? 0,
+    average: countRow?.average ? Number(countRow.average) : null,
+  };
+}
+
+export async function getSitemapEntries() {
+  const db = await getDb();
+  const [resourceRows, subjectRows] = await Promise.all([
+    db
+      .select({ slug: resources.slug, updatedAt: resources.updatedAt })
+      .from(resources)
+      .where(eq(resources.status, "published"))
+      .orderBy(desc(resources.updatedAt)),
+    db.select({ slug: subjects.slug, createdAt: subjects.createdAt }).from(subjects),
+  ]);
+  return { resources: resourceRows, subjects: subjectRows };
+}
+
+export async function getSubjectsForSelect() {
+  const db = await getDb();
+  return db
+    .select({
+      id: subjects.id,
+      name: subjects.name,
+      code: subjects.code,
+      semester: subjects.semester,
+      programme: subjects.programme,
+    })
+    .from(subjects)
+    .orderBy(asc(subjects.semester), asc(subjects.name));
+}
+
+export async function getAdminCounts() {
+  const db = await getDb();
+  const [[pendingContributions], [hiddenReviews], [publishedResources], [publicReviews]] =
+    await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(contributions)
+        .where(eq(contributions.status, "pending")),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(reviews)
+        .where(eq(reviews.status, "rejected")),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(resources)
+        .where(eq(resources.status, "published")),
+      db
+        .select({ count: sql<number>`count(*)` })
+        .from(reviews)
+        .where(eq(reviews.status, "approved")),
+    ]);
+  return {
+    pendingContributions: pendingContributions?.count ?? 0,
+    hiddenReviews: hiddenReviews?.count ?? 0,
+    publishedResources: publishedResources?.count ?? 0,
+    publicReviews: publicReviews?.count ?? 0,
+  };
+}
+
+export type AdminContribution = Contribution & {
+  subjectName: string | null;
+  subjectSlug: string | null;
+  publishedSlug: string | null;
+};
+
+export async function listContributions(status?: Contribution["status"]) {
+  const db = await getDb();
+  const published = alias(resources, "published");
+  const rows = await db
+    .select({
+      contribution: contributions,
+      subjectName: subjects.name,
+      subjectSlug: subjects.slug,
+      publishedSlug: published.slug,
+    })
+    .from(contributions)
+    .leftJoin(subjects, eq(contributions.subjectId, subjects.id))
+    .leftJoin(published, eq(contributions.publishedResourceId, published.id))
+    .where(status ? eq(contributions.status, status) : undefined)
+    .orderBy(desc(contributions.createdAt))
+    .limit(100);
+  return rows.map((row) => ({
+    ...row.contribution,
+    subjectName: row.subjectName,
+    subjectSlug: row.subjectSlug,
+    publishedSlug: row.publishedSlug,
+  })) satisfies AdminContribution[];
+}
+
+export type AdminReview = Review & { resourceTitle: string | null; resourceSlug: string | null };
+
+export async function listAdminReviews(status?: Review["status"]) {
+  const db = await getDb();
+  const rows = await db
+    .select({ review: reviews, resourceTitle: resources.title, resourceSlug: resources.slug })
+    .from(reviews)
+    .leftJoin(resources, eq(reviews.resourceId, resources.id))
+    .where(status ? eq(reviews.status, status) : undefined)
+    .orderBy(desc(reviews.createdAt))
+    .limit(100);
+  return rows.map((row) => ({
+    ...row.review,
+    resourceTitle: row.resourceTitle,
+    resourceSlug: row.resourceSlug,
+  })) satisfies AdminReview[];
+}
+
+/**
+ * Removes only hidden content that is older than the retention window. Public
+ * content is never touched. Returns the number of purged rows for the admin UI.
+ */
+export async function purgeHiddenContent(olderThanDays = 30) {
+  const db = await getDb();
+  const cutoff = new Date(Date.now() - olderThanDays * 86_400_000).toISOString();
+  const deletedReviews = await db
+    .delete(reviews)
+    .where(and(eq(reviews.status, "rejected"), lt(reviews.createdAt, cutoff)))
+    .returning({ id: reviews.id });
+  const deletedContributions = await db
+    .delete(contributions)
+    .where(and(eq(contributions.status, "rejected"), lt(contributions.createdAt, cutoff)))
+    .returning({ id: contributions.id });
+  return { reviews: deletedReviews.length, contributions: deletedContributions.length };
+}
