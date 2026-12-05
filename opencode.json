@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "skills": ["./skills"],
+  "mcp": {
+    "servers": {
+      "agentation": {
+        "type": "local",
+        "command": ["npx", "-y", "agentation-mcp", "server"],
+        "cwd": ".",
+        "timeout": { "startup": 120000 }
+      },
+      "sitepeel": {
+        "type": "remote",
+        "url": "https://sitepeel.dev/mcp",
+        "timeout": { "startup": 60000 }
+      }
+    }
+  }
+}

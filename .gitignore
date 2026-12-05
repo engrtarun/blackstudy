@@ -58,6 +58,9 @@ AUDIT.local.md
 # Extracted website references (local scratch, not project content)
 /references/
 
+# Local OpenCode commands (machine-specific)
+/.opencode/
+
 # Local UI-extraction scratch (screenshots, snapshots, helper skills)
 /blackstudy-home.html
 /scripts/artifacts/
