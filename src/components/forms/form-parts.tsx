@@ -36,7 +36,7 @@ export function FieldError({
   const message = errors?.[name]?.[0];
   if (!message) return null;
   return (
-    <p id={id} className="mt-1.5 text-xs text-[#e0a093]">
+    <p id={id} className="mt-1.5 text-sm text-[#e0a093]">
       {message}
     </p>
   );

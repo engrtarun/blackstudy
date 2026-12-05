@@ -9,7 +9,7 @@
   --color-muted: #96958f;
   --color-lime: #c8f169;
 
-  --font-sans: var(--font-mona), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: var(--font-plex-sans), "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-serif: var(--font-source-serif), "Iowan Old Style", Georgia, serif;
   --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
 
@@ -35,8 +35,9 @@
     background-color: var(--color-ink);
     color: var(--color-paper);
     font-family: var(--font-sans);
+    font-size: 1rem;
     font-synthesis-weight: none;
-    line-height: 1.6;
+    line-height: 1.65;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
   }
@@ -76,23 +77,47 @@
 }
 
 @layer components {
+  /* Mono is for real data only: paper codes, dates, timers, counts, page
+     numbers. It is never used for navigation, buttons or form labels. */
   .label {
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 500;
-    letter-spacing: 0.04em;
-    line-height: 1.3;
+    letter-spacing: 0.03em;
+    line-height: 1.35;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Section markers above a heading. Sans, spaced out, sentence-length. */
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    line-height: 1.3;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+
+  /* Form labels: readable sans, always visible above the field. */
+  .field-label {
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.4;
+    color: color-mix(in oklab, var(--color-paper) 82%, var(--color-muted));
   }
 
   .field {
     width: 100%;
+    min-height: 2.75rem;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-sm);
     background-color: var(--color-forest);
     padding: 0.7rem 0.85rem;
     color: var(--color-paper);
-    font-size: 0.9375rem;
+    font-size: 1rem;
     transition:
       border-color 160ms ease,
       background-color 160ms ease;
@@ -117,9 +142,9 @@
   }
 
   .prose-editorial {
-    font-size: 1.0625rem;
+    font-size: 1.125rem;
     line-height: 1.75;
-    color: color-mix(in oklab, var(--color-paper) 88%, var(--color-muted));
+    color: color-mix(in oklab, var(--color-paper) 90%, var(--color-muted));
   }
 
   .prose-editorial > * + * {
@@ -129,9 +154,9 @@
   .prose-editorial h2 {
     margin-top: 2.4em;
     font-family: var(--font-serif);
-    font-size: 1.75rem;
+    font-size: 1.65rem;
     font-weight: 500;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.01em;
     color: var(--color-paper);
   }
 
@@ -210,6 +235,187 @@
   }
 }
 
+/* The campaign counter fades in at the start of each 6s cycle. No fill mode:
+   the leaving class needs to own opacity and transform after the entrance. */
+@keyframes count-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.count-in {
+  animation: count-in 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .count-in {
+    animation: none;
+  }
+}
+
+/* Subject band: a decorative focus scroller, modelled on the Jitter
+   "Blur: Text Scroller" template. Words rise through a focal line — the one
+   in the middle is sharp, bright and pushed forward with an arrow, while the
+   rest curve back in 3D: rotateX, blur, opacity and depth all follow the
+   distance to the centre. It is aria-hidden, stops on hover for a real
+   pointer, and is dropped entirely for reduced motion. */
+.focus-scroller {
+  --fs: clamp(2.25rem, 7vw, 5rem);
+  --fs-row: calc(var(--fs) * 1.3);
+
+  position: relative;
+  overflow: hidden;
+  height: calc(var(--fs-row) * 6);
+  margin-block: clamp(1.5rem, 3.5vw, 2.5rem);
+}
+
+.focus-scroller__stage {
+  position: relative;
+  height: 100%;
+  /* The vanishing point sits on the focal line, so words above it tip their
+     top edge back and words below it tip their bottom edge back. */
+  perspective: calc(var(--fs-row) * 5);
+  perspective-origin: 50% 50%;
+  /* Keeps the animated layers inside this box: no repaint leaks, and the clip
+     is done in one place instead of per word. */
+  contain: paint;
+}
+
+.focus-scroller__word {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.3em;
+  margin-top: calc(var(--fs-row) / -2);
+  font-family: var(--font-serif);
+  font-size: var(--fs);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--color-muted);
+  /* No `filter` here: promoting a filtered layer makes the browser re-raster
+     it on every frame of the transition, which is what stalls mobile. */
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+  transition:
+    transform 850ms var(--ease-out-soft),
+    filter 850ms var(--ease-out-soft),
+    opacity 850ms var(--ease-out-soft),
+    color 500ms ease;
+}
+
+.focus-scroller__word[data-focused] {
+  color: var(--color-paper);
+  font-weight: 600;
+}
+
+/* The arrow keeps its slot on every word so the labels never shift. */
+.focus-scroller__arrow {
+  width: 1.05em;
+  flex: none;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  color: var(--color-lime);
+  opacity: 0;
+  transform: translateX(-0.3em);
+  transition:
+    opacity 420ms ease 120ms,
+    transform 420ms var(--ease-out-soft) 120ms;
+}
+
+.focus-scroller__word[data-focused] .focus-scroller__arrow {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.focus-scroller__label {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-scroller {
+    display: none;
+  }
+}
+
+/* Wordmark: a printed plate that settles once, then tilts a few degrees on
+   hover. Transform-only, so the logo never shifts the header layout, and it
+   costs no network request. Motion is opt-in via prefers-reduced-motion. */
+.wordmark {
+  position: relative;
+  display: inline-block;
+  transform-origin: 50% 80%;
+  transform-style: preserve-3d;
+  transition:
+    color 160ms ease,
+    transform 220ms var(--ease-out-soft);
+}
+
+.wordmark::after {
+  position: absolute;
+  right: 0;
+  bottom: -0.18em;
+  left: 0;
+  height: 1px;
+  background: var(--color-line);
+  content: "";
+  transform: scaleX(1);
+  transform-origin: left center;
+  transition:
+    background-color 160ms ease,
+    transform 240ms var(--ease-out-soft);
+}
+
+@keyframes wordmark-settle {
+  from {
+    opacity: 0;
+    transform: perspective(520px) rotateX(38deg) translateZ(-14px) translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(520px) rotateX(0deg) translateZ(0) translateY(0);
+  }
+}
+
+@keyframes wordmark-rule {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wordmark {
+    animation: wordmark-settle 640ms var(--ease-out-soft) backwards;
+  }
+
+  .wordmark::after {
+    animation: wordmark-rule 420ms var(--ease-out-soft) 380ms backwards;
+  }
+
+  .wordmark:hover,
+  .wordmark:focus-visible {
+    transform: perspective(520px) rotateX(-7deg) rotateY(4deg) translateY(-1px);
+  }
+
+  .wordmark:hover::after,
+  .wordmark:focus-visible::after {
+    background: var(--color-lime);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .rise {
     animation: rise 620ms var(--ease-out-soft) both;
@@ -222,26 +428,357 @@
   .rise-later {
     animation: rise 620ms var(--ease-out-soft) 240ms both;
   }
-}
 
-/* Dribbble-style infinite subject marquee: the track holds two identical
-   copies of the list, so translating -50% loops seamlessly. */
-@keyframes marquee-scroll {
-  from {
-    transform: translateX(0);
+  /* Scroll reveal: base state hides, `.reveal-in` plays the rise. Only
+     defined under no-preference so reduced-motion users always see content. */
+  .reveal {
+    opacity: 0;
+    transform: translateY(18px);
+    transition:
+      opacity 620ms var(--ease-out-soft),
+      transform 620ms var(--ease-out-soft);
   }
-  to {
-    transform: translateX(-50%);
+
+  .reveal-in {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .marquee-track {
-    animation: marquee-scroll 38s linear infinite;
+  /* Download feedback: a thin lime runner under the button, so a click is
+     visible immediately even though the server prepares the file first. */
+  @keyframes download-sweep {
+    0% {
+      transform: translateX(-110%);
+    }
+    60% {
+      transform: translateX(320%);
+    }
+    100% {
+      transform: translateX(320%);
+    }
   }
 
-  .marquee:hover .marquee-track {
-    animation-play-state: paused;
+  .download-sweep {
+    animation: download-sweep 1.4s var(--ease-out-soft) infinite;
+  }
+}
+
+/* Course slot in the home headline: the word swaps with a short rise, a lime
+   rule redraws under it, the chevron bobs twice on load so the slot reads as
+   pickable, the list steps in from above and the card grid rises once on a
+   course change. Defined under no-preference like .rise, so reduced motion
+   gets the static states only. */
+@keyframes course-swap {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes course-rule {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes course-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(0.22em);
+  }
+}
+
+/* The waiting-state pulse: the rule dips to 45% and swells back, so the lime
+   line under an un-picked course word stays alive without being loud. */
+@keyframes course-rule-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scaleX(0.94);
+  }
+}
+
+@keyframes course-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes course-list-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.course-slot {
+  position: relative;
+}
+
+/* While the inline list is open, the headline host lifts above the portaled
+   focus veil (z-45), so only the slot and its list read as sharp while the
+   rest of the page sits blurred behind. */
+html[data-course-menu="open"] [data-course-heading] {
+  z-index: 50;
+}
+
+/* The 1px lime rule under the slot: draws on load, redraws on every pick. */
+.course-rule {
+  position: absolute;
+  right: 14%;
+  bottom: -1px;
+  left: 14%;
+  height: 1px;
+  background: var(--color-lime);
+  pointer-events: none;
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .course-word {
+    animation: course-swap 420ms var(--ease-out-soft) both;
+  }
+
+  .course-rule {
+    animation: course-rule 460ms var(--ease-out-soft) 80ms both;
+  }
+
+  .course-chevron {
+    animation: course-bob 620ms var(--ease-out-soft) 950ms 2;
+  }
+
+  /* Until a course is picked the slot keeps breathing: the lime rule pulses
+     in place and the chevron bobs on a slow loop, so the headline reads as
+     "tap me to choose". Both classes are dropped the moment a selection
+     exists (course-select gates them on `selected === null`). */
+  .course-rule-loop {
+    animation:
+      course-rule 460ms var(--ease-out-soft) 80ms both,
+      course-rule-pulse 1.6s var(--ease-out-soft) 540ms infinite;
+  }
+
+  .course-chevron-loop {
+    animation:
+      course-bob 620ms var(--ease-out-soft) 950ms 2,
+      course-bob 1.6s var(--ease-out-soft) 2200ms infinite;
+  }
+
+  .course-menu {
+    animation: course-menu-in 180ms var(--ease-out-soft) both;
+  }
+
+  .course-list {
+    animation: course-list-in 420ms var(--ease-out-soft) both;
+  }
+}
+
+/* Vedixa AI button (topbar): frosted glass pill with five colour orbs
+   drifting behind it — ported from ~/Downloads/animated-glass-button.html,
+   recoloured to the Indian flag (kesari / safed / hara) plus the two site
+   accents (lime, paper). Geometry + motion live here; the blur itself must
+   be Tailwind utilities on .ai-glass (a handwritten backdrop-filter
+   declaration is dropped by the CSS pipeline — it computed to `none`;
+   header backdrop-blur-md proves generated utilities survive).
+   --ai-h is the pill height — 40px (touch target) on phones, 36px from
+   sm — radius is the reference's 25/74 ratio, orb diameters are fractions
+   of it, and every travel distance is clamped so an orb + its glow stays
+   inside the 56px bar (never touches the wordmark or "Share a link"). */
+.ai-btn {
+  --ai-h: 40px;
+  position: relative;
+  isolation: isolate;
+  height: var(--ai-h);
+  border-radius: calc(var(--ai-h) * 0.338);
+}
+
+@media (min-width: 640px) {
+  .ai-btn {
+    --ai-h: 36px;
+  }
+}
+
+.ai-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  /* Baked colour washes, warmed to the new palette (kesari / lime / hara). */
+  background:
+    radial-gradient(ellipse at 12% 48%, rgba(255, 153, 51, 0.16), transparent 38%),
+    radial-gradient(ellipse at 54% 86%, rgba(200, 241, 105, 0.13), transparent 43%),
+    radial-gradient(ellipse at 88% 26%, rgba(241, 240, 232, 0.12), transparent 38%),
+    radial-gradient(ellipse at 86% 90%, rgba(19, 136, 8, 0.14), transparent 38%),
+    linear-gradient(135deg, rgba(28, 30, 44, 0.73), rgba(12, 15, 27, 0.72));
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.26),
+    0 1px 4px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.035);
+  transition: border-color 240ms ease;
+}
+
+.ai-btn:hover .ai-glass {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+/* Restrained reflective sheen on the upper glass edge. */
+.ai-glass::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.1),
+    transparent 27%,
+    transparent 70%,
+    rgba(255, 255, 255, 0.045)
+  );
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.orb-field {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* All five orbs start centred (left/top 50%) — keyframes carry the
+   -50% centreing plus the wander, so the static frame (reduced motion,
+   pre-paint) is already a spread ring, never a pile-up on one corner. */
+.orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  opacity: 0.95;
+  will-change: transform, opacity;
+  mix-blend-mode: screen;
+}
+
+.orb--saffron {
+  width: calc(var(--ai-h) * 0.62);
+  height: calc(var(--ai-h) * 0.62);
+  background: radial-gradient(circle at 38% 34%, #ffe9c2 0%, #ffb347 30%, #ff9933 65%, rgba(255, 153, 51, 0.05) 100%);
+  box-shadow: 0 0 12px 3px rgba(255, 153, 51, 0.5);
+  transform: translate(-50%, -50%) translate(-30px, -6px);
+  animation: orbit-saffron 5.2s cubic-bezier(0.55, 0.05, 0.35, 0.95) infinite;
+}
+
+.orb--white {
+  width: calc(var(--ai-h) * 0.46);
+  height: calc(var(--ai-h) * 0.46);
+  background: radial-gradient(circle at 38% 32%, #ffffff 0%, #f7fbff 45%, #dfe9f2 100%);
+  box-shadow: 0 0 12px 3px rgba(255, 255, 255, 0.4);
+  transform: translate(-50%, -50%) translate(26px, -10px);
+  animation: orbit-white 5.7s cubic-bezier(0.55, 0.05, 0.35, 0.95) infinite;
+}
+
+.orb--green {
+  width: calc(var(--ai-h) * 0.66);
+  height: calc(var(--ai-h) * 0.66);
+  background: radial-gradient(circle at 38% 32%, #d6ffdd 0%, #35b94a 45%, #138808 100%);
+  box-shadow: 0 0 12px 3px rgba(60, 220, 110, 0.45);
+  transform: translate(-50%, -50%) translate(-4px, 12px);
+  animation: orbit-green 4.9s cubic-bezier(0.55, 0.05, 0.35, 0.95) infinite;
+}
+
+.orb--lime {
+  width: calc(var(--ai-h) * 0.56);
+  height: calc(var(--ai-h) * 0.56);
+  background: radial-gradient(circle at 38% 32%, #f0ffcd 0%, #d6f98a 40%, #c8f169 100%);
+  box-shadow: 0 0 12px 3px rgba(200, 241, 105, 0.45);
+  transform: translate(-50%, -50%) translate(-24px, 10px);
+  animation: orbit-lime 5.5s cubic-bezier(0.55, 0.05, 0.35, 0.95) infinite;
+}
+
+.orb--paper {
+  width: calc(var(--ai-h) * 0.5);
+  height: calc(var(--ai-h) * 0.5);
+  background: radial-gradient(circle at 38% 32%, #fffdf6 0%, #f1f0e8 55%, #c6c5b8 100%);
+  box-shadow: 0 0 12px 3px rgba(241, 240, 232, 0.35);
+  transform: translate(-50%, -50%) translate(22px, 8px);
+  animation: orbit-paper 5.1s cubic-bezier(0.55, 0.05, 0.35, 0.95) infinite;
+}
+
+/* Travels are ~40% of the reference's: the preview pill is 246x74, this
+   one is ~100x40 inside a 56px bar, so distances are scaled down and the
+   y-axis clamped to ±9px (orb edge + glow never crosses the bar edge). */
+@keyframes orbit-saffron {
+  0%, 100% { transform: translate(-50%, -50%) translate(-30px, -6px) scale(0.94); opacity: 0.88; }
+  22% { transform: translate(-50%, -50%) translate(-14px, -9px) scale(1.08); opacity: 1; }
+  48% { transform: translate(-50%, -50%) translate(8px, -3px) scale(0.9); opacity: 0.82; }
+  73% { transform: translate(-50%, -50%) translate(-10px, 3px) scale(1.12); opacity: 0.98; }
+}
+
+@keyframes orbit-white {
+  0%, 100% { transform: translate(-50%, -50%) translate(26px, -10px) scale(1); opacity: 0.9; }
+  25% { transform: translate(-50%, -50%) translate(12px, -2px) scale(0.9); opacity: 0.78; }
+  51% { transform: translate(-50%, -50%) translate(-4px, 6px) scale(1.1); opacity: 1; }
+  78% { transform: translate(-50%, -50%) translate(16px, -4px) scale(0.96); opacity: 0.88; }
+}
+
+@keyframes orbit-green {
+  0%, 100% { transform: translate(-50%, -50%) translate(-4px, 12px) scale(0.92); opacity: 0.86; }
+  24% { transform: translate(-50%, -50%) translate(-16px, 3px) scale(1.08); opacity: 1; }
+  53% { transform: translate(-50%, -50%) translate(6px, -7px) scale(0.93); opacity: 0.83; }
+  78% { transform: translate(-50%, -50%) translate(18px, 1px) scale(1.08); opacity: 0.98; }
+}
+
+@keyframes orbit-lime {
+  0%, 100% { transform: translate(-50%, -50%) translate(-24px, 10px) scale(1); opacity: 0.9; }
+  28% { transform: translate(-50%, -50%) translate(-10px, 2px) scale(1.08); opacity: 1; }
+  55% { transform: translate(-50%, -50%) translate(4px, -7px) scale(0.9); opacity: 0.82; }
+  80% { transform: translate(-50%, -50%) translate(-14px, 5px) scale(1.08); opacity: 0.98; }
+}
+
+@keyframes orbit-paper {
+  0%, 100% { transform: translate(-50%, -50%) translate(22px, 8px) scale(1); opacity: 0.9; }
+  26% { transform: translate(-50%, -50%) translate(8px, -4px) scale(0.92); opacity: 0.8; }
+  54% { transform: translate(-50%, -50%) translate(-8px, -8px) scale(1.1); opacity: 1; }
+  79% { transform: translate(-50%, -50%) translate(12px, 2px) scale(0.95); opacity: 0.87; }
+}
+
+/* Static spread ring under reduced motion: keyframe 0% positions already
+   are the resting spread, so freezing the animation is enough. */
+@media (prefers-reduced-motion: reduce) {
+  .orb {
+    animation: none !important;
+    opacity: 0.8;
+  }
+
+  .ai-glass {
+    transition: none;
   }
 }
 

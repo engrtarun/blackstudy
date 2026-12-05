@@ -6,8 +6,8 @@ import { ArrowRight, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const quickLinks = [
-  { label: "Semester 3", href: "/library?semester=3" },
-  { label: "Previous-year papers", href: "/papers" },
+  { label: "Sem 3 material", href: "/library?semester=3" },
+  { label: "Question papers", href: "/papers" },
   { label: "Notes", href: "/notes" },
   { label: "Videos", href: "/videos" },
 ];
@@ -59,9 +59,9 @@ export function SearchDialog({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             maxLength={80}
-            placeholder="Search titles, topics, chapters…"
+            placeholder="Search a subject, topic or paper"
             aria-label="Search query"
-            className="h-10 min-w-0 flex-1 bg-transparent text-base text-paper outline-none placeholder:text-muted/70"
+            className="h-11 min-w-0 flex-1 bg-transparent text-base text-paper outline-none placeholder:text-muted"
           />
           <button
             type="submit"
@@ -73,7 +73,7 @@ export function SearchDialog({
         </div>
       </form>
       <div className="p-3">
-        <p className="label px-3 py-2 text-muted">Jump to</p>
+        <p className="eyebrow px-3 py-2">Go to</p>
         <ul>
           {quickLinks.map((link) => (
             <li key={link.href}>
@@ -83,7 +83,7 @@ export function SearchDialog({
                   onClose();
                   router.push(link.href);
                 }}
-                className="flex w-full items-center justify-between rounded-sm px-3 py-2.5 text-left text-sm text-muted transition-colors hover:bg-card hover:text-paper"
+                className="flex min-h-11 w-full items-center justify-between rounded-sm px-3 py-2.5 text-left text-sm text-muted transition-colors hover:bg-card hover:text-paper"
               >
                 {link.label}
                 <ArrowRight className="size-3.5 opacity-50" aria-hidden />
@@ -91,9 +91,9 @@ export function SearchDialog({
             </li>
           ))}
         </ul>
-        <p className="mt-2 border-t border-line px-3 pt-3 text-xs text-muted/70">
-          Press <kbd className="font-mono text-paper">Esc</kbd> to close. Search matches titles,
-          descriptions, chapters, tags, and subject names.
+        <p className="mt-2 border-t border-line px-3 pt-3 text-xs text-muted">
+          Press <kbd className="font-mono text-paper">Esc</kbd> to close. Search works on
+          titles, topics, chapters and subject names.
         </p>
       </div>
     </dialog>
@@ -140,7 +140,7 @@ export function SearchLauncher({
         )}
       >
         <Search className="size-4" aria-hidden />
-        <span className="label hidden md:inline">Search</span>
+        <span className="hidden text-sm md:inline">Search</span>
         {shortcut ? (
           <kbd className="ml-2 hidden rounded-xs border border-line bg-card px-1.5 py-0.5 font-mono text-[0.625rem] text-muted md:inline">
             /

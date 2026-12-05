@@ -8,4 +8,6 @@ interface CloudflareEnv {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   NEXT_PUBLIC_SITE_URL?: string;
+  // Must match the downloader service. Set with `wrangler secret put`.
+  DOWNLOAD_SIGNING_SECRET?: string;
 }

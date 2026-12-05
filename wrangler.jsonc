@@ -19,6 +19,14 @@
   "vars": {
     // Canonical public origin used for metadata, sitemap and absolute links.
     "NEXT_PUBLIC_SITE_URL": "https://blackstudy.pages.dev",
+    // Self-hosted fallback only. The site defaults to external provider links
+    // (VIDEO_DOWNLOAD_PROVIDER=external); this URL is used only when that is
+    // set to "self". Render's IP is bot-blocked by YouTube, so do not enable
+    // it without a clean host. See docs/HANDOFF-2026-12-05.md.
+    "VIDEO_DOWNLOAD_URL": "https://blackstudy-video-downloader.onrender.com",
+    // Workers have no child processes. Without this, an empty URL would fall
+    // through to the local yt-dlp path instead of showing "Watch on YouTube".
+    "VIDEO_DOWNLOAD_LOCAL": "0",
     // Public Turnstile site key. It is embedded in the form markup, so it is a
     // normal Worker variable, never a secret. Leave empty to disable the widget;
     // TURNSTILE_SECRET_KEY stays a secret and is verified server-side.

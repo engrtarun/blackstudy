@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Question papers",
-  description: "Previous-year and practice papers, with the university archive linked where possible.",
+  description: "Previous-year and practice papers for BCA, linked to the university archive where possible.",
   alternates: { canonical: "/papers" },
 };
 
@@ -18,9 +18,9 @@ export default function PapersPage({
     <LibraryScreen
       basePath="/papers"
       kind="paper"
-      eyebrow="Catalog: Papers"
+      eyebrow="Question papers"
       title="Question papers"
-      description="Previous-year sets and practice papers. Where the university archive is the source, the link goes there instead of a re-upload."
+      description="Previous-year and practice papers. When the university archive has the paper, we link there instead of re-uploading it."
       searchParams={searchParams}
     />
   );

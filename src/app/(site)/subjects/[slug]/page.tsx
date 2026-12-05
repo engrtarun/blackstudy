@@ -33,7 +33,7 @@ export default async function SubjectPage({ params }: { params: Params }) {
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
-          <Link href="/subjects" className="label inline-flex items-center gap-1.5 text-muted hover:text-paper">
+          <Link href="/subjects" className="inline-flex min-h-10 items-center gap-1.5 text-sm text-muted hover:text-paper">
             <ArrowLeft className="size-3" aria-hidden />
             All subjects
           </Link>
@@ -41,21 +41,21 @@ export default async function SubjectPage({ params }: { params: Params }) {
             <span className="label rounded-full border border-lime/35 bg-lime/10 px-2.5 py-1 text-lime">
               {subject.code}
             </span>
-            <span className="label rounded-full border border-line px-2.5 py-1 text-muted">
+            <span className="rounded-full border border-line px-2.5 py-1 text-sm text-muted">
               Semester {subject.semester}
             </span>
-            <span className="label rounded-full border border-line px-2.5 py-1 text-muted">
+            <span className="rounded-full border border-line px-2.5 py-1 text-sm text-muted">
               {subject.programme}
             </span>
           </div>
-          <h1 className="mt-5 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.025em] text-paper md:text-6xl">
+          <h1 className="mt-5 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.02em] text-paper md:text-6xl">
             {subject.name}
           </h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted md:text-base">
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
             {subject.description}
           </p>
           {subject.university ? (
-            <p className="label mt-5 text-muted/50">{subject.university}</p>
+            <p className="mt-5 text-sm text-muted">{subject.university}</p>
           ) : null}
         </div>
       </section>
@@ -63,8 +63,8 @@ export default async function SubjectPage({ params }: { params: Params }) {
       <section className="px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
           <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
-            <h2 className="font-serif text-2xl text-paper">Material</h2>
-            <p className="label text-muted/60">{plural(resources.length, "entry", "entries")}</p>
+            <h2 className="font-serif text-2xl text-paper">Study material</h2>
+            <p className="text-sm text-muted">{plural(resources.length, "item")}</p>
           </div>
           {resources.length > 0 ? (
             <div className="border-b border-line">
@@ -75,11 +75,11 @@ export default async function SubjectPage({ params }: { params: Params }) {
           ) : (
             <div className="mt-6">
               <EmptyState
-                title="No material published for this subject"
-                description="If you have notes, a paper, or a lecture series that belongs here, send the link."
+                title="Nothing here yet for this subject"
+                description="Have a link that fits? Send it and a maintainer will check it."
                 action={
                   <Link href="/contribute" className={buttonStyles({ size: "sm" })}>
-                    Contribute
+                    Share a link
                     <ArrowUpRight className="size-3.5" aria-hidden />
                   </Link>
                 }

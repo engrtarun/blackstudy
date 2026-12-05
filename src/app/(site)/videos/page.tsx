@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Videos",
-  description: "Lecture series and single videos that explain the unit without wasting an hour.",
+  description: "Lecture series and single videos for BCA subjects, with the chapters each one covers.",
   alternates: { canonical: "/videos" },
 };
 
@@ -18,9 +18,9 @@ export default function VideosPage({
     <LibraryScreen
       basePath="/videos"
       kind="video"
-      eyebrow="Catalog: Videos"
+      eyebrow="Videos"
       title="Videos"
-      description="Lectures worth the watch, with a note on why each one earns the time and which chapters it covers."
+      description="Lecture series and single videos. Each one says which chapters it covers and why it is worth your time."
       searchParams={searchParams}
     />
   );

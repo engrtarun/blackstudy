@@ -146,7 +146,64 @@ export const rateLimits = sqliteTable(
   ],
 );
 
+/**
+ * Exam timetable. Until now this lived in code; it moves into D1 so the admin
+ * can add, edit and delete sessions and papers. Readers fall back to the code
+ * copy when the table is empty, so the pages still render before a seed.
+ */
+export const examSessions = sqliteTable(
+  "exam_sessions",
+  {
+    id: text("id").primaryKey(),
+    programme: text("programme").notNull().default("BCA"),
+    semester: integer("semester").notNull(),
+    label: text("label").notNull(),
+    timeZone: text("time_zone").notNull().default("Asia/Kolkata"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("exam_sessions_semester_idx").on(table.semester)],
+);
+
+export const examPapers = sqliteTable(
+  "exam_papers",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => examSessions.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    subject: text("subject").notNull(),
+    /** Slug of the catalog subject this paper belongs to, when it exists. */
+    subjectSlug: text("subject_slug"),
+    /** ISO local date, YYYY-MM-DD */
+    date: text("date").notNull(),
+    /** 24h HH:MM */
+    start: text("start").notNull(),
+    end: text("end").notNull(),
+    marks: integer("marks").notNull(),
+    durationMinutes: integer("duration_minutes").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    index("exam_papers_session_idx").on(table.sessionId),
+    index("exam_papers_date_idx").on(table.date),
+  ],
+);
+
+/**
+ * Key/value store for homepage copy and knobs the admin edits: values are
+ * JSON-encoded, and a missing key means "use the default in code".
+ */
+export const siteSettings = sqliteTable("site_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export type Subject = typeof subjects.$inferSelect;
 export type Resource = typeof resources.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
 export type Contribution = typeof contributions.$inferSelect;
+export type ExamSessionRow = typeof examSessions.$inferSelect;
+export type ExamPaperRow = typeof examPapers.$inferSelect;
+export type SiteSettingRow = typeof siteSettings.$inferSelect;

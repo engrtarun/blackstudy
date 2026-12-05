@@ -1,0 +1,77 @@
+"use client";
+
+import { ReviewRotator, type ReviewEntry } from "@/components/review-rotator";
+import { useCourseSelection } from "@/lib/course-selection";
+
+/** First slice of the rotator: ten reviews from the selected course. */
+const COURSE_REVIEWS = 10;
+/** The home rotator never needs more than this many quotes. */
+const TOTAL_REVIEWS = 30;
+
+type LiveCourse = "bca" | "cbse-12";
+
+const coursePattern: Record<LiveCourse, RegExp> = {
+  bca: /\bbca\b/i,
+  "cbse-12": /\b(?:cbse|class\s*12|12th)\b/i,
+};
+
+function isFromCourse(review: ReviewEntry, course: LiveCourse) {
+  return review.course ? coursePattern[course].test(review.course) : false;
+}
+
+/** FNV-1a: stable order per course, so a re-render never reshuffles. */
+function score(id: string, salt: string) {
+  const text = `${salt}:${id}`;
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function shuffled(items: ReviewEntry[], course: LiveCourse) {
+  return [...items].sort((a, b) => score(a.id, course) - score(b.id, course));
+}
+
+/**
+ * Ten from the selected course first, then the latest twenty from the rest.
+ * Real reviews always outrank starter copy; the starter set only fills the
+ * gaps, so the same 30-slot shape works with 2 reviews or 500.
+ */
+function orderReviews(items: ReviewEntry[], course: LiveCourse) {
+  const mine = items.filter((review) => isFromCourse(review, course));
+  const others = items.filter((review) => !isFromCourse(review, course));
+
+  const mineReal = mine.filter((review) => !review.sample);
+  const mineSample = mine.filter((review) => review.sample);
+  const otherReal = others.filter((review) => !review.sample);
+  const otherSample = others.filter((review) => review.sample);
+
+  const first = [...mineReal, ...mineSample].slice(0, COURSE_REVIEWS);
+  const chosen = new Set(first.map((review) => review.id));
+
+  const fill = [
+    ...otherReal,
+    ...shuffled(otherSample, course),
+    ...shuffled(
+      mineSample.filter((review) => !chosen.has(review.id)),
+      course,
+    ),
+  ]
+    .filter((review) => !chosen.has(review.id))
+    .slice(0, TOTAL_REVIEWS - first.length);
+
+  return [...first, ...fill];
+}
+
+export function HomeReviews({ items }: { items: ReviewEntry[] }) {
+  // Hydration uses the server snapshot (null), which matches the default BCA
+  // render; the stored course arrives on the first client subscription.
+  const selected = useCourseSelection();
+  const course: LiveCourse = selected === "cbse-12" ? "cbse-12" : "bca";
+  const ordered = orderReviews(items, course);
+
+  if (ordered.length === 0) return null;
+  return <ReviewRotator key={course} items={ordered} />;
+}

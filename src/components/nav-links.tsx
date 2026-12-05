@@ -29,7 +29,7 @@ export function NavLinks({
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "group flex items-center justify-between rounded-sm border-l-2 py-1.5 pl-3 pr-2 text-[0.875rem] transition-colors",
+                "group flex min-h-10 items-center justify-between rounded-sm border-l-2 py-2 pl-3 pr-2 text-sm transition-colors",
                 active
                   ? "border-lime bg-card text-paper"
                   : "border-transparent text-muted hover:border-line hover:bg-card/60 hover:text-paper",

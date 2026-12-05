@@ -33,17 +33,15 @@ const WINDOW = 2;
 type Props = {
   href: string;
   title: string;
-  sha256?: string;
   /** Pages the document declares; used for the initial "of N" label. */
   declaredPages?: number;
 };
 
-export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
+export function PdfViewer({ href, title, declaredPages }: Props) {
   const [numPages, setNumPages] = useState<number>(declaredPages ?? 0);
   const [page, setPage] = useState(1);
   const [scale, setScale] = useState(1);
   const [fitMode, setFitMode] = useState(true);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   // The jump field shows the live page number, but stays editable: `draft`
   // holds what the reader is typing and is cleared whenever navigation
   // happens (goTo), so no effect needs to push state back into the input.
@@ -55,6 +53,7 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const jumpRef = useRef<HTMLInputElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
+  const lastPageRef = useRef(1);
 
   // Measure the reading column so fit-width can compute an exact scale.
   useLayoutEffect(() => {
@@ -72,7 +71,9 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
   const effectiveScale = useMemo(() => {
     if (!fitMode || !containerWidth) return scale;
     // A4 at 96dpi is 794px wide; pad 32px for the canvas border + gutter.
-    return Math.min(MAX_SCALE, Math.max(MIN_SCALE, (containerWidth - 32) / 794));
+    // No MIN_SCALE clamp here: on a 390px phone the true fit is ~0.44 and
+    // clamping to 0.5 would render the page wider than its column.
+    return Math.min(MAX_SCALE, Math.max(0.1, (containerWidth - 32) / 794));
   }, [fitMode, containerWidth, scale]);
 
   const goTo = useCallback(
@@ -104,9 +105,22 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
     if (window.location.hash !== next) {
       window.history.replaceState(null, "", next);
     }
-    // Scroll the active page into view inside the reading column.
-    const node = scrollRef.current?.querySelector<HTMLElement>(`[data-page="${page}"]`);
-    node?.scrollIntoView({ block: "start", behavior: "smooth" });
+
+    // On first render the reader is already on page 1. Calling
+    // scrollIntoView there would also scroll the window down to the viewer
+    // (the exams page mounts its PDF below the schedule). Only move the
+    // reading column when the page actually changes.
+    if (lastPageRef.current === page) return;
+    lastPageRef.current = page;
+
+    const container = scrollRef.current;
+    const node = container?.querySelector<HTMLElement>(`[data-page="${page}"]`);
+    if (!container || !node) return;
+    const top =
+      node.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop;
+    container.scrollTo({ top, behavior: "smooth" });
   }, [page, pageCount]);
 
   const zoomIn = () => {
@@ -121,8 +135,13 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
   const toggleFullscreen = async () => {
     const node = viewerRef.current;
     if (!node) return;
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await node.requestFullscreen();
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await node.requestFullscreen();
+    } catch {
+      // iOS Safari rejects requestFullscreen on non-video elements: fall
+      // back silently, the viewer already fills its column.
+    }
   };
 
   // Keyboard: arrows page, +/- zoom, f fullscreen — only when the viewer
@@ -155,6 +174,9 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
 
   const iconButton =
     "inline-flex size-9 items-center justify-center rounded-sm border border-line text-muted transition-colors hover:border-paper/40 hover:text-paper disabled:opacity-40";
+  // Text-bearing buttons need width, not a square: keep the 40px touch height.
+  const textButton =
+    "inline-flex h-10 items-center justify-center gap-1.5 rounded-sm border border-line px-3 text-muted transition-colors hover:border-paper/40 hover:text-paper disabled:opacity-40";
 
   return (
     <div
@@ -202,7 +224,7 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
           </button>
           <button
             type="button"
-            className={cn(iconButton, fitMode && "border-lime/50 text-lime")}
+            className={cn(textButton, fitMode && "border-lime/50 text-lime")}
             onClick={() => setFitMode((value) => !value)}
             aria-pressed={fitMode}
             aria-label="Fit to width"
@@ -214,20 +236,23 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className={cn(iconButton, thumbsOpen && "border-lime/50 text-lime")}
+            className={cn(textButton, thumbsOpen && "border-lime/50 text-lime")}
             onClick={() => setThumbsOpen((value) => !value)}
             aria-pressed={thumbsOpen}
             aria-label="Toggle page thumbnails"
           >
             <span className="label">Pages</span>
           </button>
-          <a className={iconButton} href={href} download aria-label="Download this PDF" title="Download">
+          <a className={textButton} href={href} download aria-label="Download this PDF" title="Download">
             <Download className="size-4" aria-hidden />
+            <span className="label hidden sm:inline">Open</span>
           </a>
-          <button type="button" className={iconButton} onClick={() => window.print()} aria-label="Print">
+          {/* Print/fullscreen are desktop habits; on a phone the browser's
+              own reader already handles both. */}
+          <button type="button" className={cn(iconButton, "hidden sm:inline-flex")} onClick={() => window.print()} aria-label="Print">
             <Printer className="size-4" aria-hidden />
           </button>
-          <button type="button" className={iconButton} onClick={() => void toggleFullscreen()} aria-label="Fullscreen">
+          <button type="button" className={cn(iconButton, "hidden sm:inline-flex")} onClick={() => void toggleFullscreen()} aria-label="Fullscreen">
             <Maximize2 className="size-4" aria-hidden />
           </button>
         </div>
@@ -283,7 +308,7 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
           </aside>
         ) : null}
 
-        <div ref={scrollRef} className="min-w-0 flex-1 overflow-auto px-4 py-6">
+        <div ref={scrollRef} className="min-w-0 flex-1 overflow-auto overscroll-contain px-4 py-6">
           <Document
             file={href}
             options={{
@@ -294,11 +319,7 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
               // disable. XFA stays off: these are scanned date sheets.
               enableXfa: false,
             }}
-            onLoadSuccess={(pdf) => {
-              setNumPages(pdf.numPages);
-              setStatus("ready");
-            }}
-            onLoadError={() => setStatus("error")}
+            onLoadSuccess={(pdf) => setNumPages(pdf.numPages)}
             loading={
               <div className="mx-auto max-w-2xl space-y-3" aria-live="polite">
                 <p className="label text-muted">Loading document…</p>
@@ -342,13 +363,6 @@ export function PdfViewer({ href, title, sha256, declaredPages }: Props) {
           </Document>
         </div>
       </div>
-
-      <p className="border-t border-line px-3 py-2 font-mono text-[0.6875rem] text-muted/70">
-        {status === "error"
-          ? "Document failed to load"
-          : `${pageCount || declaredPages || 9} pages · A4 · served from blackstudy`}
-        {sha256 ? ` · sha256 ${sha256.slice(0, 12)}…` : ""}
-      </p>
     </div>
   );
 }

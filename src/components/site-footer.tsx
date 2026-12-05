@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { RiseCellGroup, RiseCellLink } from "@/components/ui/rise-cell";
 
 const links = [
   { href: "/about", label: "About" },
-  { href: "/contribute", label: "Contribute" },
+  { href: "/contribute", label: "Share a link" },
   { href: "/reviews", label: "Reviews" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
@@ -47,6 +48,15 @@ const socials = [
       </svg>
     ),
   },
+  {
+    href: "https://www.reddit.com/user/EngrTarunDilwal/",
+    label: "Reddit",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+        <path d="M12 0C5.373 0 0 5.373 0 12c0 3.314 1.343 6.314 3.515 8.485l-2.286 2.286A.72.72 0 0 0 1.5 24h10.5c6.627 0 12-5.373 12-12S18.627 0 12 0Zm6.19 13.03c.03.15.04.3.04.45 0 2.3-2.68 4.17-5.98 4.17s-5.98-1.87-5.98-4.17c0-.15.01-.3.04-.45a1.31 1.31 0 0 1-.53-1.06 1.33 1.33 0 0 1 2.27-.93c1.03-.73 2.42-1.2 3.95-1.26l.84-3.96a.35.35 0 0 1 .42-.27l2.76.59a.93.93 0 0 1 1.72.3.93.93 0 0 1-.93.93.93.93 0 0 1-.9-.68l-2.44-.52-.73 3.45c1.5.07 2.85.54 3.86 1.26a1.33 1.33 0 0 1 2.27.93c0 .43-.2.8-.51 1.06Zm-8.68.89a1.03 1.03 0 1 1 0-2.06 1.03 1.03 0 0 1 0 2.06Zm5.43 0a1.03 1.03 0 1 1 0-2.06 1.03 1.03 0 0 1 0 2.06Zm-.5 1.5c-.6.6-1.5.9-2.44.9s-1.84-.3-2.44-.9a.32.32 0 0 0-.45.45c.74.74 1.8 1.1 2.89 1.1s2.15-.36 2.89-1.1a.32.32 0 0 0-.45-.45Z" />
+      </svg>
+    ),
+  },
 ];
 
 export function SiteFooter() {
@@ -55,39 +65,36 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-7 text-center">
         <Link
           href="/"
-          className="font-serif text-3xl italic tracking-tight text-paper transition-opacity hover:opacity-70"
+          className="wordmark font-serif text-3xl tracking-tight text-paper transition-opacity hover:opacity-70"
         >
           BlackStudy
         </Link>
 
-        <nav aria-label="Footer" className="flex flex-wrap justify-center gap-x-6 gap-y-3">
+        <nav aria-label="Footer" className="flex flex-wrap justify-center gap-x-5 gap-y-1">
           {links.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="label text-muted transition-colors hover:text-paper"
+              className="inline-flex min-h-10 items-center px-1 text-sm text-muted transition-colors hover:text-paper"
             >
               {link.label}
             </Link>
           ))}
         </nav>
 
-        <div className="flex items-center gap-5">
+        <RiseCellGroup>
           {socials.map((social) => (
-            <a
+            <RiseCellLink
               key={social.href}
               href={social.href}
+              label={social.label}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={social.label}
-              className="text-muted transition-all hover:-translate-y-0.5 hover:text-paper"
             >
-              <span className="block size-5">{social.icon}</span>
-            </a>
+              {social.icon}
+            </RiseCellLink>
           ))}
-        </div>
-
-        <p className="label text-muted/50">Built for students, not for sale</p>
+        </RiseCellGroup>
       </div>
     </footer>
   );

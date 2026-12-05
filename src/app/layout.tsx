@@ -1,16 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Mona_Sans, Source_Serif_4, IBM_Plex_Mono } from "next/font/google";
+import { IBM_Plex_Sans, Source_Serif_4, IBM_Plex_Mono } from "next/font/google";
 import { Toaster } from "sonner";
+import { AgentationDev } from "@/components/agentation-dev";
 import "./globals.css";
 
-// Fonts taken from the Dribbble design reference: Mona Sans carries the UI,
-// Source Serif 4 carries the editorial headings (incl. italic), IBM Plex Mono
-// carries the labels/microcopy. Served self-hosted by next/font, so the site's
-// strict CSP font-src keeps working without cross-origin font requests.
-const monaSans = Mona_Sans({
-  variable: "--font-mona",
+// Three families, each with one job. Plex Sans carries body, UI and list
+// titles (it shares a skeleton with the mono, so codes sit naturally inside
+// sentences). Source Serif 4 carries page titles and quotes only. Plex Mono
+// is reserved for real data: paper codes, dates, timers, counts. All three are
+// self-hosted by next/font, so the strict CSP font-src keeps working.
+const plexSans = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
   subsets: ["latin"],
-  weight: ["200", "300", "400", "500", "600", "700", "800", "900"],
+  weight: ["400", "500", "600"],
   display: "swap",
 });
 
@@ -24,7 +26,7 @@ const plexMono = IBM_Plex_Mono({
 const sourceSerif = Source_Serif_4({
   variable: "--font-source-serif",
   subsets: ["latin"],
-  weight: ["400", "600"],
+  weight: ["400", "500"],
   style: ["normal", "italic"],
   display: "swap",
 });
@@ -34,27 +36,27 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "BlackStudy — a shared study library",
+    default: "BlackStudy: free BCA notes, papers and videos",
     template: "%s · BlackStudy",
   },
   description:
-    "Notes, previous-year papers, videos, and reference material for BCA and other programmes. Open, searchable, and free of accounts.",
+    "Free notes, previous-year papers, video lectures and books for BCA students. Pick a semester, open a subject, start studying. No login.",
   applicationName: "BlackStudy",
   authors: [{ name: "BlackStudy contributors" }],
   keywords: ["study notes", "question papers", "BCA", "college", "open catalog"],
   openGraph: {
     type: "website",
     siteName: "BlackStudy",
-    title: "BlackStudy — a shared study library",
+    title: "BlackStudy: free BCA notes, papers and videos",
     description:
-      "Notes, previous-year papers, videos, and reference material. Open, searchable, and free of accounts.",
+      "Notes, previous-year papers, videos and books for BCA, semester 1 to 6. Free, no login.",
     locale: "en_IN",
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "BlackStudy — a shared study library",
-    description: "Notes, papers, videos, and references for students who share.",
+    title: "BlackStudy: free BCA notes, papers and videos",
+    description: "Free BCA notes, papers, videos and books. Open to every student.",
   },
   robots: {
     index: true,
@@ -71,21 +73,23 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${monaSans.variable} ${plexMono.variable} ${sourceSerif.variable} h-full`}
+      className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} h-full`}
     >
       <body className="min-h-dvh bg-ink font-sans text-paper antialiased">
         {children}
         <Toaster
           theme="dark"
-          position="bottom-right"
+          /* Top-center: bottom corners belong to the tab bar on phones. */
+          position="top-center"
           toastOptions={{
             style: {
-              background: "#171E1A",
-              border: "1px solid #28312B",
-              color: "#F1F2EA",
+              background: "var(--color-card)",
+              border: "1px solid var(--color-line)",
+              color: "var(--color-paper)",
             },
           }}
         />
+        {process.env.NODE_ENV === "development" && <AgentationDev />}
       </body>
     </html>
   );

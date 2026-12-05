@@ -10,7 +10,6 @@ import {
   Flag,
   GraduationCap,
   Link2,
-  User,
 } from "lucide-react";
 import {
   getRelatedResources,
@@ -19,7 +18,10 @@ import {
   getResourceReviews,
 } from "@/db/queries";
 import { getTurnstileSiteKey } from "@/lib/security";
+import { getDownloadEnv } from "@/lib/download-env";
+import { getDownloadTargets } from "@/lib/video-download";
 import { Badge } from "@/components/ui/badge";
+import { DownloadActions } from "@/components/media/download-actions";
 import { RatingLine, Stars } from "@/components/stars";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { savedFrom } from "@/components/resource-row";
@@ -62,18 +64,21 @@ export default async function ResourcePage({ params }: { params: Params }) {
   const resource = await getResourceBySlug(slug);
   if (!resource) notFound();
 
-  const [reviews, rating, related, siteKey] = await Promise.all([
+  const downloadEnv = await getDownloadEnv();
+  const [reviews, rating, related, siteKey, downloads] = await Promise.all([
     getResourceReviews(resource.id),
     getResourceRating(resource.id),
     getRelatedResources(resource),
     getTurnstileSiteKey(),
+    resource.kind === "video" && resource.youtubeId
+      ? getDownloadTargets(downloadEnv, resource.youtubeId)
+      : Promise.resolve([]),
   ]);
 
   const detailRows = [
-    { label: "Subject", value: `${resource.subject.code} — ${resource.subject.name}`, icon: BookOpen },
+    { label: "Subject", value: `${resource.subject.code} · ${resource.subject.name}`, icon: BookOpen },
     { label: "Semester", value: `Semester ${resource.semester}`, icon: GraduationCap },
-    { label: "Chapter", value: resource.chapter ?? "Full subject", icon: Link2 },
-    { label: "Contributor", value: resource.contributorName, icon: User },
+    { label: "Chapter", value: resource.chapter ?? "Whole subject", icon: Link2 },
     { label: "Added", value: formatDate(resource.createdAt, "long"), icon: CalendarDays },
     ...(resource.examType
       ? [
@@ -93,12 +98,12 @@ export default async function ResourcePage({ params }: { params: Params }) {
         <TrackVisit resource={savedFrom(resource)} />
 
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2">
-          <Link href="/library" className="label inline-flex items-center gap-1.5 text-muted hover:text-paper">
+          <Link href="/library" className="inline-flex min-h-10 items-center gap-1.5 text-sm text-muted hover:text-paper">
             <ArrowLeft className="size-3" aria-hidden />
             Library
           </Link>
           <span aria-hidden className="text-line">/</span>
-          <Link href={`/subjects/${resource.subject.slug}`} className="label text-muted hover:text-paper">
+          <Link href={`/subjects/${resource.subject.slug}`} className="inline-flex min-h-10 items-center text-sm text-muted hover:text-paper">
             {resource.subject.code}
           </Link>
         </nav>
@@ -111,7 +116,7 @@ export default async function ResourcePage({ params }: { params: Params }) {
               {resource.featured ? <Badge tone="quiet">Featured</Badge> : null}
             </div>
 
-            <h1 className="mt-6 max-w-3xl font-serif text-4xl leading-[1.03] tracking-[-0.03em] text-paper md:text-6xl">
+            <h1 className="mt-6 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.02em] text-paper md:text-6xl">
               {resource.title}
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted md:text-lg">
@@ -126,19 +131,19 @@ export default async function ResourcePage({ params }: { params: Params }) {
                   rel="noopener noreferrer nofollow"
                   className={buttonStyles({ size: "lg" })}
                 >
-                  Open original
+                  Open the source
                   <ExternalLink className="size-4" aria-hidden />
                 </a>
               ) : null}
-              <BookmarkButton resource={savedFrom(resource)} labelled className="h-12 px-4" />
+              <BookmarkButton resource={savedFrom(resource)} labelled className="h-12 px-5" />
               {resource.externalUrl ? (
-                <span className="text-xs text-muted/60">{hostOf(resource.externalUrl)}</span>
+                <span className="text-sm text-muted">{hostOf(resource.externalUrl)}</span>
               ) : null}
             </div>
 
             {resource.kind === "video" && resource.youtubeId ? (
-              <div className="mt-10 overflow-hidden rounded-lg border border-line bg-forest">
-                <div className="aspect-video">
+              <div className="mt-10 rounded-lg border border-line bg-forest">
+                <div className="aspect-video overflow-hidden rounded-t-lg">
                   <iframe
                     src={`https://www.youtube-nocookie.com/embed/${resource.youtubeId}`}
                     title={resource.title}
@@ -150,21 +155,27 @@ export default async function ResourcePage({ params }: { params: Params }) {
                   />
                 </div>
                 {resource.channel ? (
-                  <p className="label border-t border-line px-4 py-3 text-muted">
-                    Source · {resource.channel}
+                  <p className="border-t border-line px-4 py-3 text-sm text-muted">
+                    Source: {resource.channel}
                   </p>
                 ) : null}
+                <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+                  <DownloadActions
+                    targets={downloads}
+                    watchHref={`https://www.youtube.com/watch?v=${resource.youtubeId}`}
+                  />
+                </div>
               </div>
             ) : null}
 
             <section aria-labelledby="details-heading" className="mt-12 border-t border-line pt-8">
-              <h2 id="details-heading" className="label text-muted">
-                About this entry
+              <h2 id="details-heading" className="eyebrow">
+                About this link
               </h2>
               <dl className="mt-5 grid gap-px border border-line bg-line sm:grid-cols-2">
                 {detailRows.map((row) => (
                   <div key={row.label} className="bg-ink px-4 py-3.5">
-                    <dt className="label flex items-center gap-1.5 text-muted/60">
+                    <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                       <row.icon className="size-3" aria-hidden />
                       {row.label}
                     </dt>
@@ -174,7 +185,7 @@ export default async function ResourcePage({ params }: { params: Params }) {
               </dl>
               {resource.recommendationReason ? (
                 <div className="mt-6 border-l-2 border-lime pl-4">
-                  <p className="label text-muted/60">Why it is here</p>
+                  <p className="eyebrow">Why we added it</p>
                   <p className="mt-2 font-serif text-lg leading-snug text-paper">
                     {resource.recommendationReason}
                   </p>
@@ -199,10 +210,10 @@ export default async function ResourcePage({ params }: { params: Params }) {
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <h2 id="reviews-heading" className="font-serif text-3xl text-paper">
-                    Reader reviews
+                    Student reviews
                   </h2>
                   <p className="mt-2 text-sm text-muted">
-                    A display name is enough. Reviews are published immediately and moderated afterwards.
+                    Use any name you like. Reviews go live right away and are checked after.
                   </p>
                 </div>
                 <RatingLine average={rating.average} count={rating.count} />
@@ -221,7 +232,7 @@ export default async function ResourcePage({ params }: { params: Params }) {
                             <span className="font-medium text-paper">{review.name}</span>
                             {review.course ? <span className="text-muted">{review.course}</span> : null}
                             <Stars rating={review.rating} />
-                            <time className="label text-muted/50" dateTime={review.createdAt}>
+                            <time className="text-sm text-muted" dateTime={review.createdAt}>
                               {formatDate(review.createdAt)}
                             </time>
                           </p>
@@ -232,16 +243,15 @@ export default async function ResourcePage({ params }: { params: Params }) {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-7 rounded-sm border border-dashed border-line px-4 py-8 text-sm text-muted">
-                  No reviews on this entry yet. If you have used it, say what worked.
+                <p className="mt-7 rounded-sm border border-dashed border-line px-4 py-8 text-base text-muted">
+                  No reviews yet. If you used this, tell others what helped.
                 </p>
               )}
 
               <div className="mt-8 rounded-lg border border-line bg-forest/50 p-5 md:p-6">
-                <h3 className="font-serif text-2xl text-paper">Add your review</h3>
+                <h3 className="font-serif text-2xl text-paper">Write a review</h3>
                 <p className="mt-1 text-sm text-muted">
-                  One review per visit. Be specific: another student is deciding whether this is worth
-                  their evening.
+                  Be specific. Another student is deciding whether this is worth their time.
                 </p>
                 <div className="mt-5">
                   {/* Per-request render timestamp = min-fill-time floor (see
@@ -255,31 +265,31 @@ export default async function ResourcePage({ params }: { params: Params }) {
 
           <aside className="space-y-6 lg:sticky lg:top-20 lg:self-start">
             <div className="rounded-lg border border-line bg-forest/40 p-5">
-              <p className="label text-muted/60">Subject</p>
+              <p className="eyebrow">Subject</p>
               <Link
                 href={`/subjects/${resource.subject.slug}`}
                 className="mt-2 block font-serif text-xl leading-snug text-paper hover:text-lime"
               >
                 {resource.subject.name}
               </Link>
-              <p className="mt-1 font-mono text-xs text-paper/60">
+              <p className="mt-1 font-mono text-xs text-muted">
                 {resource.subject.code} · Sem {resource.subject.semester}
               </p>
               <p className="mt-3 text-sm leading-relaxed text-muted">{resource.subject.description}</p>
-              <p className="label mt-4 border-t border-line pt-4 text-muted/50">
+              <p className="mt-4 border-t border-line pt-4 text-sm text-muted">
                 {resource.subject.programme}
                 {resource.subject.university ? ` · ${resource.subject.university}` : ""}
               </p>
             </div>
 
             <div className="rounded-lg border border-line p-5">
-              <p className="label text-muted/60">More in this subject</p>
+              <p className="eyebrow">More for this subject</p>
               {related.length > 0 ? (
                 <ul className="mt-3">
                   {related.map((item) => (
                     <li key={item.id} className="border-t border-line py-3 first:border-t-0 first:pt-0">
                       <Link href={`/library/${item.slug}`} className="group block">
-                        <span className="label text-muted/50">{kindLabel(item.kind)}</span>
+                        <span className="label text-muted">{kindLabel(item.kind)}</span>
                         <span className="mt-1 block font-serif text-base leading-snug text-paper group-hover:text-lime">
                           {item.title}
                         </span>
@@ -288,23 +298,23 @@ export default async function ResourcePage({ params }: { params: Params }) {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 text-sm text-muted">Nothing else published for this subject yet.</p>
+                <p className="mt-3 text-sm text-muted">Nothing else here yet.</p>
               )}
             </div>
 
             <div className="rounded-lg border border-line p-5">
-              <p className="label text-muted/60">Something wrong?</p>
+              <p className="eyebrow">Something wrong?</p>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                A dead link, a mislabelled paper, or a copyright problem — tell a maintainer.
+                Dead link, wrong label or copyright issue? Tell a maintainer.
               </p>
               <a
                 href={`https://github.com/engrtarun/blackstudy/issues/new?template=bug-report.yml&title=${encodeURIComponent(`[Link] ${resource.title}`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="label mt-3 inline-flex items-center gap-1.5 text-lime hover:underline"
+                className="mt-3 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-lime hover:underline"
               >
                 <Flag className="size-3" aria-hidden />
-                Report this entry
+                Report this link
                 <ArrowUpRight className="size-3" aria-hidden />
               </a>
             </div>

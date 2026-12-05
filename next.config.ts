@@ -7,6 +7,10 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
  * scripts, and a strict enforcing policy must be rolled out with nonces.
  * See docs/security/security-checklist.md (area 10).
  */
+// The Agentation toolbar (dev only) talks to its local MCP/HTTP server.
+const agentationEndpoint =
+  process.env.NODE_ENV === "development" ? " http://localhost:4747" : "";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -17,7 +21,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://i.ytimg.com https://img.youtube.com",
   "font-src 'self' data:",
-  "connect-src 'self' https://challenges.cloudflare.com",
+  `connect-src 'self' https://challenges.cloudflare.com${agentationEndpoint}`,
   "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
   // pdf.js spawns its worker from a same-origin URL; blob: covers the
   // fallback path when the module URL worker cannot be constructed.

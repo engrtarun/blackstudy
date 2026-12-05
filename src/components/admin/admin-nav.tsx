@@ -8,6 +8,10 @@ const links = [
   { href: "/admin", label: "Overview", exact: true },
   { href: "/admin/contributions", label: "Contributions" },
   { href: "/admin/reviews", label: "Reviews" },
+  { href: "/admin/resources", label: "Resources" },
+  { href: "/admin/subjects", label: "Subjects" },
+  { href: "/admin/exams", label: "Exams" },
+  { href: "/admin/settings", label: "Settings" },
 ];
 
 export function AdminNav() {

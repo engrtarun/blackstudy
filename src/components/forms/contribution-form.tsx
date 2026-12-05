@@ -45,19 +45,19 @@ export function ContributionForm({
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label htmlFor="contribution-kind" className="label mb-2 block text-muted">
-            What is it?
+          <label htmlFor="contribution-kind" className="field-label mb-2 block">
+            What are you sending?
           </label>
           <select id="contribution-kind" name="kind" required className="field" defaultValue="note">
             <option value="note">Notes</option>
             <option value="paper">Question paper</option>
             <option value="video">Video or playlist</option>
-            <option value="resource">Reference</option>
+            <option value="resource">Book or reference</option>
           </select>
           <FieldError errors={state.errors} name="kind" id="contribution-kind-error" />
         </div>
         <div>
-          <label htmlFor="contribution-subject" className="label mb-2 block text-muted">
+          <label htmlFor="contribution-subject" className="field-label mb-2 block">
             Subject
           </label>
           <select
@@ -73,7 +73,7 @@ export function ContributionForm({
             </option>
             {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
-                Sem {subject.semester} · {subject.code} — {subject.name}
+                Sem {subject.semester} · {subject.code} · {subject.name}
               </option>
             ))}
           </select>
@@ -82,8 +82,8 @@ export function ContributionForm({
       </div>
 
       <div>
-        <label htmlFor="contribution-title" className="label mb-2 block text-muted">
-          Title
+        <label htmlFor="contribution-title" className="field-label mb-2 block">
+          What is it called?
         </label>
         <input
           id="contribution-title"
@@ -101,8 +101,8 @@ export function ContributionForm({
       </div>
 
       <div>
-        <label htmlFor="contribution-url" className="label mb-2 block text-muted">
-          Public link
+        <label htmlFor="contribution-url" className="field-label mb-2 block">
+          Link to the material
         </label>
         <input
           id="contribution-url"
@@ -116,15 +116,15 @@ export function ContributionForm({
           aria-invalid={Boolean(state.errors?.url) || undefined}
           aria-describedby="contribution-url-hint"
         />
-        <p id="contribution-url-hint" className="mt-1.5 text-xs text-muted/60">
-          A direct http(s) link. No shortened links, affiliate links, or uploaded files.
+        <p id="contribution-url-hint" className="mt-1.5 text-sm text-muted">
+          A direct https link. No short links, affiliate links or uploads.
         </p>
         <FieldError errors={state.errors} name="url" id="contribution-url-error" />
       </div>
 
       <div>
-        <label htmlFor="contribution-description" className="label mb-2 block text-muted">
-          Why is it useful?
+        <label htmlFor="contribution-description" className="field-label mb-2 block">
+          Why did it help?
         </label>
         <textarea
           id="contribution-description"
@@ -133,22 +133,22 @@ export function ContributionForm({
           minLength={20}
           maxLength={600}
           rows={4}
-          placeholder="Covers normalisation with worked examples, and the last section has the 2024 paper questions with answers."
+          placeholder="Covers normalisation with solved examples, and the last section has the 2024 paper questions with answers."
           className="field resize-y"
           aria-invalid={Boolean(state.errors?.description) || undefined}
           aria-describedby={
             state.errors?.description ? "contribution-description-error" : "contribution-description-hint"
           }
         />
-        <p id="contribution-description-hint" className="mt-1.5 text-xs text-muted/60">
-          What it covers, who wrote it, and why it beats the textbook for this unit.
+        <p id="contribution-description-hint" className="mt-1.5 text-sm text-muted">
+          Say what it covers, who made it, and why it is better than the textbook for this unit.
         </p>
         <FieldError errors={state.errors} name="description" id="contribution-description-error" />
       </div>
 
       <div className="max-w-sm">
-        <label htmlFor="contribution-name" className="label mb-2 block text-muted">
-          Credit name
+        <label htmlFor="contribution-name" className="field-label mb-2 block">
+          Name to credit
         </label>
         <input
           id="contribution-name"
@@ -158,7 +158,7 @@ export function ContributionForm({
           minLength={2}
           maxLength={40}
           autoComplete="name"
-          placeholder="How should we credit you?"
+          placeholder="Your name, or a nickname"
           className="field"
           aria-invalid={Boolean(state.errors?.contributorName) || undefined}
         />
@@ -169,8 +169,8 @@ export function ContributionForm({
 
       <div className="flex flex-wrap items-center gap-4">
         <SubmitButton pendingLabel="Sending…">Send for review</SubmitButton>
-        <p className="text-xs text-muted/60">
-          Suggestions are private until a maintainer approves them. No account is created.
+        <p className="text-sm text-muted">
+          Your suggestion stays private until it is approved. No account is made.
         </p>
       </div>
     </form>

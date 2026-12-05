@@ -6,20 +6,20 @@ export type NavItem = {
 };
 
 export const catalogNav: NavItem[] = [
-  { href: "/", label: "Overview", exact: true },
-  { href: "/exams", label: "Exams" },
-  { href: "/library", label: "All material" },
+  { href: "/", label: "Home", exact: true },
+  { href: "/exams", label: "Exam dates" },
+  { href: "/library", label: "Library" },
   { href: "/notes", label: "Notes" },
   { href: "/papers", label: "Papers" },
   { href: "/videos", label: "Videos" },
-  { href: "/resources", label: "References" },
+  { href: "/resources", label: "Books" },
 ];
 
 export const communityNav: NavItem[] = [
   { href: "/subjects", label: "Subjects" },
-  { href: "/reviews", label: "Reader reviews" },
-  { href: "/bookmarks", label: "Your shelf" },
-  { href: "/contribute", label: "Contribute" },
+  { href: "/reviews", label: "Reviews" },
+  { href: "/bookmarks", label: "Saved" },
+  { href: "/contribute", label: "Share a link" },
 ];
 
 export const projectNav: NavItem[] = [
@@ -35,7 +35,8 @@ export function sectionLabel(pathname: string) {
     .filter((item) => (item.exact ? pathname === item.href : pathname.startsWith(item.href)))
     .sort((a, b) => b.href.length - a.href.length)[0];
   if (pathname.startsWith("/admin")) return "Admin";
+  if (pathname.startsWith("/cbse")) return "Class 12";
   if (pathname.startsWith("/library/")) return "Resource";
   if (pathname.startsWith("/subjects/")) return "Subject";
-  return match?.label ?? "Catalog";
+  return match?.label ?? "Library";
 }

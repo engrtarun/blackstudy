@@ -54,3 +54,15 @@ AUDIT.local.md
 
 # Agent scratch pad (todo-tracker skill); not project content
 /TODO.md
+
+# Extracted website references (local scratch, not project content)
+/references/
+
+# Local UI-extraction scratch (screenshots, snapshots, helper skills)
+/blackstudy-home.html
+/scripts/artifacts/
+/scripts/export-home-snapshot.mjs
+/scripts/home-snapshot-interactions.js
+/scripts/mobile-hero-check.js
+/skills/page-layout-extractor/
+/skills/web-ui-extractor/

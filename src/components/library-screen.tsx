@@ -16,7 +16,7 @@ const kindTabs = [
   { label: "Notes", href: "/notes" as const },
   { label: "Papers", href: "/papers" as const },
   { label: "Videos", href: "/videos" as const },
-  { label: "References", href: "/resources" as const },
+  { label: "Books", href: "/resources" as const },
 ];
 
 function first(value: string | string[] | undefined) {
@@ -41,7 +41,7 @@ export async function LibraryScreen({
   const sp = await searchParams;
   const q = first(sp.q)?.slice(0, 80) ?? "";
   const semesterRaw = Number(first(sp.semester));
-  const semester = Number.isInteger(semesterRaw) && semesterRaw >= 1 && semesterRaw <= 8 ? semesterRaw : undefined;
+  const semester = Number.isInteger(semesterRaw) && semesterRaw >= 1 && semesterRaw <= 6 ? semesterRaw : undefined;
   const subject = first(sp.subject)?.slice(0, 80) || undefined;
   const sortRaw = first(sp.sort);
   const sort: ResourceFilters["sort"] =
@@ -85,10 +85,10 @@ export async function LibraryScreen({
         <div className="mx-auto max-w-6xl">
           <Eyebrow>{eyebrow}</Eyebrow>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-            <h1 className="font-serif text-4xl tracking-[-0.025em] text-paper md:text-6xl">{title}</h1>
-            <p className="label text-muted">{results.total} entries</p>
+            <h1 className="font-serif text-4xl tracking-[-0.02em] text-paper md:text-6xl">{title}</h1>
+            <p className="text-sm text-muted">{results.total} items</p>
           </div>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted md:text-base">{description}</p>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">{description}</p>
         </div>
       </section>
 
@@ -115,7 +115,67 @@ export async function LibraryScreen({
             })}
           </nav>
 
-          <form className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_16rem_10rem_auto]">
+          {/* Phones: search + a Filters toggle only. The three selects sit in
+              a collapsible panel so they don't eat a third of the screen. */}
+          <details className="group mt-4">
+            <summary className="label inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-full border border-line px-4 text-muted transition-colors hover:border-paper/40 hover:text-paper sm:hidden">
+              <SlidersHorizontal className="size-3.5" aria-hidden />
+              Filters
+              {activeFilters > 0 ? <span className="text-lime">({activeFilters})</span> : null}
+            </summary>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_16rem_10rem_auto]">
+              <div>
+                <label htmlFor="filter-semester-m" className="sr-only">
+                  Semester
+                </label>
+                <select id="filter-semester-m" name="semester" defaultValue={semester ?? ""} className="field h-10 py-0">
+                  <option value="">All semesters</option>
+                  {[1, 2, 3, 4, 5, 6].map((value) => (
+                    <option key={value} value={value}>
+                      Semester {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="filter-subject-m" className="sr-only">
+                  Subject
+                </label>
+                <select id="filter-subject-m" name="subject" defaultValue={subject ?? ""} className="field h-10 py-0">
+                  <option value="">All subjects</option>
+                  {subjects.map((item) => (
+                    <option key={item.id} value={item.slug}>
+                      {item.code} · {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="filter-sort-m" className="sr-only">
+                  Sort
+                </label>
+                <select id="filter-sort-m" name="sort" defaultValue={sort} className="field h-10 py-0">
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="title">A–Z</option>
+                </select>
+              </div>
+              <div className="flex items-center gap-3">
+                <button type="submit" className={buttonStyles({ size: "sm", className: "min-h-10" })}>
+                  <SlidersHorizontal className="size-3.5" aria-hidden />
+                  Apply
+                </button>
+                {activeFilters > 0 ? (
+                  <Link href={basePath} className="label min-h-10 text-muted hover:text-paper">
+                    Reset
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          </details>
+
+          {/* sm+: the full row of controls, always visible. */}
+          <form className="mt-4 hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-[1fr_10rem_16rem_10rem_auto]">
             <div>
               <label htmlFor="filter-q" className="sr-only">
                 Search within results
@@ -126,7 +186,7 @@ export async function LibraryScreen({
                 type="search"
                 defaultValue={q}
                 maxLength={80}
-                placeholder="Search this list…"
+                placeholder="Search in this list"
                 className="field h-10 py-0"
               />
             </div>
@@ -136,7 +196,7 @@ export async function LibraryScreen({
               </label>
               <select id="filter-semester" name="semester" defaultValue={semester ?? ""} className="field h-10 py-0">
                 <option value="">All semesters</option>
-                {[1, 2, 3, 4, 5, 6, 7, 8].map((value) => (
+                {[1, 2, 3, 4, 5, 6].map((value) => (
                   <option key={value} value={value}>
                     Semester {value}
                   </option>
@@ -151,7 +211,7 @@ export async function LibraryScreen({
                 <option value="">All subjects</option>
                 {subjects.map((item) => (
                   <option key={item.id} value={item.slug}>
-                    {item.code} — {item.name}
+                    {item.code} · {item.name}
                   </option>
                 ))}
               </select>
@@ -161,19 +221,19 @@ export async function LibraryScreen({
                 Sort
               </label>
               <select id="filter-sort" name="sort" defaultValue={sort} className="field h-10 py-0">
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
-                <option value="title">A–Z</option>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="title">A to Z</option>
               </select>
             </div>
             <div className="flex items-center gap-2">
-              <button type="submit" className={buttonStyles({ size: "sm" })}>
+              <button type="submit" className={buttonStyles({ size: "sm", className: "min-h-10" })}>
                 <SlidersHorizontal className="size-3.5" aria-hidden />
-                Apply
+                Show results
               </button>
               {activeFilters > 0 ? (
-                <Link href={basePath} className="label text-muted hover:text-paper">
-                  Reset
+                <Link href={basePath} className="inline-flex min-h-10 items-center px-2 text-sm text-muted hover:text-paper">
+                  Clear
                 </Link>
               ) : null}
             </div>
@@ -184,12 +244,12 @@ export async function LibraryScreen({
       <section className="px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
           <div className="flex items-center justify-between gap-4">
-            <p className="label text-muted/60">
+            <p className="text-sm text-muted">
               {results.total === 0
-                ? "No matches"
+                ? "No results"
                 : `Showing ${(results.page - 1) * PAGE_SIZE + 1}–${Math.min(results.page * PAGE_SIZE, results.total)} of ${results.total}`}
             </p>
-            {q ? <p className="label text-muted/50">Query: {q}</p> : null}
+            {q ? <p className="text-sm text-muted">Search: {q}</p> : null}
           </div>
 
           {results.items.length > 0 ? (
@@ -201,10 +261,10 @@ export async function LibraryScreen({
           ) : (
             <div className="mt-4">
               <EmptyState
-                title="No entries match those filters"
-                description="Try a shorter query, a different semester, or browse everything in the library."
+                title="Nothing matches these filters"
+                description="Try a shorter word, another semester, or clear the filters."
                 action={
-                  <Link href={basePath} className="label text-lime underline underline-offset-4">
+                  <Link href={basePath} className="text-sm font-medium text-lime underline underline-offset-4">
                     Clear filters
                   </Link>
                 }
@@ -218,7 +278,7 @@ export async function LibraryScreen({
                 href={hrefWith({ page: Math.max(1, results.page - 1) })}
                 aria-disabled={results.page === 1}
                 className={cn(
-                  "label inline-flex items-center gap-2 text-muted",
+                  "inline-flex min-h-10 items-center gap-2 text-sm text-muted",
                   results.page === 1 ? "pointer-events-none opacity-30" : "hover:text-paper",
                 )}
               >
@@ -242,7 +302,7 @@ export async function LibraryScreen({
                         href={hrefWith({ page: value })}
                         aria-current={value === results.page ? "page" : undefined}
                         className={cn(
-                          "flex size-8 items-center justify-center rounded-sm border font-mono text-xs",
+                          "flex min-h-10 min-w-10 items-center justify-center rounded-sm border font-mono text-xs",
                           value === results.page
                             ? "border-lime bg-lime text-ink"
                             : "border-line text-muted hover:border-paper/40 hover:text-paper",
@@ -257,7 +317,7 @@ export async function LibraryScreen({
                 href={hrefWith({ page: Math.min(results.pageCount, results.page + 1) })}
                 aria-disabled={results.page === results.pageCount}
                 className={cn(
-                  "label inline-flex items-center gap-2 text-muted",
+                  "inline-flex min-h-10 items-center gap-2 text-sm text-muted",
                   results.page === results.pageCount ? "pointer-events-none opacity-30" : "hover:text-paper",
                 )}
               >

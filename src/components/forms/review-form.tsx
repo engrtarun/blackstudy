@@ -38,7 +38,7 @@ export function ReviewForm({
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
-          <label htmlFor="review-name" className="label mb-2 block text-muted">
+          <label htmlFor="review-name" className="field-label mb-2 block">
             Your name
           </label>
           <input
@@ -57,8 +57,8 @@ export function ReviewForm({
           <FieldError errors={state.errors} name="name" id="review-name-error" />
         </div>
         <div>
-          <label htmlFor="review-course" className="label mb-2 block text-muted">
-            Course <span className="normal-case tracking-normal text-muted/60">(optional)</span>
+          <label htmlFor="review-course" className="field-label mb-2 block">
+            Course <span className="font-normal text-muted">(optional)</span>
           </label>
           <input
             id="review-course"
@@ -72,8 +72,9 @@ export function ReviewForm({
       </div>
 
       <fieldset>
-        <legend className="label mb-2 text-muted">Rating</legend>
-        <div className="flex gap-1.5">
+        <legend className="field-label mb-2">Rating</legend>
+        {/* Five equal 44px tap boxes: full width on a phone, no tiny targets. */}
+        <div className="grid grid-cols-5 gap-2">
           {[1, 2, 3, 4, 5].map((value) => (
             <label key={value} className="cursor-pointer">
               <input
@@ -84,7 +85,7 @@ export function ReviewForm({
                 className="peer sr-only"
                 aria-label={`${value} out of 5`}
               />
-              <span className="flex size-9 items-center justify-center rounded-sm border border-line font-mono text-sm text-muted transition-colors peer-checked:border-lime peer-checked:bg-lime peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-lime">
+              <span className="flex h-11 items-center justify-center rounded-sm border border-line font-mono text-sm text-muted transition-colors peer-checked:border-lime peer-checked:bg-lime peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-lime">
                 {value}
               </span>
             </label>
@@ -94,8 +95,8 @@ export function ReviewForm({
       </fieldset>
 
       <div>
-        <label htmlFor="review-body" className="label mb-2 block text-muted">
-          What should another student know?
+        <label htmlFor="review-body" className="field-label mb-2 block">
+          What helped you? What did not?
         </label>
         <textarea
           id="review-body"
@@ -109,8 +110,8 @@ export function ReviewForm({
           aria-invalid={Boolean(state.errors?.body) || undefined}
           aria-describedby={state.errors?.body ? "review-body-error" : "review-body-hint"}
         />
-        <p id="review-body-hint" className="mt-1.5 text-xs text-muted/60">
-          Up to 600 characters. Published immediately, moderated afterwards.
+        <p id="review-body-hint" className="mt-1.5 text-sm text-muted">
+          Up to 600 characters. Goes live at once, checked after.
         </p>
         <FieldError errors={state.errors} name="body" id="review-body-error" />
       </div>
@@ -119,8 +120,8 @@ export function ReviewForm({
 
       <div className="flex flex-wrap items-center gap-4">
         <SubmitButton pendingLabel="Publishing…">Publish review</SubmitButton>
-        <p className="text-xs text-muted/60">
-          No account needed. We store a salted hash of your IP for rate limiting, never the IP.
+        <p className="text-sm text-muted">
+          No account needed. We store a scrambled IP hash to stop spam, never the IP itself.
         </p>
       </div>
     </form>

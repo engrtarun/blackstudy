@@ -26,7 +26,7 @@ function ShelfRow({
   return (
     <li className="group flex items-start justify-between gap-4 border-t border-line py-5">
       <div className="min-w-0">
-        <p className="label mb-1.5 text-muted/60">
+        <p className="label mb-1.5 text-muted">
           {kindLabel(item.kind)} · Sem {item.semester}
         </p>
         <Link

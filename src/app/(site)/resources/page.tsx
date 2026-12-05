@@ -4,8 +4,8 @@ import { LibraryScreen } from "@/components/library-screen";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "References",
-  description: "Textbooks, documentation, and open courseware that stay useful past one exam.",
+  title: "Books and references",
+  description: "Free textbooks, official documentation and open courses for BCA subjects.",
   alternates: { canonical: "/resources" },
 };
 
@@ -18,9 +18,9 @@ export default function ResourcesPage({
     <LibraryScreen
       basePath="/resources"
       kind="resource"
-      eyebrow="Catalog: References"
-      title="References"
-      description="Free books, official documentation, and open courseware. The material you keep open in a second tab."
+      eyebrow="Books and references"
+      title="Books and references"
+      description="Free books, official docs and open courses. The pages you keep open while you study."
       searchParams={searchParams}
     />
   );

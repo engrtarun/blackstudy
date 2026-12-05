@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { getSubjectsWithCounts } from "@/db/queries";
@@ -21,13 +22,13 @@ export default async function SubjectsPage() {
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
-          <Eyebrow>Catalog: subjects</Eyebrow>
-          <h1 className="mt-4 font-serif text-4xl tracking-[-0.025em] text-paper md:text-6xl">
-            The syllabus, mapped
+          <Eyebrow>Subjects</Eyebrow>
+          <h1 className="mt-4 font-serif text-4xl tracking-[-0.02em] text-paper md:text-6xl">
+            All subjects, semester by semester.
           </h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted md:text-base">
-            Browse by subject instead of by file type. Each page collects the notes, papers, videos,
-            and references for one subject.
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
+            Each subject page holds its notes, papers, videos and books. Open one and you
+            are done searching.
           </p>
         </div>
       </section>
@@ -45,7 +46,7 @@ export default async function SubjectsPage() {
                     </span>
                     Semester {semester}
                   </h2>
-                  <p className="label text-muted/60">{plural(items.length, "subject")}</p>
+                  <p className="text-sm text-muted">{plural(items.length, "subject")}</p>
                 </div>
                 <ul className="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
                   {items.map((subject) => (
@@ -55,7 +56,7 @@ export default async function SubjectsPage() {
                         className="group flex h-full flex-col p-5 transition-colors hover:bg-card"
                       >
                         <div className="flex items-center justify-between">
-                          <span className="label text-paper/60">{subject.code}</span>
+                          <span className="label text-paper/70">{subject.code}</span>
                           <ArrowUpRight
                             className="size-3.5 text-line transition-colors group-hover:text-lime"
                             aria-hidden
@@ -67,8 +68,8 @@ export default async function SubjectsPage() {
                         <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">
                           {subject.description}
                         </p>
-                        <p className="label mt-auto pt-5 text-muted/50">
-                          {plural(subject.resourceCount, "resource")}
+                        <p className="mt-4 text-sm text-muted">
+                          {plural(subject.resourceCount, "item")}
                         </p>
                       </Link>
                     </li>
@@ -77,6 +78,242 @@ export default async function SubjectsPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="border-t border-line px-5 py-10 md:px-10 md:py-14">
+        <div className="mx-auto max-w-6xl">
+          <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
+            <h2 className="flex items-baseline gap-3 font-serif text-2xl text-paper">
+              <span className="font-mono text-sm text-lime">12</span>
+              Class 12 · CBSE
+            </h2>
+            <p className="text-sm text-muted">{plural(7, "subject")}</p>
+          </div>
+
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <Link
+              href="/cbse/class-12/maths"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-maths.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">041 · Mathematics</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  Mathematics
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Syllabus, videos, notes and 5 years of papers with answer keys.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/cbse/class-12/biology"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-biology.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">044 · Biology</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  Biology
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Syllabus, videos, notes and 5 years of papers with answer keys.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/cbse/class-12/chemistry"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-chemistry.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">043 · Chemistry</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  Chemistry
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Syllabus, videos, notes and 5 years of papers with answer keys.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/cbse/class-12/physics"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-physics.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">042 · Physics</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  Physics
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Syllabus, videos, notes and 5 years of papers with answer keys.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/cbse/class-12/fine-arts"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-fine-arts.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">049–052 · Fine Arts</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  Fine Arts
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Syllabus, full revision, the 2026 paper with answers and the date sheet.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/cbse/class-12/computer-science"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-computer-science.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">083 · Computer Science</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  Computer Science
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Syllabus, full course, sample papers and board papers with answer keys.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+
+            <Link
+              href="/cbse/class-12/english"
+              className="group overflow-hidden rounded-lg border border-line bg-ink transition-colors hover:border-lime/50"
+            >
+              <div className="relative aspect-[2/1] w-full overflow-hidden border-b border-line bg-forest">
+                <Image
+                  src="/subjects/class-12-english.jpg"
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 45vw, 90vw"
+                  className="object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="label text-muted">301 · English Core</span>
+                  <ArrowUpRight
+                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                    aria-hidden
+                  />
+                </div>
+                <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                  English Core
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-muted">
+                  Flamingo, Vistas, writing skills and board papers with answer keys.
+                </p>
+                <p className="mt-4 text-sm text-muted">CBSE Class 12 · 2026–27</p>
+              </div>
+            </Link>
+          </div>
+
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-muted">
+            Maths, Biology, Chemistry, Physics, Fine Arts, Computer Science and English Core are
+            open for review. The rest of Class 12 follows after them.
+          </p>
         </div>
       </section>
     </>

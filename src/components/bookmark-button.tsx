@@ -41,16 +41,21 @@ export function BookmarkButton({
       aria-label={saved ? `Remove ${resource.title} from your shelf` : `Save ${resource.title} to your shelf`}
       title={saved ? "Remove from your shelf" : "Save to your shelf"}
       className={cn(
-        "inline-flex items-center gap-2 rounded-sm border px-2.5 py-2 text-xs transition-colors",
+        "inline-flex select-none items-center justify-center rounded-full border transition-colors duration-150",
+        labelled ? "h-10 gap-2 px-4 text-sm font-medium" : "size-10",
         saved
-          ? "border-lime/40 bg-lime/10 text-lime"
-          : "border-line text-muted hover:border-paper/40 hover:text-paper",
+          ? labelled
+            ? "border-lime bg-lime text-ink hover:bg-paper"
+            : "border-transparent bg-transparent text-lime hover:bg-card"
+          : labelled
+            ? "border-line bg-transparent text-paper hover:border-paper/40 hover:bg-card"
+            : "border-transparent bg-transparent text-muted hover:bg-card hover:text-paper",
         className,
       )}
     >
       {saved ? <BookmarkCheck className="size-4" aria-hidden /> : <Bookmark className="size-4" aria-hidden />}
       {labelled ? (
-        <span className="label">{saved ? "Saved" : "Save"}</span>
+        <span>{saved ? "Saved" : "Save"}</span>
       ) : (
         <span className="sr-only" aria-live="polite">
           {hydrated ? (saved ? "Saved" : "Not saved") : ""}

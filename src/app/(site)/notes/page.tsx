@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Notes",
-  description: "Unit-wise notes and explainers contributed by students and checked by maintainers.",
+  description: "Unit-wise notes for BCA subjects, checked by maintainers.",
   alternates: { canonical: "/notes" },
 };
 
@@ -18,9 +18,9 @@ export default function NotesPage({
     <LibraryScreen
       basePath="/notes"
       kind="note"
-      eyebrow="Catalog: Notes"
+      eyebrow="Notes"
       title="Notes"
-      description="Explanations written for the unit you are actually revising. Short, specific, and paired with the source."
+      description="Unit-wise notes for the topic you are revising today. Each one links to its source."
       searchParams={searchParams}
     />
   );

@@ -9,24 +9,24 @@ import { Eyebrow } from "@/components/ui/section";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Contribute",
+  title: "Share a link",
   description:
-    "Suggest notes, a question paper, a lecture series, or a reference for any course. No account needed; every suggestion is reviewed before publication.",
+    "Share a link to notes, a question paper, a lecture or a book. No account needed. A maintainer checks every suggestion first.",
   alternates: { canonical: "/contribute" },
 };
 
 const accepted = [
-  "Official syllabi, university question-paper archives, and open courseware.",
-  "Notes published by their author, or with clear permission to share.",
-  "Lecture series on an official channel, with the chapters it covers.",
+  "Official syllabi, university paper archives and open courses.",
+  "Notes shared by their author, or with clear permission.",
+  "Lecture series on an official channel, with the chapters listed.",
   "Corrections: a better link, the right semester, a missing chapter.",
 ];
 
 const rejected = [
-  "Re-uploaded textbooks or paywalled PDFs. Link to the source instead.",
-  "Shortened URLs, affiliate links, or anything that hides its destination.",
-  "Personal data: phone numbers, private email threads, roll numbers.",
-  "Bulk submissions with no source and no explanation.",
+  "Re-uploaded textbooks or paid PDFs. Link the original instead.",
+  "Short links, affiliate links or anything that hides where it goes.",
+  "Personal details: phone numbers, private emails, roll numbers.",
+  "Bulk links with no source and no reason.",
 ];
 
 export default async function ContributePage() {
@@ -36,13 +36,13 @@ export default async function ContributePage() {
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
-          <Eyebrow>Open catalog: contribute</Eyebrow>
-          <h1 className="mt-4 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.025em] text-paper md:text-6xl">
-            Send something worth keeping.
+          <Eyebrow>Share a link</Eyebrow>
+          <h1 className="mt-4 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.02em] text-paper md:text-6xl">
+            Share a link that helped you.
           </h1>
-          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted md:text-base">
-            A public link and two honest sentences are enough. A maintainer checks the source, the
-            subject fit, and the copyright position before anything appears in the library.
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
+            Paste the public link and one line about why it helped. A maintainer checks
+            the source, the subject and the copyright before it goes live.
           </p>
         </div>
       </section>
@@ -50,10 +50,10 @@ export default async function ContributePage() {
       <section className="px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="rounded-lg border border-line bg-forest/40 p-5 md:p-7">
-            <h2 className="font-serif text-2xl text-paper">The suggestion form</h2>
-            <p className="mt-1 text-sm text-muted">
-              No account is created. You will not receive email. The reviewer sees only what you type
-              here, plus a salted hash of the request IP for rate limiting.
+            <h2 className="font-serif text-2xl text-paper">Share a link</h2>
+            <p className="mt-1 text-sm leading-relaxed text-muted">
+              No account is made. We will not email you. The reviewer sees what you type
+              here, plus a scrambled IP hash to stop spam.
             </p>
             <div className="mt-6">
               <ContributionForm
@@ -70,7 +70,7 @@ export default async function ContributePage() {
 
           <aside className="space-y-6">
             <div className="rounded-lg border border-line p-5">
-              <h2 className="label text-lime">What we accept</h2>
+              <h2 className="eyebrow text-lime">What we take</h2>
               <ul className="mt-4 space-y-3">
                 {accepted.map((item) => (
                   <li key={item} className="flex gap-2.5 text-sm leading-relaxed text-muted">
@@ -81,7 +81,7 @@ export default async function ContributePage() {
               </ul>
             </div>
             <div className="rounded-lg border border-line p-5">
-              <h2 className="label text-[#e7b37a]">What we cannot take</h2>
+              <h2 className="eyebrow text-[#e7b37a]">What we cannot take</h2>
               <ul className="mt-4 space-y-3">
                 {rejected.map((item) => (
                   <li key={item} className="flex gap-2.5 text-sm leading-relaxed text-muted">
@@ -92,22 +92,22 @@ export default async function ContributePage() {
               </ul>
             </div>
             <div className="rounded-lg border border-line p-5">
-              <h2 className="label text-muted/60">Prefer GitHub?</h2>
+              <h2 className="eyebrow">Prefer GitHub?</h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                Issues work the same way. Use the form if you do not have an account.
+                You can also open an issue. Use the form if you do not have a GitHub account.
               </p>
               <Link
                 href="https://github.com/engrtarun/blackstudy/issues/new/choose"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="label mt-3 inline-flex items-center gap-1.5 text-lime hover:underline"
+                className="mt-3 inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-lime hover:underline"
               >
                 Open an issue
                 <ArrowUpRight className="size-3" aria-hidden />
               </Link>
             </div>
-            <p className="text-xs leading-relaxed text-muted/60">
-              Read the{" "}
+            <p className="text-sm leading-relaxed text-muted">
+              Sending a link you do not own? Read the{" "}
               <Link href="/terms" className="underline underline-offset-2 hover:text-paper">
                 content policy
               </Link>{" "}
@@ -115,7 +115,7 @@ export default async function ContributePage() {
               <Link href="/privacy" className="underline underline-offset-2 hover:text-paper">
                 privacy note
               </Link>{" "}
-              before sending a link you do not own.
+              first.
             </p>
           </aside>
         </div>

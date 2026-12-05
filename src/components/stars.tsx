@@ -36,7 +36,7 @@ export function RatingLine({
   className?: string;
 }) {
   if (!average || count === 0) {
-    return <span className={cn("label text-muted/60", className)}>No ratings yet</span>;
+    return <span className={cn("label text-muted", className)}>No ratings yet</span>;
   }
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>

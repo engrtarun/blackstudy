@@ -302,6 +302,58 @@ export async function listPublicReviews({
   };
 }
 
+/**
+ * Home review pool. The course lives in localStorage, so the server cannot
+ * pick "my course" reviews itself. Instead it sends a bounded pool: the
+ * latest 60 approved reviews plus the latest 12 for each live course, so a
+ * student still sees ten course reviews even when those are older than the
+ * newest general ones. The client orders the final 30. Bounded queries keep
+ * this flat when the table grows to hundreds of reviews.
+ */
+export async function listHomeReviewPool(): Promise<PublicReview[]> {
+  const db = await getDb();
+  const columns = {
+    review: reviews,
+    resourceTitle: resources.title,
+    resourceSlug: resources.slug,
+  };
+  const base = () =>
+    db
+      .select(columns)
+      .from(reviews)
+      .leftJoin(resources, eq(reviews.resourceId, resources.id));
+  const approved = eq(reviews.status, "approved");
+  const newestFirst = desc(reviews.createdAt);
+
+  const [latest, bca, cbse] = await Promise.all([
+    base().where(approved).orderBy(newestFirst).limit(60),
+    base()
+      .where(and(approved, like(reviews.course, "%BCA%")))
+      .orderBy(newestFirst)
+      .limit(12),
+    base()
+      .where(
+        and(
+          approved,
+          or(like(reviews.course, "%CBSE%"), like(reviews.course, "%Class 12%")),
+        ),
+      )
+      .orderBy(newestFirst)
+      .limit(12),
+  ]);
+
+  const merged = new Map<string, PublicReview>();
+  for (const row of [...latest, ...bca, ...cbse]) {
+    if (merged.has(row.review.id)) continue;
+    merged.set(row.review.id, {
+      ...row.review,
+      resourceTitle: row.resourceTitle,
+      resourceSlug: row.resourceSlug,
+    });
+  }
+  return [...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
 export async function getSitemapEntries() {
   const db = await getDb();
   const [resourceRows, subjectRows] = await Promise.all([

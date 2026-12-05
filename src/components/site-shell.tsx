@@ -1,6 +1,7 @@
 import { SiteFooter } from "@/components/site-footer";
 import { SiteSidebar } from "@/components/site-sidebar";
 import { Topbar } from "@/components/topbar";
+import { BottomTabBar } from "@/components/bottom-tab-bar";
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
   return (
@@ -12,13 +13,15 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <SiteSidebar />
-      <div className="flex min-h-dvh min-w-0 flex-col">
+      {/* pb-14 clears the fixed bottom tab bar on phones */}
+      <div className="flex min-h-dvh min-w-0 flex-col pb-14 lg:pb-0">
         <Topbar />
         <main id="main" className="flex-1">
           {children}
         </main>
         <SiteFooter />
       </div>
+      <BottomTabBar />
     </div>
   );
 }

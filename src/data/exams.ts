@@ -8,6 +8,9 @@ export type ExamPaper = {
   /** Slug of the catalog subject this paper belongs to, when the subject
    *  exists in the catalog (used by homepage subject cards). */
   subjectSlug?: string;
+  /** Study-material page for this paper, when one exists. BCA subjects live
+   *  under /subjects, CBSE Class 12 subjects under /cbse/class-12. */
+  subjectHref?: string;
   /** ISO local date, YYYY-MM-DD */
   date: string;
   /** 24h HH:MM */
@@ -35,6 +38,9 @@ export type ExamDocument = {
   bytes: number;
   pages: number;
   source: string;
+  /** Where the PDF came from. The local copy exists so the viewer works
+   *  without third-party CORS; this link credits the publisher. */
+  sourceHref?: string;
 };
 
 export const examDocuments: ExamDocument[] = [
@@ -45,26 +51,67 @@ export const examDocuments: ExamDocument[] = [
     sha256: "9be6ff89a7dd5ca0daaf45639026bdea14fbdeb00250308fb93dd9da44243f0a",
     bytes: 861347,
     pages: 9,
-    source: "Official university date sheet",
+    source: "Official Maa Shakumbhari University date sheet",
+    sourceHref: "https://msuniversity.ac.in/",
   },
 ];
+
+/** Dates read page by page from the scanned 2027 date sheet on 5 December
+ *  2026. Keep this in step with `examDate` in `src/data/cbse-class-12.ts` and
+ *  with the local PDF above. */
+export const cbseExamSession: ExamSession = {
+  id: "cbse-xii-2027",
+  programme: "CBSE",
+  semester: 12,
+  label: "Class 12 CBSE, 2027",
+  timeZone: "Asia/Kolkata",
+  papers: [
+    { code: "042", subject: "Physics", subjectHref: "/cbse/class-12/physics", date: "2027-02-16", start: "10:30", end: "13:30", marks: 70, durationMinutes: 180 },
+    { code: "049–052", subject: "Fine Arts", subjectHref: "/cbse/class-12/fine-arts", date: "2027-02-24", start: "10:30", end: "12:30", marks: 30, durationMinutes: 120 },
+    { code: "043", subject: "Chemistry", subjectHref: "/cbse/class-12/chemistry", date: "2027-02-27", start: "10:30", end: "13:30", marks: 70, durationMinutes: 180 },
+    { code: "301", subject: "English Core", subjectHref: "/cbse/class-12/english", date: "2027-03-05", start: "10:30", end: "13:30", marks: 80, durationMinutes: 180 },
+    { code: "041", subject: "Mathematics", subjectHref: "/cbse/class-12/maths", date: "2027-03-09", start: "10:30", end: "13:30", marks: 80, durationMinutes: 180 },
+    { code: "044", subject: "Biology", subjectHref: "/cbse/class-12/biology", date: "2027-03-25", start: "10:30", end: "13:30", marks: 70, durationMinutes: 180 },
+    { code: "083", subject: "Computer Science", subjectHref: "/cbse/class-12/computer-science", date: "2027-03-31", start: "10:30", end: "13:30", marks: 70, durationMinutes: 180 },
+  ],
+};
 
 export const examSessions: ExamSession[] = [
   {
     id: "bca-iii-dec-2026",
     programme: "BCA",
     semester: 3,
-    label: "BCA III Semester, December 2026",
+    label: "BCA Semester 3, December 2026",
     timeZone: "Asia/Kolkata",
     papers: [
-      { code: "0322301", subject: "Probability & Statistics", subjectSlug: "probability-statistics", date: "2026-12-05", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322302", subject: "Database Management Systems", subjectSlug: "dbms", date: "2026-12-08", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322303", subject: "Python Programming", subjectSlug: "python-programming", date: "2026-12-10", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322304", subject: "Software Engineering", subjectSlug: "software-engineering", date: "2026-12-12", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322305", subject: "Basics of Data Analytics Using Spreadsheet", subjectSlug: "data-analytics-using-spreadsheet", date: "2026-12-15", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322301", subject: "Probability & Statistics", subjectSlug: "probability-statistics", subjectHref: "/subjects/probability-statistics", date: "2026-12-05", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322302", subject: "Database Management Systems", subjectSlug: "dbms", subjectHref: "/subjects/dbms", date: "2026-12-08", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322303", subject: "Python Programming", subjectSlug: "python-programming", subjectHref: "/subjects/python-programming", date: "2026-12-10", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322304", subject: "Software Engineering", subjectSlug: "software-engineering", subjectHref: "/subjects/software-engineering", date: "2026-12-12", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322305", subject: "Basics of Data Analytics Using Spreadsheet", subjectSlug: "data-analytics-using-spreadsheet", subjectHref: "/subjects/data-analytics-using-spreadsheet", date: "2026-12-15", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
     ],
   },
 ];
+
+/** The CBSE date sheet, downloaded from cbse.gov.in and served from our own
+ *  origin so the PDF viewer works without third-party CORS. */
+export const cbseExamDocument: ExamDocument = {
+  id: "cbse-xii-2027",
+  title: "CBSE Class X and XII date sheet, 2027",
+  href: "/exams/cbse-xii-2027.pdf",
+  sha256: "ab43ed8514d9b9c75f028de1e41dd6b7f7c4fd6b4682fc84eede53203c6b56cf",
+  bytes: 4700499,
+  pages: 12,
+  source: "Official CBSE date sheet",
+  sourceHref:
+    "https://www.cbse.gov.in/cbsenew/documents/Datesheet_ClassX%20_XII_2027_Main_06112026.pdf",
+};
+
+/** DB-backed BCA papers only carry `subjectSlug`; the code copy carries both.
+ *  This keeps the study-material link working in either case. */
+export function examPaperHref(paper: ExamPaper): string | undefined {
+  return paper.subjectHref ?? (paper.subjectSlug ? `/subjects/${paper.subjectSlug}` : undefined);
+}
 
 export type PaperPhase = "upcoming" | "live" | "done";
 
@@ -92,8 +139,12 @@ export function focusIndex(papers: ExamPaper[], now: number): number {
 }
 
 export function daysUntil(paper: ExamPaper, now: number): number {
-  const ms = paperDateTime(paper, "start") - now;
-  return Math.ceil(ms / 86_400_000);
+  // Calendar days in IST, not 24-hour blocks: a paper at 09:30 tomorrow is
+  // "Tomorrow" even when it is 24.5 hours away.
+  const IST_OFFSET = 5.5 * 3_600_000;
+  const dayStart = (ms: number) =>
+    Math.floor((ms + IST_OFFSET) / 86_400_000);
+  return dayStart(paperDateTime(paper, "start")) - dayStart(now);
 }
 
 /** Compact human label: "Today", "Tomorrow", "in 3 days", "5 Dec", "done". */
@@ -109,11 +160,23 @@ export function countdownLabel(paper: ExamPaper, now: number): string {
 
 export function formatClock(msRemaining: number): string {
   const total = Math.max(0, Math.floor(msRemaining / 1000));
-  const hours = Math.floor(total / 3600);
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  const clock = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  // A board exam can be months away; 1,742 hours is technically right but
+  // unreadable, so anything past a day gets a day prefix.
+  return days > 0 ? `${days}d ${clock}` : clock;
+}
+
+/** "09:30" -> "9:30 am". Used in summaries; the date sheet keeps 24-hour time. */
+export function formatTime12(time: string): string {
+  const [hourValue, minuteValue] = time.split(":").map(Number);
+  const suffix = hourValue >= 12 ? "pm" : "am";
+  const hour = hourValue % 12 || 12;
+  return `${hour}:${String(minuteValue).padStart(2, "0")} ${suffix}`;
 }
 
 export function formatExamDate(paper: ExamPaper): string {
@@ -125,6 +188,11 @@ export function formatExamDate(paper: ExamPaper): string {
     year: "numeric",
     timeZone: "Asia/Kolkata",
   }).format(date);
+}
+
+/** "5 Dec" — used where the year is obvious from context. */
+export function formatShortDate(paper: ExamPaper): string {
+  return formatExamDate(paper).replace(/ \d{4}$/, "");
 }
 
 export function formatWeekday(paper: ExamPaper): string {
