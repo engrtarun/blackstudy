@@ -3,20 +3,20 @@ import { expect, test } from "@playwright/test";
 test("home renders the catalog entry points", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "The shelf your syllabus assumes you already have",
+    "All your course subjects, in one place.",
   );
-  // The exam banner is visible at every width and is the fastest route in.
-  await expect(page.getByRole("link", { name: "Open schedule" })).toBeVisible();
-  // Full nav lives behind the menu on mobile, in the sidebar on desktop.
-  const menuButton = page.getByRole("button", { name: "Open menu" });
-  if (await menuButton.isVisible()) await menuButton.click();
-  await expect(page.getByRole("link", { name: "Exams", exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "All material" }).first()).toBeVisible();
+  // The exam banner is visible near the exam and is the fastest route in.
+  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toBeVisible();
+  // Primary nav: bottom tabs on mobile, sidebar on desktop.
+  await expect(page.getByRole("link", { name: /^Exam/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Library", exact: true }).first()).toBeVisible();
 });
 
 test("exam schedule lists every paper and links the official PDF", async ({ page }) => {
   await page.goto("/exams");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("BCA III Semester");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "BCA Semester 3, December 2026",
+  );
   // All five papers are in the document, as text — the PDF is not required
   // to know the dates.
   for (const subject of [
@@ -41,7 +41,7 @@ test("library search narrows the list", async ({ page }) => {
   await search.fill("DBMS");
   await search.press("Enter");
   await expect(page).toHaveURL(/q=DBMS/);
-  await expect(page.getByText("Normalisation, from 1NF to BCNF")).toBeVisible();
+  await expect(page.getByText("Normalisation: 1NF to BCNF")).toBeVisible();
 });
 
 test("library search matches a subject code with no matching resource text", async ({ page }) => {
@@ -53,8 +53,8 @@ test("library search matches a subject code with no matching resource text", asy
   await search.fill("BCA-302");
   await search.press("Enter");
   await expect(page).toHaveURL(/q=BCA-302/);
-  await expect(page.getByText("3 entries")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "CPU scheduling, with the exercises" })).toBeVisible();
+  await expect(page.getByText("3 items", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "CPU scheduling notes" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Operating Systems: Three Easy Pieces" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Operating Systems paper archive" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Normalisation, from 1NF to BCNF" })).toHaveCount(0);
@@ -68,7 +68,7 @@ test("library search matches a subject name with no matching resource text", asy
   await search.fill("Design and Analysis of Algorithms");
   await search.press("Enter");
   await expect(page).toHaveURL(/q=Design/);
-  await expect(page.getByText("1 entries")).toBeVisible();
+  await expect(page.getByText("1 items", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Greedy versus dynamic programming" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Normalisation, from 1NF to BCNF" })).toHaveCount(0);
 });
