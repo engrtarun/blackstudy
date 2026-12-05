@@ -1,0 +1,44 @@
+# Render Blueprint for the standalone video downloader.
+#
+# Why Render: Cloudflare Containers need the Workers Paid plan, and the free
+# plan cannot run yt-dlp. Render builds this Dockerfile on its own machines,
+# so Docker does not need to be installed locally. The Cloudflare site only
+# redirects to the service, so no large file passes through the Worker.
+#
+# After the first deploy:
+#   1. Copy the service URL (https://<name>.onrender.com).
+#   2. Copy DOWNLOAD_SIGNING_SECRET from the Render dashboard.
+#   3. Put both in wrangler.jsonc / `wrangler secret put`, then redeploy.
+#
+# Free plan limits: 0.1 CPU / 512 MB RAM, spins down after inactivity. It is
+# fine for short videos. The 6-hour Maths one-shot needs 1c-2g (or a VPS)
+# because yt-dlp + ffmpeg cannot merge it in the free CPU/disk budget.
+services:
+  - type: web
+    name: blackstudy-video-downloader
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/video-downloader/Dockerfile
+    dockerContext: ./services/video-downloader
+    healthCheckPath: /health
+    # Rebuild only when the downloader changes, not on every site commit.
+    autoDeployTrigger: "commit"
+    buildFilter:
+      paths:
+        - services/video-downloader/**
+        - render.yaml
+    envVars:
+      # Render generates a strong value. Copy it to the Cloudflare Worker as a
+      # secret; both sides must match or every signed link returns 403.
+      - key: DOWNLOAD_SIGNING_SECRET
+        generateValue: true
+      # One download at a time keeps the 512 MB box alive.
+      - key: MAX_CONCURRENT
+        value: "1"
+      - key: MAX_HEIGHT
+        value: "480"
+      - key: MAX_FILESIZE
+        value: "1200M"
+      - key: DOWNLOAD_TIMEOUT_MS
+        value: "1200000"

@@ -1,0 +1,45 @@
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "blackstudy-video-downloader",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "containers": [
+    {
+      "name": "blackstudy-video-downloader",
+      "class_name": "DownloaderContainer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "../Dockerfile",
+          "build_context": ".."
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DOWNLOADER",
+        "class_name": "DownloaderContainer"
+      }
+    ]
+  },
+  "exports": {
+    "DownloaderContainer": {
+      "type": "durable-object",
+      "storage": "sqlite",
+      "container": "blackstudy-video-downloader"
+    }
+  },
+  "vars": {
+    "MAX_CONCURRENT": "1",
+    "MAX_HEIGHT": "480",
+    // Container preset. "basic" is the cheapest sane choice for 480p; raise to
+    // "standard-1" if a long merge runs out of disk or memory.
+    "CONTAINER_INSTANCE": "basic"
+  },
+  "observability": {
+    "enabled": true
+  }
+}
