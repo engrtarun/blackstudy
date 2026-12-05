@@ -26,7 +26,7 @@
 | SEC-5.2 | PASS | No `dangerouslySetInnerHTML`; PDF text/annotation layers disabled in `src/components/pdf-viewer.tsx`. |
 | SEC-5.3 | PASS | PDF href comes from `examDocuments` constant, not user input. |
 | SEC-5.6 | PASS | PDF load failure renders a generic message plus a download link (`pdf-viewer.tsx` error branch). |
-| SEC-5.8 | PASS | `options={{ enableXfa: false }}` (pdf.js v6 has no eval path; scripting stays off by default). Worker via `new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)` — same-origin. CSP gained `worker-src 'self' blob:` in `next.config.ts`. Asset sha256 pinned in `src/data/exams.ts` and displayed on the page. |
+| SEC-5.8 | PASS | `options={{ enableXfa: false }}` (pdf.js v6 has no eval path; scripting stays off by default). Worker via `new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)` — same-origin. CSP gained `worker-src 'self' blob:` in `next.config.ts`. Asset sha256 pinned in `src/data/exams.ts`. |
 | SEC-5.9 | PASS | Download: `<a href="/exams/bca-iii-dec-2026.pdf" download>`. ICS route sets `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. No path segment is user-controlled. |
 | SEC-6.1 | PASS | Route is static/GET-only; no write endpoint, no rate-limit surface. |
 | SEC-10.1 | PASS | No cookies, no storage writes, no third-party requests introduced. The viewer's `window.history.replaceState` writes only `#page=N`. |

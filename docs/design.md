@@ -20,8 +20,9 @@ Three brand colours, derived tints only (Black × Ivory × Acid Lime, applied
 | `lime` | `#C8F169` | Acid lime — actions, current state, focus (~5%) |
 
 There is no fourth colour. `sage` and every other legacy accent were removed;
-anything that used to be a secondary accent is now ivory at reduced opacity
-(`text-paper/60`) or lime when it means "act here".
+anything that used to be a secondary accent is now full-strength `muted` or lime
+when it means "act here". Do not fade readable copy with `text-muted/50` or
+`text-muted/60`; at that opacity it fails contrast on ink.
 
 Rules:
 
@@ -31,20 +32,25 @@ Rules:
 - Numeric labels and small metadata use mono with light tracking (0.04em),
   sentence case — not uppercase.
 - Borders are hairlines. Prefer a divider to a card when the content is a list.
+- Static surfaces only. The one WebGL exception is the course-pick burst in
+  the home headline (see Motion); no ambient canvases or 3D scenes.
 
 ## Type
 
 | Role | Family | Notes |
 | --- | --- | --- |
-| Display / headings | Instrument Serif | Regular weight only, tight tracking; italic sparingly for emphasis in prose, never for a single "dramatic" word in a headline |
-| Body / UI | Geist | 14–18px, line-height 1.6–1.75 |
-| Labels / data | Geist Mono | Sentence case, 11px, 0.04em tracking, tabular numerals for counts and dates |
+| Display / headings | Source Serif 4 | Regular weight only, tracking −0.02em, line-height ≥1.05; italic only for quotes |
+| Body / UI / list titles | IBM Plex Sans | 16px / 1.65 base; 14–18px range; descriptions never below 14px |
+| Labels / data | IBM Plex Mono | `.label` 12px, sentence case, 0.04em tracking, tabular numerals for codes, dates, timers and counts |
 
 Rules:
 
 - A page has one `h1`. It can be large; do not repeat the same size for every
   section.
-- Use serif for titles and quotes. Use sans for descriptions and controls.
+- Use serif for page titles and quotes. Use sans for descriptions, list titles
+  and controls.
+- Mono is only for real data: subject codes, dates, times, counts, countdowns.
+  Never set a paragraph or a button label in mono.
 - Do not use more than three font sizes in one component.
 - Numbers in stats can be serif and large, but labels stay mono and quiet.
 
@@ -56,6 +62,23 @@ Rules:
 - Lists use `border-t` rows, not a grid of identical cards.
 - The homepage is allowed one bordered feature grid; other pages should not
   repeat it.
+- The homepage hero is one centred column: search box first, then the
+  headline (with the course slot set into the sentence), then one line of
+  detail. The container query now only drives the search box's own controls —
+  type select above 760px of content width, and nothing below it: the
+  filter pills are gone on phones (they pushed the headline below the fold)
+  and the select has not appeared yet at that width, so the type stays "All".
+  The user counter stays full width below both. There is no popular-links
+  row.
+- **One search field per frame**: the top bar's compact GET field appears only
+  while no page-level search field is on screen — the home hero, the library
+  list filter, or any future page search. The page field counts as visible
+  until it is completely above the viewport, including while it slides under
+  the translucent bar. Never render the compact field alongside another
+  search input: measure the page field and swap, do not stack. Pages without
+  a search field of their own get the compact fallback at every scroll
+  position. An open search dialog is a modal frame of its own; the compact
+  field hides behind it, so the dialog is the only field in play.
 - Sidebars on detail pages are 300px and sticky below the top bar.
 
 ## Components
@@ -63,6 +86,25 @@ Rules:
 - **Buttons**: 4px radius, 32/40/48px heights, sentence case. Primary is lime
   on ink. Outline is a hairline. No icon-only buttons without an accessible
   name.
+- **AI button (topbar)**: the old search launcher is an external link to
+  Duck.ai, labelled "Vedixa AI", always visible — at every width and scroll
+  position (it used to hide behind the compact search field on phones, which
+  made it vanish on scroll; the compact field yields instead, narrower from
+  `w-28` up). A port of the reference glass-button preview: a frosted pill
+  (`blur(19px) saturate(1.55)` via Tailwind utilities — handwritten
+  `backdrop-filter` is dropped by the CSS pipeline) with baked colour
+  washes, a sheen and five colour orbs orbiting behind it — Indian flag
+  (kesari / safed / hara) plus the site's lime and paper. Orb travels and
+  glows are scaled to ~40% of the preview so orb + glow stay inside the 56px
+  bar, clear of the wordmark and "Share a link"; `prefers-reduced-motion`
+  freezes the orbs at their spread ring. Text label always shown (the
+  reference's whole point is text on moving colour), no icon. Opens in a
+  new tab per the links rule; the search dialog and its `/` shortcut stay
+  mounted, visually hidden, and the More menu keeps a visible search row.
+- **Rise cells**: square hairline cells for icon-only links and controls
+  (footer socials, mobile menu). On hover a fill rises from the bottom edge
+  over 200ms and the icon flips to ink; cells in a row share one hairline box.
+  Never use a rise cell for a text button.
 - **Badges**: pill, mono 11px, border + low-opacity background. Use for kind,
   semester, and status only.
 - **Fields**: forest background, hairline border, lime focus, no floating
@@ -70,22 +112,104 @@ Rules:
 - **Empty states**: one sentence of explanation and one useful action. No
   illustrations.
 - **Cards**: 10px radius maximum. A card must earn its border; if the content
-  is a list, use rows.
+  is a list, use rows. The home card grid shows the selected course's set
+  (BCA by default) and swaps in one rise when the course changes. The exam
+  cards carry a 2:1 cover image at
+  the top; the image is decorative (`alt=""`) and the subject name below is the
+  real label. A typographic cover is the fallback when no image exists.
+- **Course picker**: a pill set into the home headline, where it reads as a
+  word in the sentence, and a field row in the More drawer and the sidebar.
+  The inline word is IBM Plex Sans semibold against the serif headline —
+  the only sans in the sentence, so the slot reads as a control, not as
+  prose. The choice lives in `localStorage` (`blackstudy.course.v1`), syncs
+  across tabs, and drives the home card grid. Picking the course that is
+  already on clears it. Rows for courses without content are disabled and
+  tagged "Coming soon". While nothing is picked, the lime rule under the
+  word pulses and the chevron bobs on a slow loop — both stop the moment a
+  selection exists. Opening the list dims and blurs the page behind it
+  (a portal-level veil at z-45; the headline host lifts to z-50, so only
+  the slot and its list stay sharp) and the list clamps inside the
+  viewport, flipping above the slot when it would run past the bottom.
+  The root is a `<span>`, because a `<div>` inside the `<h1>` is invalid
+  HTML and breaks hydration.
+- **Home reviews**: the rotator opens with the ten latest reviews for the
+  saved course, then twenty from other courses. The server sends a bounded
+  pool — latest 60 approved plus the latest 12 per live course — so the query
+  stays flat as the table grows. Real reviews always precede the starter copy
+  in `src/data/starter-reviews.ts`; starter entries only fill a shortfall.
+  Reduced motion gets the first six in a static list.
+- **Save control**: one pill with a bookmark icon and a one-word label
+  (`Save` / `Saved`). Hairline outline when unsaved, lime fill when saved. It is
+  the only pill-shaped button apart from filter chips.
 - **Dialogs**: native `<dialog>`, backdrop blur, no slide-in drawers except the
   mobile menu.
+
+## Links
+
+- Internal links use `next/link` and stay in the same tab.
+- Any link that leaves the site (`http://` or `https://`) opens in a new tab:
+  `target="_blank" rel="noopener noreferrer"`. Add `nofollow` when the target is
+  user-submitted or unverified.
+- `mailto:` hands off to the mail app, so it keeps the default same-tab
+  behaviour instead of opening a blank tab.
 
 ## Motion
 
 - One entrance animation per section, 600ms, translateY 14px, soft ease.
-- Hover transitions are 150ms and color/border only.
+- Hover transitions are 150ms and color/border only. The one exception is the
+  rise-cell fill (200ms, transform, bottom-up).
 - Respect `prefers-reduced-motion`. Never animate layout properties.
-- No parallax, marquees, typewriter effects, or scroll-jacking.
+- No parallax, typewriter effects, or scroll-jacking. The subject band is the
+  one allowed text scroller: a **vertical** focus list where words step upward
+  past a focal line — sharp, bright and arrow-marked in the middle, blurred,
+  faded and set back in depth with distance above and below. Position, tilt,
+  blur, opacity and depth are all computed from the distance to the centre, so
+  the list reads as an arc curving away, never as a flat or uniformly tilted
+  stack. The band carries no other content — no heading strip, no chip list —
+  and is decorative: `aria-hidden`, no links, stops on hover, removed entirely
+  for reduced motion. Modelled on Jitter's "Blur: Text Scroller" template.
+- The wordmark gets one settle on load (640ms) and a small hover tilt. It is CSS
+  only, so it costs no network and never delays the first screen.
+- **Home reviews**: one quote at a time, cross-fading every ~5s with a 10px
+  rise, never several at once. The quotes are stacked in a single grid cell so
+  the block keeps a fixed height and nothing below it jumps. Inactive quotes
+  are `inert` and `aria-hidden`. It stops on hover for a real pointer; reduced
+  motion gets the plain static list instead.
+- **Site-user count (homepage hero)**: it counts 0 to the current total,
+  holds, fades, and replays every ~6s. Each replay re-reads the total from
+  `src/lib/site-users.ts`: a straight line from the admin's "users so far"
+  (default 0 on 1 Dec) to the goal (default 890 by 25 Dec), following the
+  exact clock. Saving a new starting count re-anchors the line to that
+  moment, so a real spike or a quiet month can be recorded without visitor
+  tracking. The UI shows only the number and "users"; no target, progress bar
+  or dates. On `prefers-reduced-motion`, the current total is shown
+  immediately and does not animate. Stop the loop while the counter is
+  offscreen.
+- **Course slot (homepage headline)**: the inline course picker swaps its
+  word with a 420ms rise and redraws a 1px lime rule; the option list steps
+  in from above in 180ms. While no course is picked, the rule pulses
+  (opacity 1 → 0.45 over 1.6s) and the chevron keeps bobbing on a slow
+  loop — an open invitation to tap that ends as soon as a selection exists
+  (both classes are gated on `selected === null`). A real pick fires one
+  one-shot particle burst from the slot: three.js loaded on demand (never
+  on first paint, never cross-tab), ≤46 points, disposed within ~1s. The
+  card grid below rises once on a course change. All of it is off under
+  `prefers-reduced-motion`.
 
 ## Copy
 
+The voice sheet, reading level, and before/after examples live in
+`docs/copy.md`. The short version:
+
+- The reader is an Indian BCA student on a phone, reading English as a second
+  or third language. Assume three seconds of attention.
+- Front-load the noun. One idea per sentence. Aim for 12 words or fewer on the
+  first screen.
+- Class 8–10 reading level. Common words, active voice, verb-first buttons.
 - Plain, specific, second person. "Open the 2024 paper", not "Unlock insights".
 - Name the constraint: "No account", "links only", "moderated after posting".
-- Avoid superlatives, fake urgency, and claims the product cannot support.
+- Avoid superlatives, fake urgency, idioms, em dashes, and claims the product
+  cannot support.
 - Empty, error, and success states say what happened and what to do next.
 - Use sentence case for headings. No Title Case Every Word.
 - Indian English spelling (`organisation`, `normalisation`) in catalog copy.
@@ -103,6 +227,9 @@ Rules:
 
 - Purple/blue gradients, glassmorphism, floating blobs, grid-of-icon cards.
 - Emoji as section markers, fake logos, fake testimonials, invented metrics.
+  The one exception is the site-user goal in `src/lib/site-users.ts` (890 by
+  25 Dec by default, with the starting count recorded in admin and the total
+  derived from the campaign clock). Do not invent any other number.
 - Giant rounded cards around every piece of text.
 - Dashboard widgets on a catalog page.
 - Copy that could belong to any product ("seamless", "empower", "elevate").

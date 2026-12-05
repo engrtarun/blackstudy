@@ -1,9 +1,10 @@
 # Deployment
 
-BlackStudy runs on Cloudflare Workers. There is no server to keep alive and
-no container in production: `bun run deploy` builds the OpenNext bundle and
-pushes it to Workers, with D1 as the database and static assets served from
-the same route.
+BlackStudy runs on Cloudflare Workers. The site itself has no server to keep
+alive and no container: `bun run deploy` builds the OpenNext bundle and pushes
+it to Workers, with D1 as the database and static assets served from the same
+route. The optional video downloader is the one external service; it is
+documented below and stays off until `VIDEO_DOWNLOAD_URL` is set.
 
 ## Current production deployment
 
@@ -91,6 +92,30 @@ Worker hostname ever changes, update `TARGET_ORIGIN` in
    The public Turnstile site key lives in `wrangler.jsonc`; do not duplicate it
    as a GitHub secret. `TURNSTILE_SECRET_KEY` is a Worker secret and is not
    passed through the workflow.
+
+## Optional: video downloader
+
+The **Download video** button needs `yt-dlp` + `ffmpeg`, which Workers cannot
+run. The account is on the Cloudflare Free plan, so Containers are unavailable;
+use the root [`render.yaml`](../render.yaml) Blueprint instead. Render builds
+the Dockerfile remotely, so Docker is not needed locally.
+
+1. Render Dashboard → **New** → **Blueprint** → connect this repo → **Apply**.
+2. Wait for `https://<service>.onrender.com/health` to return `200`.
+3. Copy the service URL and its generated `DOWNLOAD_SIGNING_SECRET`.
+4. Set `VIDEO_DOWNLOAD_URL` in `wrangler.jsonc` to the service URL.
+5. Put the **same** secret on the main Worker:
+   `bunx wrangler secret put DOWNLOAD_SIGNING_SECRET`.
+6. Redeploy (`bun run deploy`). The button appears on pages with videos.
+7. Test a short video first. A sleeping free service wakes on the first click;
+   the button shows **Still preparing…** while it does.
+8. To disable, clear `VIDEO_DOWNLOAD_URL` and redeploy; the UI falls back to
+   **Watch on YouTube**.
+
+Render Free is 0.1 CPU / 512 MB. Short videos work; long one-shots need
+`1c-2g` or a VPS. The full contract, error codes and reuse notes are in
+[`docs/downloads/README.md`](downloads/README.md) and
+[`services/video-downloader/README.md`](../services/video-downloader/README.md).
 
 ## Deploy order (matters)
 
