@@ -1,0 +1,73 @@
+name: yt-dlp probe
+
+# Temporary diagnostic: find a YouTube player client that works from a
+# datacenter IP. Delete this workflow once the downloader service is settled.
+on:
+  push:
+    branches: [probe/ytdlp]
+    paths:
+      - .github/workflows/ytdlp-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        client:
+          - baseline
+          - default_no_web
+          - android
+          - android_vr
+          - ios
+          - mweb
+          - tv
+          - tv_simply
+          - tv_embedded
+          - web_embedded
+          - web_safari
+          - web_creator
+    steps:
+      - name: Install matching tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg python3
+          curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp -o /usr/local/bin/yt-dlp
+          chmod +x /usr/local/bin/yt-dlp
+          yt-dlp --version
+
+      - name: Probe player client
+        run: |
+          case "${{ matrix.client }}" in
+            baseline) ARGS=() ;;
+            default_no_web) ARGS=(--extractor-args "youtube:player_client=default,-web,-web_safari") ;;
+            *) ARGS=(--extractor-args "youtube:player_client=${{ matrix.client }}") ;;
+          esac
+          echo "client=${{ matrix.client }} args=${ARGS[*]}"
+          set +e
+          yt-dlp "${ARGS[@]}" \
+            -f "worst" --no-playlist --no-progress --no-warnings \
+            -o "/tmp/out.%(ext)s" \
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw" > /tmp/probe.log 2>&1
+          code=$?
+          tail -n 12 /tmp/probe.log
+          echo "PROBE_EXIT=$code"
+          ls -l /tmp/out.* 2>/dev/null || true
+
+      - name: Impersonation probe
+        if: matrix.client == 'baseline'
+        run: |
+          python3 -m pip install --quiet --upgrade "yt-dlp[default,curl-cffi]"
+          set +e
+          yt-dlp --impersonate chrome \
+            -f "worst" --no-playlist --no-progress --no-warnings \
+            -o "/tmp/imp.%(ext)s" \
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw" > /tmp/imp.log 2>&1
+          code=$?
+          tail -n 12 /tmp/imp.log
+          echo "IMPERSONATE_EXIT=$code"
