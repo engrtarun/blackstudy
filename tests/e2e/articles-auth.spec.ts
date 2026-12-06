@@ -1,6 +1,69 @@
 import { execFileSync } from "node:child_process";
 import { pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
+
+function crc32(buf: Uint8Array) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) {
+    c ^= buf[i]!;
+    for (let k = 0; k < 8; k += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Uint8Array) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, "ascii");
+  const payload = Buffer.concat([typeBuf, data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(payload), 0);
+  return Buffer.concat([len, payload, crc]);
+}
+
+function solidPngBase64(width: number, height: number) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 0;
+  const row = Buffer.alloc(1 + width, 16);
+  row[0] = 0;
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  const idat = deflateSync(raw, { level: 9 });
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", idat),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]).toString("base64");
+}
+
+function runLocalD1(sql: string) {
+  execFileSync("bunx", ["wrangler", "d1", "execute", "blackstudy", "--local", "--command", sql], {
+    shell: process.platform === "win32",
+    stdio: "pipe",
+  });
+}
+
+function ensureE2EFixtures() {
+  const pngBytes = Buffer.from(solidPngBase64(1080, 1080), "base64");
+  const pngB64 = pngBytes.toString("base64");
+  const sql = [
+    `INSERT OR IGNORE INTO media_uploads (id, uploader_id, mime_type, filename, size_bytes, data_base64, created_at, purpose, provider, url) VALUES ('f2222222-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 'image/png', 'founder-dp.png', ${pngBytes.byteLength}, ${sqlLiteral(pngB64)}, '2026-12-05T00:00:00.000Z', 'avatar', 'd1', NULL);`,
+    `INSERT OR IGNORE INTO users (id, name, username, email, phone, password_hash, google_id, avatar_url, bio, social_links, verified_badge, follower_offset, role, created_at, updated_at) VALUES ('f0000000-0000-4000-8000-000000000001', 'Tarun Dilwal | AgenticEngr', 'engrtarundilwal', NULL, NULL, NULL, NULL, '/api/media/f2222222-0000-4000-8000-000000000002', 'Web Designer & Full Stack AI Developer', '{}', 1, 12200, 'trusted', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z');`,
+    `INSERT OR IGNORE INTO users (id, name, username, email, phone, password_hash, google_id, avatar_url, bio, social_links, verified_badge, follower_offset, role, created_at, updated_at) VALUES ('d0000000-0000-4000-8000-000000000001', 'Tarun Demo', 'testdemo', NULL, NULL, NULL, NULL, NULL, 'BCA student testing BlackStudy profiles and community articles.', '{}', 0, 0, 'member', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z');`,
+    `INSERT OR IGNORE INTO articles (id, slug, author_id, subject_id, title, summary, content, tags, view_count, status, published_at, created_at, updated_at) VALUES ('d0000000-0000-4000-8000-000000000201', 'c-pointers-and-memory-layout-guide', 'd0000000-0000-4000-8000-000000000001', NULL, 'Pointers & Memory Layout in C: Visual Cheat Sheet', 'Visual guide to stack frames, heap allocation, and pointer arithmetic.', '## Memory Segments\nStack, heap, data, and text segments.\n\n## Pointer Arithmetic\nDereferencing addresses cleanly.', '["c","pointers","memory"]', 0, 'published', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z');`,
+  ].join(" ");
+  runLocalD1(sql);
+}
+
+test.beforeAll(() => {
+  ensureE2EFixtures();
+});
 
 function hashLocalPassword(password: string) {
   const salt = randomBytes(16);
@@ -30,10 +93,7 @@ function seedLocalVerifiedUser({
   const id = randomUUID();
   const passwordHash = hashLocalPassword(password);
   const sql = `INSERT INTO users (id, name, username, email, phone, password_hash, role, created_at, updated_at) VALUES (${sqlLiteral(id)}, ${sqlLiteral(name)}, ${sqlLiteral(username)}, ${sqlLiteral(email)}, ${sqlLiteral(phone)}, ${sqlLiteral(passwordHash)}, 'member', ${sqlLiteral(now)}, ${sqlLiteral(now)});`;
-  execFileSync("bunx", ["wrangler", "d1", "execute", "blackstudy", "--local", "--command", sql], {
-    shell: process.platform === "win32",
-    stdio: "pipe",
-  });
+  runLocalD1(sql);
 }
 
 // Minimal valid 1x1 GIF89a bytes so upload verification exercises real magic-byte checks.
@@ -77,9 +137,15 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     await expect(rail).toBeVisible();
     const collapsedBox = await rail.boundingBox();
     expect(collapsedBox?.width).toBeLessThanOrEqual(80);
-    await rail.getByRole("link", { name: "Home", exact: true }).hover();
     await expect
-      .poll(async () => (await rail.boundingBox())?.width ?? 0, { timeout: 5_000 })
+      .poll(
+        async () => {
+          await page.mouse.move(720, 120);
+          await rail.getByRole("link", { name: "Home", exact: true }).hover();
+          return (await rail.boundingBox())?.width ?? 0;
+        },
+        { timeout: 10_000 },
+      )
       .toBeGreaterThanOrEqual(220);
     await expect(rail.getByRole("button", { name: "Course" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "Saved" })).toBeVisible();
@@ -165,6 +231,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     await expect(page.getByLabel("Desktop navigation")).toBeVisible();
   }
   const heroInput = page.locator("#hero-search input[type='search']");
+  await heroInput.click();
   await heroInput.fill("engrtarun");
   await expect(page.locator("#hero-search").getByText("@engrtarundilwal")).toBeVisible({
     timeout: 15_000,
@@ -216,10 +283,15 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await expect(page.getByText(/\bviews\b/i)).toHaveCount(0);
   await expect(page.getByLabel("Verified").first()).toBeVisible();
   await expect(page.getByText("engr.tarundilwal@gmail.com")).toHaveCount(0);
-  const founderDpWidth = await page
-    .locator("main img[alt='Tarun Dilwal | AgenticEngr']")
-    .evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0));
-  expect(founderDpWidth).toBeGreaterThanOrEqual(1000);
+  await expect
+    .poll(
+      async () =>
+        page
+          .locator("main img[alt='Tarun Dilwal | AgenticEngr']")
+          .evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0)),
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThanOrEqual(1000);
   await page.screenshot({ path: testInfo.outputPath("founder-profile.png"), fullPage: true });
 
   // 4. Instagram-style Public Profile with inline Edit Profile modal:

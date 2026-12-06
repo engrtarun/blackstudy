@@ -164,6 +164,9 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
           pointerInteractedRef.current = false;
         }}
         onMouseEnter={() => setHovered(true)}
+        onMouseMove={() => {
+          if (!hovered) setHovered(true);
+        }}
         onMouseLeave={() => {
           setHovered(false);
           if (!courseOpen && !moreOpen) setFocusedWithin(false);
