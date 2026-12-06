@@ -148,8 +148,11 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     await expect
       .poll(
         async () => {
-          await page.mouse.move(720, 120);
-          await rail.getByRole("link", { name: "Home", exact: true }).hover();
+          const width = (await rail.boundingBox())?.width ?? 0;
+          if (width <= 80) {
+            await page.mouse.move(720, 120);
+            await rail.getByRole("link", { name: "Home", exact: true }).hover();
+          }
           return (await rail.boundingBox())?.width ?? 0;
         },
         { timeout: 10_000 },
@@ -231,7 +234,8 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await loginPane.getByLabel("Gmail, phone or username").fill(gmail);
   await loginPane.getByLabel("Password", { exact: true }).fill(password);
   await loginPane.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\/write/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/^https?:\/\/[^/]+\/write$/, { timeout: 25_000 });
+  await expect(page.getByLabel("Article title")).toBeVisible({ timeout: 20_000 });
 
   // Capture clean home (including live Creators + Articles global search), galaxy animation stages & footer screenshots.
   await page.goto("/");
@@ -481,7 +485,8 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await phoneLoginPane.getByLabel("Gmail, phone or username").fill(phoneDigits);
   await phoneLoginPane.getByLabel("Password", { exact: true }).fill(password);
   await phoneLoginPane.getByRole("button", { name: "Sign in" }).click();
-  await expect(phonePage).toHaveURL(/\/write/, { timeout: 20_000 });
+  await expect(phonePage).toHaveURL(/^https?:\/\/[^/]+\/write$/, { timeout: 25_000 });
+  await expect(phonePage.getByLabel("Article title")).toBeVisible({ timeout: 20_000 });
 
   // 8. Real Follow toggle + Alerts/Following management directly on creator profile (/dashboard redirects cleanly too).
   await phonePage.goto(`/u/${nextUsername}`);
