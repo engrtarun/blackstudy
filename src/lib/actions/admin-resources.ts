@@ -12,6 +12,7 @@ import {
   uniqueResourceSlug,
 } from "@/db/admin-queries";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
+import { queueIndexNow } from "@/lib/indexnow";
 import { fieldErrors } from "@/lib/validation";
 import { recordIdSchema, resourceFormSchema } from "@/lib/validation/admin-catalog";
 import { slugify, youtubeId } from "@/lib/utils";
@@ -37,6 +38,7 @@ function revalidateResources() {
   revalidatePath("/papers");
   revalidatePath("/videos");
   revalidatePath("/resources");
+  revalidatePath("/sitemap.xml");
 }
 
 export async function createResource(formData: FormData): Promise<void> {
@@ -87,11 +89,23 @@ export async function createResource(formData: FormData): Promise<void> {
       contributorName: input.contributorName || "Maintainers",
       status: input.status,
       featured: input.featured,
+      sourcePublisher: input.sourcePublisher,
+      sourceAuthor: input.sourceAuthor,
+      licence: input.licence,
+      verificationStatus: input.verificationStatus,
+      lastVerifiedAt: input.lastVerifiedAt,
+      nextReviewAt: input.nextReviewAt,
+      linkStatus: input.linkStatus,
+      linkCheckedAt: input.linkCheckedAt,
       createdAt: now,
       updatedAt: now,
     });
   } catch {
     redirect(`${LIST_PATH}/new?error=save`);
+  }
+
+  if (input.status === "published") {
+    await queueIndexNow([`/library/${slug}`], "published").catch(() => undefined);
   }
 
   revalidateResources();
@@ -153,12 +167,22 @@ export async function updateResource(formData: FormData): Promise<void> {
         contributorName: input.contributorName || "Maintainers",
         status: input.status,
         featured: input.featured,
+        sourcePublisher: input.sourcePublisher,
+        sourceAuthor: input.sourceAuthor,
+        licence: input.licence,
+        verificationStatus: input.verificationStatus,
+        lastVerifiedAt: input.lastVerifiedAt,
+        nextReviewAt: input.nextReviewAt,
+        linkStatus: input.linkStatus,
+        linkCheckedAt: input.linkCheckedAt,
         updatedAt: new Date().toISOString(),
       })
       .where(eq(resources.id, id));
   } catch {
     redirect(`${LIST_PATH}/${id}?error=save`);
   }
+
+  await queueIndexNow([`/library/${existing.resource.slug}`], "updated").catch(() => undefined);
 
   revalidateResources();
   revalidatePath(`/library/${existing.resource.slug}`);
@@ -178,6 +202,13 @@ export async function deleteResource(formData: FormData): Promise<void> {
   }
 
   const db = await getDb();
+  const [target] = await db
+    .select({ slug: resources.slug })
+    .from(resources)
+    .where(eq(resources.id, id))
+    .limit(1);
+  if (!target) redirect(`${LIST_PATH}?error=missing`);
+
   let deleted = 0;
   try {
     const rows = await db
@@ -189,6 +220,8 @@ export async function deleteResource(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}?error=delete-failed`);
   }
   if (deleted === 0) redirect(`${LIST_PATH}?error=missing`);
+
+  await queueIndexNow([`/library/${target.slug}`], "deleted").catch(() => undefined);
 
   revalidateResources();
   redirect(`${LIST_PATH}?done=deleted`);

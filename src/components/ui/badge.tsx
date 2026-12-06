@@ -12,13 +12,16 @@ export function Badge({
   children,
   tone = "neutral",
   className,
+  title,
 }: {
   children: React.ReactNode;
   tone?: keyof typeof tones;
   className?: string;
+  title?: string;
 }) {
   return (
     <span
+      title={title}
       className={cn(
         "label inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 leading-none",
         tones[tone],

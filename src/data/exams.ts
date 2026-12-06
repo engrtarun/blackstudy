@@ -93,6 +93,15 @@ export const examSessions: ExamSession[] = [
   },
 ];
 
+/**
+ * The BCA session is the default view. Sessions are ordered by semester in SQL
+ * and a new programme can reuse a low semester number, so never rely on
+ * `sessions[0]` for the default; pick the programme explicitly.
+ */
+export function defaultExamSession(sessions: ExamSession[]): ExamSession | undefined {
+  return sessions.find((session) => session.programme === "BCA") ?? sessions[0];
+}
+
 /** The CBSE date sheet, downloaded from cbse.gov.in and served from our own
  *  origin so the PDF viewer works without third-party CORS. */
 export const cbseExamDocument: ExamDocument = {

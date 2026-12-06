@@ -7,11 +7,14 @@ Browser ──► Next.js 16 App Router (Cloudflare Workers, OpenNext)
                 │
                 ├─ Server Components ──► Drizzle ──► D1 (SQLite)
                 ├─ Server Actions  ───► Zod ──► rate limit ──► D1
+                ├─ Public API / MCP ──► read-only serializers ──► D1
                 └─ Static assets   ───► public/ (PDFs, icons)
 ```
 
-One deployable unit. No API layer, no queue, no cache service: every page
-that needs data queries D1 directly at request time.
+One deployable unit. Writes stay in Server Actions; `/api/v1` and `/mcp` expose
+a read-only, allowlisted slice of the catalogue. There is no external queue or
+cache service: every request queries D1, and IndexNow uses a D1 outbox that an
+admin flush drains.
 
 ## Why these choices
 
@@ -42,9 +45,14 @@ that needs data queries D1 directly at request time.
 | --- | --- |
 | `src/app/(site)/` | Public pages |
 | `src/app/admin/` | Session-guarded moderation UI |
+| `src/app/api/v1/` | Read-only public JSON API |
+| `src/app/mcp/` | Stateless read-only MCP tool server |
+| `src/app/llms.txt/`, `feed.xml/`, `openapi.json/` | Machine-readable indexes |
 | `src/components/` | Presentational + client components |
 | `src/db/` | Schema, migrations-generated types, queries |
 | `src/lib/` | Validation, security helpers, server actions, nav |
+| `src/lib/seo/` | Origin, metadata, crawler policy, JSON-LD builders |
+| `src/lib/link-audit.ts` | SSRF-safe external link checker |
 | `src/data/` | Typed constants that must not need the database |
 | `docs/security/` | Threat model, checklist, per-change reviews |
 
@@ -54,3 +62,7 @@ that needs data queries D1 directly at request time.
 - No new colour outside the three in `docs/design.md`.
 - No new dependency without a note in the PR of why an existing one fails.
 - Every write path gets a checklist row before it ships.
+- Public API/MCP shapes are allowlists (`src/lib/api/serialize.ts`); never return
+  a raw user row. Account email, phone, password and sessions are not public.
+- Model-training crawlers stay disallowed until `docs/CONTENT-POLICY.md` records
+  a licensing decision; search crawlers stay allowed.

@@ -36,31 +36,45 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "BlackStudy: free BCA notes, papers and videos",
+    default: "BlackStudy: free notes, papers and videos for every course",
     template: "%s · BlackStudy",
   },
   description:
-    "Free notes, previous-year papers, video lectures and books for BCA students. Pick a semester, open a subject, start studying. No login.",
+    "Free notes, previous-year papers, video lectures and books for BCA, CBSE Class 12 and other programmes. Pick a course, open a subject, start studying. No login.",
   applicationName: "BlackStudy",
   authors: [{ name: "BlackStudy contributors" }],
-  keywords: ["study notes", "question papers", "BCA", "college", "open catalog"],
+  keywords: [
+    "study notes",
+    "question papers",
+    "BCA",
+    "BBA",
+    "B.Com",
+    "Class 12",
+    "college",
+    "open catalog",
+  ],
   openGraph: {
     type: "website",
     siteName: "BlackStudy",
-    title: "BlackStudy: free BCA notes, papers and videos",
+    title: "BlackStudy: free notes, papers and videos for every course",
     description:
-      "Notes, previous-year papers, videos and books for BCA, semester 1 to 6. Free, no login.",
+      "Notes, previous-year papers, videos and books for BCA, Class 12 and other programmes. Free, no login.",
     locale: "en_IN",
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "BlackStudy: free BCA notes, papers and videos",
-    description: "Free BCA notes, papers, videos and books. Open to every student.",
+    title: "BlackStudy: free notes, papers and videos for every course",
+    description: "Free notes, papers, videos and books. Open to every student.",
   },
   robots: {
     index: true,
     follow: true,
+  },
+  alternates: {
+    types: {
+      "application/rss+xml": "/feed.xml",
+    },
   },
 };
 

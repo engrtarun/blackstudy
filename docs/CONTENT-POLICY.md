@@ -38,6 +38,30 @@ Suggestions are reviewed by a maintainer before publication. The check covers:
 the link works, the source is identifiable, the material matches the subject,
 and the copyright position is acceptable. "It was on WhatsApp" is not a source.
 
+## Link health checks
+
+Maintainers can run a manual link check from `/admin/seo`. It fetches only the
+headers of a linked page (the body is cancelled immediately), follows at most
+four validated redirects, and records one of `working`, `redirected` or
+`unavailable`. Only a 404 or 410 is treated as unavailable; an auth wall, rate
+limit, server error or timeout is inconclusive and does not overwrite an earlier
+status. The check never fetches private addresses, credentials in URLs or
+non-web ports.
+
+## AI crawlers and model training
+
+Search and user-requested fetch crawlers (Googlebot, Bingbot, OAI-SearchBot,
+ChatGPT-User, PerplexityBot/User, Claude-SearchBot/User) may read public pages.
+Crawlers that build model-training corpora (GPTBot, ClaudeBot, Google-Extended,
+CCBot, Applebot-Extended, Bytespider, meta-externalagent) are **disallowed** by
+default in `src/app/robots.ts`.
+
+Training stays opt-in through `AI_TRAINING_CRAWLERS=allow`. Do not set it until
+the maintainer records a licensing decision here: which content is included,
+whether user-authored articles are included, how attribution is expected, and
+how a takedown request is handled. The default must remain disallow if that
+decision is missing.
+
 ## License of catalog metadata
 
 Descriptions and catalog metadata contributed to BlackStudy are published under

@@ -7,6 +7,7 @@ import { Eyebrow } from "@/components/ui/section";
 import {
   cbseExamDocument,
   cbseExamSession,
+  defaultExamSession,
   type ExamDocument,
   type ExamSession,
 } from "@/data/exams";
@@ -123,11 +124,11 @@ const cbseNotes = [
 ];
 
 export function ExamsPageView({
-  session,
-  document,
+  sessions,
+  documents,
 }: {
-  session: ExamSession | undefined;
-  document: ExamDocument | undefined;
+  sessions: ExamSession[];
+  documents: ExamDocument[];
 }) {
   const course = useCourseSelection();
 
@@ -145,7 +146,32 @@ export function ExamsPageView({
     );
   }
 
-  if (!session || !document) {
+  if (course === "cbse-10") {
+    const class10 = sessions.find((item) => item.programme === "Class 10 CBSE");
+    if (class10) {
+      return (
+        <SchedulePage
+          session={class10}
+          document={cbseExamDocument}
+          intro="Class 10 CBSE Mathematics (041): 80 marks, three hours. Kya/kaise/kyon wala study plan subject page par hai; exam ka final word official date sheet hai."
+          notes={[
+            "Mathematics paper 041: 80 marks, 3 hours.",
+            "Kya: number systems se probability tak poora syllabus.",
+            "Kaise: formula sheet, daily 20 questions, weekly previous-year paper.",
+          ]}
+          calendarHref="/exams/calendar?course=cbse-10"
+        />
+      );
+    }
+  }
+
+  // Do not use sessions[0]: the Class 10 session can sort first by semester.
+  const bca = defaultExamSession(sessions);
+  const bcaDocument = bca
+    ? documents.find((item) => item.id === bca.id) ?? documents[0]
+    : undefined;
+
+  if (!bca || !bcaDocument) {
     return (
       <div className="px-5 py-12 md:px-10 md:py-16">
         <div className="mx-auto max-w-6xl">
@@ -159,8 +185,8 @@ export function ExamsPageView({
 
   return (
     <SchedulePage
-      session={session}
-      document={document}
+      session={bca}
+      document={bcaDocument}
       intro="Five papers, all in the morning shift. Dates come from the official date sheet. If something changes, the PDF is the final word."
       notes={bcaNotes}
     />

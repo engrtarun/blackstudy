@@ -3,23 +3,66 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { getSubjectsWithCounts } from "@/db/queries";
+import { JsonLd } from "@/components/seo/json-ld";
 import { Eyebrow } from "@/components/ui/section";
+import { CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
+import { programmeSlug } from "@/lib/courses";
+import {
+  breadcrumbJsonLd,
+  collectionPageJsonLd,
+  jsonLdGraph,
+  webPageJsonLd,
+} from "@/lib/seo/json-ld";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { plural } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Subjects",
-  description: "Every subject in the catalog, grouped by programme and semester.",
-  alternates: { canonical: "/subjects" },
-};
+  description:
+    "Every subject in the catalog, grouped by programme and semester: BCA, Class 12 CBSE and other courses.",
+  path: "/subjects",
+});
 
 export default async function SubjectsPage() {
   const subjects = await getSubjectsWithCounts();
-  const semesters = [...new Set(subjects.map((subject) => subject.semester))].sort((a, b) => a - b);
+  const programmes = [...new Set(subjects.map((subject) => subject.programme))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+
+  const jsonLd = jsonLdGraph([
+    webPageJsonLd({
+      name: "All subjects",
+      description: "Every subject in the BlackStudy catalog, grouped by programme and semester.",
+      path: "/subjects",
+    }),
+    collectionPageJsonLd({
+      name: "All subjects",
+      description: "Subject directory across every programme in the catalog.",
+      path: "/subjects",
+      items: [
+        ...subjects.map((subject) => ({
+          name: `${subject.name} (${subject.code})`,
+          path: `/subjects/${subject.slug}`,
+          description: `${subject.programme}, semester ${subject.semester}`,
+        })),
+        ...CBSE_SUBJECT_ROUTES.map((subject) => ({
+          name: `${subject.name} (${subject.code})`,
+          path: `/cbse/class-12/${subject.slug}`,
+          description: "CBSE Class 12",
+        })),
+      ],
+    }),
+    breadcrumbJsonLd([
+      { name: "BlackStudy", path: "/" },
+      { name: "Subjects", path: "/subjects" },
+    ]),
+  ]);
 
   return (
     <>
+      <JsonLd data={jsonLd} />
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
           <Eyebrow>Subjects</Eyebrow>
@@ -35,46 +78,69 @@ export default async function SubjectsPage() {
 
       <section className="px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl space-y-14">
-          {semesters.map((semester) => {
-            const items = subjects.filter((subject) => subject.semester === semester);
+          {programmes.map((programme) => {
+            const programmeSubjects = subjects.filter((subject) => subject.programme === programme);
+            const semesters = [...new Set(programmeSubjects.map((subject) => subject.semester))].sort(
+              (a, b) => a - b,
+            );
             return (
-              <div key={semester}>
-                <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
-                  <h2 className="flex items-baseline gap-3 font-serif text-2xl text-paper">
-                    <span className="font-mono text-sm text-lime">
-                      {String(semester).padStart(2, "0")}
-                    </span>
-                    Semester {semester}
-                  </h2>
-                  <p className="text-sm text-muted">{plural(items.length, "subject")}</p>
+              <div key={programme}>
+                <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-3">
+                  <h2 className="font-serif text-2xl text-paper">{programme}</h2>
+                  <Link
+                    href={`/courses/${programmeSlug(programme)}`}
+                    className="label inline-flex min-h-8 items-center gap-1.5 text-muted hover:text-lime"
+                  >
+                    Course page
+                    <ArrowUpRight className="size-3" aria-hidden />
+                  </Link>
                 </div>
-                <ul className="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((subject) => (
-                    <li key={subject.id} className="bg-ink">
-                      <Link
-                        href={`/subjects/${subject.slug}`}
-                        className="group flex h-full flex-col p-5 transition-colors hover:bg-card"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="label text-paper/70">{subject.code}</span>
-                          <ArrowUpRight
-                            className="size-3.5 text-line transition-colors group-hover:text-lime"
-                            aria-hidden
-                          />
+
+                <div className="mt-8 space-y-10">
+                  {semesters.map((semester) => {
+                    const items = programmeSubjects.filter((subject) => subject.semester === semester);
+                    return (
+                      <div key={semester}>
+                        <div className="flex items-baseline justify-between gap-4 border-b border-line pb-2">
+                          <h3 className="flex items-baseline gap-3 text-sm text-muted">
+                            <span className="font-mono text-lime">
+                              {String(semester).padStart(2, "0")}
+                            </span>
+                            Semester {semester}
+                          </h3>
+                          <p className="text-sm text-muted">{plural(items.length, "subject")}</p>
                         </div>
-                        <h3 className="mt-3 font-serif text-xl leading-snug text-paper group-hover:text-lime">
-                          {subject.name}
-                        </h3>
-                        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">
-                          {subject.description}
-                        </p>
-                        <p className="mt-4 text-sm text-muted">
-                          {plural(subject.resourceCount, "item")}
-                        </p>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                        <ul className="mt-4 grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
+                          {items.map((subject) => (
+                            <li key={subject.id} className="bg-ink">
+                              <Link
+                                href={`/subjects/${subject.slug}`}
+                                className="group flex h-full flex-col p-5 transition-colors hover:bg-card"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="label text-paper/70">{subject.code}</span>
+                                  <ArrowUpRight
+                                    className="size-3.5 text-line transition-colors group-hover:text-lime"
+                                    aria-hidden
+                                  />
+                                </div>
+                                <h4 className="mt-3 font-serif text-xl leading-snug text-paper group-hover:text-lime">
+                                  {subject.name}
+                                </h4>
+                                <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted">
+                                  {subject.description}
+                                </p>
+                                <p className="mt-4 text-sm text-muted">
+                                  {plural(subject.resourceCount, "item")}
+                                </p>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
@@ -85,10 +151,102 @@ export default async function SubjectsPage() {
         <div className="mx-auto max-w-6xl">
           <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
             <h2 className="flex items-baseline gap-3 font-serif text-2xl text-paper">
+              <span className="font-mono text-sm text-lime">10</span>
+              Class 10 · CBSE
+            </h2>
+            <div className="flex items-center gap-4">
+              <p className="text-sm text-muted">3 subjects</p>
+              <Link
+                href="/courses/class-10-cbse"
+                className="label inline-flex min-h-8 items-center gap-1.5 text-muted hover:text-lime"
+              >
+                Course page
+                <ArrowUpRight className="size-3" aria-hidden />
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-8 grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
+            <Link
+              href="/cbse/class-10/maths"
+              className="group bg-ink p-5 transition-colors hover:bg-card"
+            >
+              <div className="flex items-center justify-between">
+                <span className="label text-muted">041 · Mathematics</span>
+                <ArrowUpRight
+                  className="size-3.5 text-line transition-colors group-hover:text-lime"
+                  aria-hidden
+                />
+              </div>
+              <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                Mathematics
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                Number systems, algebra, geometry and trigonometry, with a study plan and board papers.
+              </p>
+              <p className="mt-4 text-sm text-muted">Class 10 CBSE · 2026–27</p>
+            </Link>
+
+            <Link
+              href="/cbse/class-10/hindi"
+              className="group bg-ink p-5 transition-colors hover:bg-card"
+            >
+              <div className="flex items-center justify-between">
+                <span className="label text-muted">052 · Hindi</span>
+                <ArrowUpRight
+                  className="size-3.5 text-line transition-colors group-hover:text-lime"
+                  aria-hidden
+                />
+              </div>
+              <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                Hindi
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                Prose, poetry, grammar and composition, with summaries, word lists and practice papers.
+              </p>
+              <p className="mt-4 text-sm text-muted">Class 10 CBSE · 2026–27</p>
+            </Link>
+
+            <Link
+              href="/cbse/class-10/english"
+              className="group bg-ink p-5 transition-colors hover:bg-card"
+            >
+              <div className="flex items-center justify-between">
+                <span className="label text-muted">184 · English</span>
+                <ArrowUpRight
+                  className="size-3.5 text-line transition-colors group-hover:text-lime"
+                  aria-hidden
+                />
+              </div>
+              <h3 className="mt-2 font-serif text-xl leading-snug text-paper transition-colors group-hover:text-lime">
+                English
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                Reading, grammar, writing and literature, with a daily routine and board papers.
+              </p>
+              <p className="mt-4 text-sm text-muted">Class 10 CBSE · 2026–27</p>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-line px-5 py-10 md:px-10 md:py-14">
+        <div className="mx-auto max-w-6xl">
+          <div className="flex items-baseline justify-between gap-4 border-b border-line pb-3">
+            <h2 className="flex items-baseline gap-3 font-serif text-2xl text-paper">
               <span className="font-mono text-sm text-lime">12</span>
               Class 12 · CBSE
             </h2>
-            <p className="text-sm text-muted">{plural(7, "subject")}</p>
+            <div className="flex items-center gap-4">
+              <p className="text-sm text-muted">{plural(CBSE_SUBJECT_ROUTES.length, "subject")}</p>
+              <Link
+                href="/courses/class-12-cbse"
+                className="label inline-flex min-h-8 items-center gap-1.5 text-muted hover:text-lime"
+              >
+                Course page
+                <ArrowUpRight className="size-3" aria-hidden />
+              </Link>
+            </div>
           </div>
 
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

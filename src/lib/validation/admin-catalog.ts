@@ -55,6 +55,16 @@ const optionalUrl = z
     "Use a valid http or https link.",
   );
 
+const optionalDate = z
+  .string()
+  .trim()
+  .max(10, "Use a date in YYYY-MM-DD form.")
+  .transform((value) => (value ? value : null))
+  .refine(
+    (value) => value === null || /^\d{4}-\d{2}-\d{2}$/.test(value),
+    "Use a date in YYYY-MM-DD form.",
+  );
+
 /** Hidden `id` inputs on edit and delete forms. */
 export const recordIdSchema = z
   .string()
@@ -77,6 +87,12 @@ export const subjectFormSchema = z.object({
     .min(1, "Semester must be 1 or more.")
     .max(30, "Semester must be 30 or less."),
   description: requiredText(2000, "Description"),
+  syllabusUrl: optionalUrl,
+  academicYear: optionalText(20),
+  indexable: z
+    .union([z.literal("on"), z.literal("true"), z.literal("yes")])
+    .optional()
+    .transform((value) => Boolean(value)),
 });
 
 /**
@@ -109,6 +125,24 @@ export const resourceFormSchema = z.object({
     .union([z.literal("on"), z.literal("true"), z.literal("yes")])
     .optional()
     .transform((value) => Boolean(value)),
+  sourcePublisher: optionalText(160),
+  sourceAuthor: optionalText(160),
+  licence: optionalText(160),
+  verificationStatus: z
+    .enum([
+      "pending",
+      "link_verified",
+      "source_verified",
+      "academically_verified",
+      "needs_review",
+      "broken",
+      "archived",
+    ])
+    .default("pending"),
+  lastVerifiedAt: optionalDate,
+  nextReviewAt: optionalDate,
+  linkStatus: z.enum(["unknown", "working", "redirected", "unavailable"]).default("unknown"),
+  linkCheckedAt: optionalDate,
 });
 
 export type SubjectFormInput = z.infer<typeof subjectFormSchema>;
@@ -121,6 +155,9 @@ export const subjectFieldLabels: Record<string, string> = {
   university: "University",
   semester: "Semester",
   description: "Description",
+  syllabusUrl: "Syllabus URL",
+  academicYear: "Academic year",
+  indexable: "Indexable",
 };
 
 export const resourceFieldLabels: Record<string, string> = {
@@ -143,6 +180,14 @@ export const resourceFieldLabels: Record<string, string> = {
   contributorName: "Contributor",
   status: "Status",
   featured: "Featured",
+  sourcePublisher: "Source publisher",
+  sourceAuthor: "Source author",
+  licence: "Licence",
+  verificationStatus: "Verification status",
+  lastVerifiedAt: "Last verified",
+  nextReviewAt: "Next review",
+  linkStatus: "Link status",
+  linkCheckedAt: "Link checked",
 };
 
 /**

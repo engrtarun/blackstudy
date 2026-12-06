@@ -1,21 +1,28 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitReview } from "@/lib/actions/reviews";
 import { idleState } from "@/lib/validation";
 import { FormMessage, FieldError, Honeypot } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { TurnstileField } from "@/components/forms/turnstile-field";
+import { AvatarCircle, type ThreadViewer } from "@/components/discussions/thread-tree";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 
 export function ReviewForm({
   resourceId,
   startedAt,
   siteKey,
+  viewer = null,
+  nextPath = "/reviews",
 }: {
   resourceId?: string;
   startedAt: number;
   siteKey: string | null;
+  viewer?: ThreadViewer;
+  nextPath?: string;
 }) {
   const [state, action, pending] = useActionState(submitReview, idleState);
   const formRef = useRef<HTMLFormElement>(null);
@@ -28,6 +35,37 @@ export function ReviewForm({
     }
   }, [state, router]);
 
+  if (!viewer) {
+    const encodedNext = encodeURIComponent(nextPath);
+    return (
+      <div className="space-y-4 rounded-xl border border-line bg-forest/40 p-5">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-wider text-lime">
+            Account required to review
+          </p>
+          <h3 className="mt-1 text-base font-medium text-paper">Sign in to post a review</h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            Reading notes, PYQs, articles, and reviews stays open with zero login. Sign in or create a free ID to write a review or join discussions.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href={`/login?next=${encodedNext}`}
+            className="inline-flex h-10 items-center justify-center rounded-lg bg-lime px-4 text-sm font-medium text-ink transition-colors hover:bg-lime-soft"
+          >
+            Sign in
+          </Link>
+          <Link
+            href={`/signup?next=${encodedNext}`}
+            className="inline-flex h-10 items-center justify-center rounded-lg border border-line bg-card px-4 text-sm font-medium text-paper transition-colors hover:border-lime/50 hover:text-lime"
+          >
+            Create free ID
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form ref={formRef} action={action} className="relative space-y-5" aria-busy={pending}>
       <Honeypot />
@@ -36,39 +74,36 @@ export function ReviewForm({
 
       <FormMessage state={state} />
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label htmlFor="review-name" className="field-label mb-2 block">
-            Your name
-          </label>
-          <input
-            id="review-name"
-            name="name"
-            type="text"
-            required
-            minLength={2}
-            maxLength={40}
-            autoComplete="name"
-            placeholder="Aditi Sharma"
-            className="field"
-            aria-invalid={Boolean(state.errors?.name) || undefined}
-            aria-describedby={state.errors?.name ? "review-name-error" : undefined}
-          />
-          <FieldError errors={state.errors} name="name" id="review-name-error" />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-forest/45 px-3.5 py-2.5">
+        <div className="flex items-center gap-2.5">
+          <AvatarCircle name={viewer.name} avatarUrl={viewer.avatarUrl} size={32} />
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-sm font-medium text-paper">
+              <span>{viewer.name}</span>
+              {viewer.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+            </p>
+            <p className="text-xs text-muted">@{viewer.username}</p>
+          </div>
         </div>
-        <div>
-          <label htmlFor="review-course" className="field-label mb-2 block">
-            Course <span className="font-normal text-muted">(optional)</span>
-          </label>
-          <input
-            id="review-course"
-            name="course"
-            type="text"
-            maxLength={60}
-            placeholder="BCA, 3rd semester"
-            className="field"
-          />
-        </div>
+        {viewer.verifiedBadge ? (
+          <span className="rounded-full border border-[#1D9BF0]/30 bg-[#1D9BF0]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#7AC7FF]">
+            Verified · Ranks at top
+          </span>
+        ) : null}
+      </div>
+
+      <div>
+        <label htmlFor="review-course" className="field-label mb-2 block">
+          Course <span className="font-normal text-muted">(optional)</span>
+        </label>
+        <input
+          id="review-course"
+          name="course"
+          type="text"
+          maxLength={60}
+          placeholder="BCA, 3rd semester"
+          className="field"
+        />
       </div>
 
       <fieldset>
@@ -121,7 +156,10 @@ export function ReviewForm({
       <div className="flex flex-wrap items-center gap-4">
         <SubmitButton pendingLabel="Publishing…">Publish review</SubmitButton>
         <p className="text-sm text-muted">
-          No account needed. We store a scrambled IP hash to stop spam, never the IP itself.
+          Posted as <span className="font-medium text-paper">@{viewer.username}</span>.{" "}
+          {viewer.verifiedBadge
+            ? "Verified reviews float to the top."
+            : "Reviews support replies and reporting."}
         </p>
       </div>
     </form>

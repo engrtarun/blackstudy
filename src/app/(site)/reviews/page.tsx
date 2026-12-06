@@ -2,17 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { listPublicReviews } from "@/db/queries";
-import { getTurnstileSiteKey } from "@/lib/security";
+import { getAdminSession, getTurnstileSiteKey } from "@/lib/security";
+import { getCurrentUser } from "@/lib/auth";
+import { getCommentTreesForTargets } from "@/db/discussion-queries";
+import { ReviewThreadCard } from "@/components/discussions/review-thread-card";
+import type { ThreadViewer } from "@/components/discussions/thread-tree";
 import { ReviewForm } from "@/components/forms/review-form";
-import { RatingLine, Stars } from "@/components/stars";
+import { RatingLine } from "@/components/stars";
 import { Eyebrow, SectionHeading } from "@/components/ui/section";
-import { cn, formatDate, initials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Student reviews",
-  description: "What BCA students said about the material in the library. No login needed to add a review.",
+  description: "What students said about notes, papers and lectures. Reading is open; sign in to post a review or reply.",
   alternates: { canonical: "/reviews" },
 };
 
@@ -31,10 +35,27 @@ export default async function ReviewsPage({
   const requested = Number(typeof sp.page === "string" ? sp.page : "1");
   const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
 
-  const [data, siteKey] = await Promise.all([
+  const [user, isAdmin, data, siteKey] = await Promise.all([
+    getCurrentUser(),
+    getAdminSession(),
     listPublicReviews({ page, pageSize: PAGE_SIZE }),
     getTurnstileSiteKey(),
   ]);
+
+  const viewer: ThreadViewer = user
+    ? {
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        avatarUrl: user.avatarUrl,
+        verifiedBadge: user.verifiedBadge,
+      }
+    : null;
+
+  const threads = await getCommentTreesForTargets({
+    targetType: "review",
+    targetIds: data.items.map((item) => item.id),
+  });
 
   const pageCount = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
@@ -51,8 +72,8 @@ export default async function ReviewsPage({
             <RatingLine average={data.average} count={data.total} />
           </div>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
-            Anyone can post with a display name. Reviews go live right away and are checked
-            after. See something wrong? Report it.
+            Reading stays open with zero login. Sign in with your account to write a review
+            or join threaded replies. Verified reviews appear first.
           </p>
         </div>
       </section>
@@ -72,37 +93,20 @@ export default async function ReviewsPage({
             </div>
 
             {data.items.length > 0 ? (
-              <ul className="mt-4 border-b border-line">
+              <div className="mt-4 space-y-4">
                 {data.items.map((review) => (
-                  <li key={review.id} className="border-t border-line py-6">
-                    <div className="flex items-start gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-card font-mono text-[0.6875rem] text-paper/60">
-                        {initials(review.name)}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <span className="text-sm font-medium text-paper">{review.name}</span>
-                          {review.course ? <span className="text-sm text-muted">{review.course}</span> : null}
-                          <Stars rating={review.rating} />
-                          <time className="text-sm text-muted" dateTime={review.createdAt}>
-                            {formatDate(review.createdAt)}
-                          </time>
-                        </div>
-                        <p className="mt-2 leading-relaxed text-pretty text-muted">{review.body}</p>
-                        <p className="mt-2 text-sm text-muted">
-                          {review.resourceSlug ? (
-                            <Link href={`/library/${review.resourceSlug}`} className="hover:text-paper">
-                              On {review.resourceTitle}
-                            </Link>
-                          ) : (
-                            "On the library overall"
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                  </li>
+                  <ReviewThreadCard
+                    key={review.id}
+                    review={review}
+                    thread={threads[review.id] ?? { nodes: [], totalCount: 0 }}
+                    viewer={viewer}
+                    isAdmin={isAdmin}
+                    pathname="/reviews"
+                    siteKey={siteKey ?? undefined}
+                    showResource
+                  />
                 ))}
-              </ul>
+              </div>
             ) : (
               <p className="mt-4 rounded-sm border border-dashed border-line px-4 py-10 text-center text-base text-muted">
                 No reviews yet. Be the first.
@@ -174,7 +178,7 @@ export default async function ReviewsPage({
                 {/* Per-request render timestamp = min-fill-time floor; see
                     contribute page. Deliberate impurity on the server. */}
                 {/* eslint-disable-next-line react-hooks/purity */}
-                <ReviewForm startedAt={Date.now()} siteKey={siteKey} />
+                <ReviewForm startedAt={Date.now()} siteKey={siteKey} viewer={viewer} nextPath="/reviews" />
               </div>
             </div>
             <div className="mt-4 rounded-lg border border-line p-5">

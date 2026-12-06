@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileText, SlidersHorizontal, User } from "lucide-react";
+import { listArticles, searchPublicCreators } from "@/db/article-queries";
+import { getCatalogFilterOptions } from "@/db/catalog-queries";
 import { getSubjectsWithCounts, listResources, PAGE_SIZE, type ResourceFilters } from "@/db/queries";
 import type { Resource } from "@/db/schema";
+import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ResourceRow } from "@/components/resource-row";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { buttonStyles } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, initials } from "@/lib/utils";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -43,6 +47,13 @@ export async function LibraryScreen({
   const semesterRaw = Number(first(sp.semester));
   const semester = Number.isInteger(semesterRaw) && semesterRaw >= 1 && semesterRaw <= 6 ? semesterRaw : undefined;
   const subject = first(sp.subject)?.slice(0, 80) || undefined;
+  const programme = first(sp.programme)?.slice(0, 80) || undefined;
+  const university = first(sp.university)?.slice(0, 120) || undefined;
+  const academicYearRaw = Number(first(sp.academicYear));
+  const academicYear =
+    Number.isInteger(academicYearRaw) && academicYearRaw >= 2000 && academicYearRaw <= 2100
+      ? academicYearRaw
+      : undefined;
   const sortRaw = first(sp.sort);
   const sort: ResourceFilters["sort"] =
     sortRaw === "oldest" || sortRaw === "title" ? sortRaw : "newest";
@@ -53,12 +64,22 @@ export async function LibraryScreen({
     q: q || undefined,
     semester,
     subject,
+    programme,
+    university,
+    academicYear,
     sort,
     page,
     pageSize: PAGE_SIZE,
   };
 
-  const [results, subjects] = await Promise.all([listResources(filters), getSubjectsWithCounts()]);
+  const includeGlobalCommunity = Boolean(q && basePath === "/library");
+  const [results, subjects, filterOptions, matchedCreators, matchedArticles] = await Promise.all([
+    listResources(filters),
+    getSubjectsWithCounts(),
+    getCatalogFilterOptions(),
+    includeGlobalCommunity ? searchPublicCreators(q, 6) : Promise.resolve([]),
+    includeGlobalCommunity ? listArticles({ q, pageSize: 6 }) : Promise.resolve(null),
+  ]);
 
   function hrefWith(overrides: Record<string, string | number | undefined>) {
     const params = new URLSearchParams();
@@ -66,6 +87,9 @@ export async function LibraryScreen({
       q: q || undefined,
       semester,
       subject,
+      programme,
+      university,
+      academicYear,
       sort: sort === "newest" ? undefined : sort,
       page: undefined,
       ...overrides,
@@ -77,7 +101,7 @@ export async function LibraryScreen({
     return query ? `${basePath}?${query}` : basePath;
   }
 
-  const activeFilters = [q, semester, subject].filter(Boolean).length;
+  const activeFilters = [q, semester, subject, programme, university, academicYear].filter(Boolean).length;
 
   return (
     <>
@@ -115,15 +139,43 @@ export async function LibraryScreen({
             })}
           </nav>
 
-          {/* Phones: search + a Filters toggle only. The three selects sit in
-              a collapsible panel so they don't eat a third of the screen. */}
+          {/* Phones: the search box stays visible; only the extra selects are
+              tucked into the Filters panel. Submitting keeps every other
+              filter so a new search never resets the current view. */}
+          <form className="mt-4 flex gap-2 sm:hidden">
+            {semester ? <input type="hidden" name="semester" value={semester} /> : null}
+            {subject ? <input type="hidden" name="subject" value={subject} /> : null}
+            {programme ? <input type="hidden" name="programme" value={programme} /> : null}
+            {university ? <input type="hidden" name="university" value={university} /> : null}
+            {academicYear ? <input type="hidden" name="academicYear" value={academicYear} /> : null}
+            {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
+            <label htmlFor="filter-q-mobile" className="sr-only">
+              Search within results
+            </label>
+            <input
+              id="filter-q-mobile"
+              name="q"
+              type="search"
+              defaultValue={q}
+              maxLength={80}
+              placeholder="Search in this list"
+              className="field h-10 flex-1 py-0"
+            />
+            <button type="submit" className={buttonStyles({ size: "sm", className: "min-h-10" })}>
+              Search
+            </button>
+          </form>
+
+          {/* Phones: the three selects sit in a collapsible panel so they don't
+              eat a third of the screen. */}
           <details className="group mt-4">
             <summary className="label inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-full border border-line px-4 text-muted transition-colors hover:border-paper/40 hover:text-paper sm:hidden">
               <SlidersHorizontal className="size-3.5" aria-hidden />
               Filters
               {activeFilters > 0 ? <span className="text-lime">({activeFilters})</span> : null}
             </summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_16rem_10rem_auto]">
+            <form className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_10rem_16rem_10rem_auto]">
+              {q ? <input type="hidden" name="q" value={q} /> : null}
               <div>
                 <label htmlFor="filter-semester-m" className="sr-only">
                   Semester
@@ -151,6 +203,32 @@ export async function LibraryScreen({
                 </select>
               </div>
               <div>
+                <label htmlFor="filter-programme-m" className="sr-only">
+                  Course
+                </label>
+                <select id="filter-programme-m" name="programme" defaultValue={programme ?? ""} className="field h-10 py-0">
+                  <option value="">All courses</option>
+                  {filterOptions.programmes.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="filter-university-m" className="sr-only">
+                  University
+                </label>
+                <select id="filter-university-m" name="university" defaultValue={university ?? ""} className="field h-10 py-0">
+                  <option value="">All universities</option>
+                  {filterOptions.universities.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label htmlFor="filter-sort-m" className="sr-only">
                   Sort
                 </label>
@@ -171,11 +249,11 @@ export async function LibraryScreen({
                   </Link>
                 ) : null}
               </div>
-            </div>
+            </form>
           </details>
 
           {/* sm+: the full row of controls, always visible. */}
-          <form className="mt-4 hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-[1fr_10rem_16rem_10rem_auto]">
+          <form className="mt-4 hidden gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="filter-q" className="sr-only">
                 Search within results
@@ -217,6 +295,32 @@ export async function LibraryScreen({
               </select>
             </div>
             <div>
+              <label htmlFor="filter-programme" className="sr-only">
+                Course
+              </label>
+              <select id="filter-programme" name="programme" defaultValue={programme ?? ""} className="field h-10 py-0">
+                <option value="">All courses</option>
+                {filterOptions.programmes.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="filter-university" className="sr-only">
+                University
+              </label>
+              <select id="filter-university" name="university" defaultValue={university ?? ""} className="field h-10 py-0">
+                <option value="">All universities</option>
+                {filterOptions.universities.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
               <label htmlFor="filter-sort" className="sr-only">
                 Sort
               </label>
@@ -242,15 +346,93 @@ export async function LibraryScreen({
       </section>
 
       <section className="px-5 py-10 md:px-10 md:py-14">
-        <div className="mx-auto max-w-6xl">
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-sm text-muted">
-              {results.total === 0
-                ? "No results"
-                : `Showing ${(results.page - 1) * PAGE_SIZE + 1}–${Math.min(results.page * PAGE_SIZE, results.total)} of ${results.total}`}
-            </p>
-            {q ? <p className="text-sm text-muted">Search: {q}</p> : null}
-          </div>
+        <div className="mx-auto max-w-6xl space-y-10">
+          {matchedCreators.length > 0 ? (
+            <div id="creators" className="space-y-4">
+              <div className="flex items-center justify-between border-b border-line pb-2.5">
+                <p className="eyebrow text-lime">Creators ({matchedCreators.length})</p>
+                <span className="label text-muted">Profiles</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {matchedCreators.map((creator) => {
+                  const avatar = creator.avatarUrl
+                    ? optimizeImageUrl(creator.avatarUrl, { width: 96, height: 96, face: true })
+                    : null;
+                  return (
+                    <Link
+                      key={creator.id}
+                      href={`/u/${creator.username}`}
+                      className="flex items-center gap-3.5 rounded-lg border border-line bg-forest/45 p-3.5 transition-colors hover:border-lime/50 hover:bg-card"
+                    >
+                      {avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={avatar}
+                          alt={creator.name}
+                          referrerPolicy="no-referrer"
+                          className="size-11 shrink-0 rounded-full border border-line object-cover"
+                        />
+                      ) : (
+                        <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-ink font-mono text-xs text-lime">
+                          {initials(creator.name)}
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-paper">
+                          <span className="truncate">{creator.name}</span>
+                          {creator.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+                        </p>
+                        <p className="label truncate text-muted">@{creator.username}</p>
+                      </div>
+                      <User className="size-4 shrink-0 text-muted" aria-hidden />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {matchedArticles && matchedArticles.items.length > 0 ? (
+            <div id="articles-matches" className="space-y-4">
+              <div className="flex items-center justify-between border-b border-line pb-2.5">
+                <p className="eyebrow text-lime">Articles ({matchedArticles.total})</p>
+                <Link
+                  href={`/articles?q=${encodeURIComponent(q)}`}
+                  className="label text-muted hover:text-lime"
+                >
+                  Open in Articles →
+                </Link>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {matchedArticles.items.map((article) => (
+                  <Link
+                    key={article.id}
+                    href={`/articles/${article.slug}`}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-line bg-forest/45 p-4 transition-colors hover:border-lime/50 hover:bg-card"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="line-clamp-1 font-serif text-lg text-paper">{article.title}</p>
+                      <p className="label truncate text-muted">
+                        @{article.author.username}
+                        {article.subject ? ` · ${article.subject.code}` : ""}
+                      </p>
+                    </div>
+                    <FileText className="mt-1 size-4 shrink-0 text-lime" aria-hidden />
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div>
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm text-muted">
+                {results.total === 0
+                  ? "No results"
+                  : `Showing ${(results.page - 1) * PAGE_SIZE + 1}–${Math.min(results.page * PAGE_SIZE, results.total)} of ${results.total}`}
+              </p>
+              {q ? <p className="text-sm text-muted">Search: {q}</p> : null}
+            </div>
 
           {results.items.length > 0 ? (
             <div className="mt-4 border-b border-line">
@@ -326,6 +508,7 @@ export async function LibraryScreen({
               </Link>
             </nav>
           ) : null}
+          </div>
         </div>
       </section>
     </>

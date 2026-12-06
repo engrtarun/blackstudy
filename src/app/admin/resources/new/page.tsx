@@ -6,6 +6,7 @@ import { getSubjectsForSelect } from "@/db/queries";
 import { getAdminSession } from "@/lib/security";
 import { createResource } from "@/lib/actions/admin-resources";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { ProvenanceFields } from "@/components/admin/provenance-fields";
 import { invalidFieldsMessage, resourceFieldLabels } from "@/lib/validation/admin-catalog";
 
 export const dynamic = "force-dynamic";
@@ -325,6 +326,8 @@ export default async function NewResourcePage({
               </select>
             </div>
           </div>
+
+          <ProvenanceFields />
 
           <label className="flex items-center gap-2.5">
             <input

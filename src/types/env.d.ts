@@ -10,4 +10,16 @@ interface CloudflareEnv {
   NEXT_PUBLIC_SITE_URL?: string;
   // Must match the downloader service. Set with `wrangler secret put`.
   DOWNLOAD_SIGNING_SECRET?: string;
+  // Optional external media CDN for user article uploads (defaults to D1 storage).
+  MEDIA_STORAGE_PROVIDER?: string;
+  CLOUDINARY_CLOUD_NAME?: string;
+  CLOUDINARY_UPLOAD_PRESET?: string;
+  IMAGEKIT_PRIVATE_KEY?: string;
+  IMAGEKIT_URL_ENDPOINT?: string;
+  // Optional Google OAuth for "Continue with Google" sign-in.
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  // Optional Resend API email transport for Gmail drop alerts.
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }

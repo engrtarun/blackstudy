@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bookmark, CalendarDays, Home, LayoutGrid, Menu, type LucideIcon } from "lucide-react";
+import { CalendarDays, FileText, Home, LayoutGrid, Menu, type LucideIcon } from "lucide-react";
 import { MobileMenu } from "@/components/mobile-menu";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,7 @@ const tabs: { href: string; label: string; icon: LucideIcon; exact?: boolean }[]
   { href: "/", label: "Home", icon: Home, exact: true },
   { href: "/library", label: "Library", icon: LayoutGrid },
   { href: "/exams", label: "Exams", icon: CalendarDays },
-  { href: "/bookmarks", label: "Saved", icon: Bookmark },
+  { href: "/articles", label: "Articles", icon: FileText },
 ];
 
 /**

@@ -7,6 +7,7 @@ import {
   listAdminReviews,
   listContributions,
 } from "@/db/queries";
+import { countPendingArticles, listAdminUsers } from "@/db/article-queries";
 import { getAdminSession } from "@/lib/security";
 import { getEnv } from "@/db";
 import { purgeHidden } from "@/lib/actions/admin";
@@ -32,8 +33,10 @@ export default async function AdminDashboard({
   const purged = typeof sp.purged === "string" ? Number(sp.purged) : null;
   const error = typeof sp.error === "string" ? sp.error : null;
 
-  const [counts, pending, hidden, env] = await Promise.all([
+  const [counts, pendingArticlesCount, userSummary, pending, hidden, env] = await Promise.all([
     getAdminCounts(),
+    countPendingArticles(),
+    listAdminUsers(),
     listContributions("pending"),
     listAdminReviews("rejected"),
     getEnv(),
@@ -42,10 +45,10 @@ export default async function AdminDashboard({
   const turnstileConfigured = Boolean(env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY);
 
   const stats = [
+    { label: "Total users", value: userSummary.stats.total, href: "/admin/users" },
+    { label: "Pending articles", value: pendingArticlesCount, href: "/admin/articles?status=pending" },
     { label: "Pending suggestions", value: counts.pendingContributions, href: "/admin/contributions" },
     { label: "Hidden reviews", value: counts.hiddenReviews, href: "/admin/reviews?status=rejected" },
-    { label: "Published resources", value: counts.publishedResources, href: "/library" },
-    { label: "Public reviews", value: counts.publicReviews, href: "/reviews" },
   ];
 
   return (

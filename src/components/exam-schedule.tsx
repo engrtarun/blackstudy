@@ -13,6 +13,7 @@ import {
   cbseExamSession,
   countdownLabel,
   daysUntil,
+  defaultExamSession,
   examPaperHref,
   focusIndex,
   formatClock,
@@ -306,10 +307,18 @@ function bannerWhen(paper: ExamPaper, now: number): string {
 /** Static strip for the homepage: next paper, date, countdown, one link.
  *  Hidden until the next paper is within 15 days, and once every paper is
  *  over. A live paper stays visible until it ends. */
-export function ExamBanner({ session }: { session: ExamSession }) {
+export function ExamBanner({ sessions }: { sessions: ExamSession[] }) {
   const course = useCourseSelection();
-  const activeSession = course === "cbse-12" ? cbseExamSession : session;
+  const fallback = defaultExamSession(sessions);
+  const activeSession =
+    course === "cbse-12"
+      ? cbseExamSession
+      : course === "cbse-10"
+        ? sessions.find((item) => item.programme === "Class 10 CBSE") ?? fallback
+        : fallback;
   const now = useNow(30_000);
+
+  if (!activeSession) return null;
 
   // Wait for the client clock: hiding after a server-rendered banner would
   // shift the page on every load.
@@ -325,27 +334,43 @@ export function ExamBanner({ session }: { session: ExamSession }) {
   }
 
   return (
-    <section className="border-b border-line bg-forest">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 md:px-10">
-        <p className="min-w-0 flex-1 text-sm text-paper">
-          <span className="label mr-2 text-lime">
-            {phase === "live" ? "Exam live now" : "Next exam"}
+    <section className="border-b border-line bg-forest/70">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 md:px-10">
+        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+          <div className="flex items-center gap-2">
+            <span className="label inline-flex shrink-0 items-center gap-1.5 rounded-full border border-lime/35 bg-lime/10 px-2.5 py-0.5 text-[0.6875rem] text-lime">
+              <span aria-hidden className="size-1.5 rounded-full bg-lime" />
+              {phase === "live" ? "Live now" : "Next exam"}
+            </span>
+            <span className="font-mono text-[0.7rem] text-muted sm:hidden">
+              {phase === "live"
+                ? `till ${formatTime12(paper.end)} IST`
+                : bannerWhen(paper, now)}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[0.8125rem] font-medium text-paper sm:mt-0 sm:text-sm">
+            {paper.subject}
+          </p>
+          <span
+            aria-hidden
+            className="hidden shrink-0 text-line sm:inline"
+          >
+            ·
           </span>
-          {paper.subject}
-          <span aria-hidden className="hidden text-muted sm:inline"> · </span>
-          <span className="block text-muted sm:inline">
+          <span className="hidden shrink-0 font-mono text-xs text-muted sm:inline">
             {phase === "live"
               ? `till ${formatTime12(paper.end)} IST`
               : bannerWhen(paper, now)}
           </span>
-        </p>
-        <a
+        </div>
+
+        <Link
           href="/exams"
-          className="label inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-sm border border-line px-3.5 text-paper transition-colors hover:border-paper/40"
+          className="label inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-card/85 px-3 text-xs text-paper transition-colors hover:border-lime/50 hover:text-lime sm:min-h-8"
         >
           Schedule
-          <ChevronRight className="size-3" aria-hidden />
-        </a>
+          <ChevronRight className="size-3.5" aria-hidden />
+        </Link>
       </div>
     </section>
   );

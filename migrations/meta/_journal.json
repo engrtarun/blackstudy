@@ -1,20 +1,98 @@
 {
-  "version": "7",
-  "dialect": "sqlite",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "6",
-      "when": 1796191478347,
-      "tag": "0000_tricky_spectrum",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1796428995278,
-      "tag": "0001_remarkable_dragon_lord",
-      "breakpoints": true
-    }
-  ]
+    "version":  "7",
+    "dialect":  "sqlite",
+    "entries":  [
+                    {
+                        "idx":  0,
+                        "version":  "6",
+                        "when":  1796191478347,
+                        "tag":  "0000_tricky_spectrum",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  1,
+                        "version":  "6",
+                        "when":  1796428995278,
+                        "tag":  "0001_remarkable_dragon_lord",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  2,
+                        "version":  "6",
+                        "when":  1796490407976,
+                        "tag":  "0002_heavy_ser_duncan",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  3,
+                        "version":  "6",
+                        "when":  1796491584532,
+                        "tag":  "0003_wise_zemo",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  4,
+                        "version":  "6",
+                        "when":  1796491825358,
+                        "tag":  "0004_shiny_gorgon",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  5,
+                        "version":  "6",
+                        "when":  1796492379411,
+                        "tag":  "0005_condemned_randall_flagg",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  6,
+                        "version":  "6",
+                        "when":  1796496116158,
+                        "tag":  "0006_series_follows_notifications",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  7,
+                        "version":  "6",
+                        "when":  1796519514999,
+                        "tag":  "0007_user_verified_badge",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  8,
+                        "version":  "6",
+                        "when":  1796521884617,
+                        "tag":  "0008_user_follower_offset",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  9,
+                        "version":  "6",
+                        "when":  1796525932853,
+                        "tag":  "0009_discussions_and_verified_perks",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  10,
+                        "version":  "6",
+                        "when":  1796527270918,
+                        "tag":  "0010_article_reposts",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  11,
+                        "version":  "6",
+                        "when":  1796531707032,
+                        "tag":  "0011_username_case_insensitive",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  12,
+                        "version":  "6",
+                        "when":  1796535711572,
+                        "tag":  "0012_search_ai_infrastructure",
+                        "breakpoints":  true
+                    }
+                ]
 }
+

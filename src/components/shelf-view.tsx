@@ -23,25 +23,31 @@ function ShelfRow({
   item: SavedResource;
   onRemove?: (slug: string) => void;
 }) {
+  const isArticle = item.kind === "article";
+  const href = isArticle ? `/articles/${item.slug}` : `/library/${item.slug}`;
+  const metaLine = isArticle
+    ? item.subjectCode && item.subjectCode !== "General"
+      ? `Article · ${item.subjectCode}`
+      : "Article"
+    : `${kindLabel(item.kind)} · Sem ${item.semester}`;
+
   return (
     <li className="group flex items-start justify-between gap-4 border-t border-line py-5">
       <div className="min-w-0">
-        <p className="label mb-1.5 text-muted">
-          {kindLabel(item.kind)} · Sem {item.semester}
-        </p>
+        <p className="label mb-1.5 text-muted">{metaLine}</p>
         <Link
-          href={`/library/${item.slug}`}
+          href={href}
           className="font-serif text-xl text-paper transition-colors hover:text-lime"
         >
           {item.title}
         </Link>
         <p className="mt-1 text-sm text-muted">
-          {item.subjectCode} · {item.subjectName}
+          {isArticle ? item.subjectName : `${item.subjectCode} · ${item.subjectName}`}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Link
-          href={`/library/${item.slug}`}
+          href={href}
           aria-label={`Open ${item.title}`}
           className="rounded-sm border border-transparent p-2 text-muted hover:border-line hover:text-lime"
         >
@@ -122,7 +128,7 @@ export function ShelfView() {
           </ul>
         ) : (
           <p className="mt-5 rounded-sm border border-dashed border-line px-4 py-8 text-sm text-muted">
-            Use the bookmark icon on any resource to keep it here.
+            Use the Save button on any resource or article to keep it here.
           </p>
         )}
       </section>

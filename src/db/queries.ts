@@ -7,12 +7,15 @@ import {
   resources,
   reviews,
   subjects,
+  users,
   type Contribution,
   type Resource,
   type Review,
   type Subject,
 } from "./schema";
 import { parseTags } from "@/lib/utils";
+import { likePattern } from "@/lib/sql-like";
+import { pickRealisticSeedAvatar } from "@/lib/avatars";
 
 export type CatalogResource = Omit<Resource, "tags"> & {
   tags: string[];
@@ -23,6 +26,11 @@ export type ResourceFilters = {
   kind?: Resource["kind"];
   semester?: number;
   subject?: string;
+  /** Exact programme name, e.g. "BCA". */
+  programme?: string;
+  /** Exact university/board name, matched on the resource or its subject. */
+  university?: string;
+  academicYear?: number;
   q?: string;
   sort?: "newest" | "oldest" | "title";
   page?: number;
@@ -41,7 +49,7 @@ function toCatalog(row: { resource: Resource; subject: Subject }): CatalogResour
 
 function searchCondition(q: string | undefined): SQL | undefined {
   if (!q) return undefined;
-  const term = `%${q.slice(0, 80)}%`;
+  const term = likePattern(q);
   // Subject name is included: typing "DBMS" must return the subject's
   // resources even when no single title contains the acronym. Callers all
   // inner-join subjects (listResources, search dialog), so the column is
@@ -62,6 +70,17 @@ function resourceConditions(filters: ResourceFilters) {
   if (filters.kind) conditions.push(eq(resources.kind, filters.kind));
   if (filters.semester) conditions.push(eq(resources.semester, filters.semester));
   if (filters.subject) conditions.push(eq(subjects.slug, filters.subject));
+  if (filters.programme) conditions.push(eq(subjects.programme, filters.programme));
+  if (filters.university) {
+    const universityMatch = or(
+      eq(resources.university, filters.university),
+      eq(subjects.university, filters.university),
+    );
+    if (universityMatch) conditions.push(universityMatch);
+  }
+  if (filters.academicYear) {
+    conditions.push(eq(resources.academicYear, filters.academicYear));
+  }
   const search = searchCondition(filters.q);
   if (search) conditions.push(search);
   return and(...conditions);
@@ -161,14 +180,59 @@ export async function getRelatedResources(resource: CatalogResource, limit = 3) 
   return rows.map(toCatalog);
 }
 
-export async function getResourceReviews(resourceId: string, limit = 20) {
+export type EnrichedReview = Review & {
+  authorUsername: string | null;
+  authorVerified: boolean;
+  resolvedAvatarUrl: string | null;
+};
+
+function enrichReviewRow(
+  review: Review,
+  user: { name: string; username: string; avatarUrl: string | null; verifiedBadge: number } | null,
+): EnrichedReview {
+  const isAccountReview = Boolean(review.userId && user);
+  const resolvedAvatarUrl = isAccountReview
+    ? (user?.avatarUrl ?? review.avatarUrl ?? null)
+    : (review.avatarUrl ?? pickRealisticSeedAvatar(review.id, review.name));
+
+  return {
+    ...review,
+    name: user?.name ?? review.name,
+    authorUsername: user?.username ?? null,
+    authorVerified: user?.verifiedBadge === 1,
+    resolvedAvatarUrl,
+  };
+}
+
+export async function getResourceReviews(resourceId: string, limit = 20): Promise<EnrichedReview[]> {
   const db = await getDb();
-  return db
-    .select()
+  const rows = await db
+    .select({
+      review: reviews,
+      userName: users.name,
+      userUsername: users.username,
+      userAvatarUrl: users.avatarUrl,
+      userVerifiedBadge: users.verifiedBadge,
+    })
     .from(reviews)
+    .leftJoin(users, eq(reviews.userId, users.id))
     .where(and(eq(reviews.resourceId, resourceId), eq(reviews.status, "approved")))
-    .orderBy(desc(reviews.createdAt))
+    .orderBy(desc(sql`coalesce(${users.verifiedBadge}, 0)`), desc(reviews.createdAt))
     .limit(limit);
+
+  return rows.map((row) =>
+    enrichReviewRow(
+      row.review,
+      row.userUsername
+        ? {
+            name: row.userName ?? row.review.name,
+            username: row.userUsername,
+            avatarUrl: row.userAvatarUrl,
+            verifiedBadge: row.userVerifiedBadge ?? 0,
+          }
+        : null,
+    ),
+  );
 }
 
 export async function getResourceRating(resourceId: string) {
@@ -262,7 +326,7 @@ export async function getCatalogTotals() {
   };
 }
 
-export type PublicReview = Review & { resourceTitle: string | null; resourceSlug: string | null };
+export type PublicReview = EnrichedReview & { resourceTitle: string | null; resourceSlug: string | null };
 
 export async function listPublicReviews({
   page = 1,
@@ -281,11 +345,16 @@ export async function listPublicReviews({
       review: reviews,
       resourceTitle: resources.title,
       resourceSlug: resources.slug,
+      userName: users.name,
+      userUsername: users.username,
+      userAvatarUrl: users.avatarUrl,
+      userVerifiedBadge: users.verifiedBadge,
     })
     .from(reviews)
     .leftJoin(resources, eq(reviews.resourceId, resources.id))
+    .leftJoin(users, eq(reviews.userId, users.id))
     .where(where)
-    .orderBy(desc(reviews.createdAt));
+    .orderBy(desc(sql`coalesce(${users.verifiedBadge}, 0)`), desc(reviews.createdAt));
 
   const rows = forHome
     ? await query.limit(pageSize)
@@ -293,7 +362,17 @@ export async function listPublicReviews({
 
   return {
     items: rows.map((row) => ({
-      ...row.review,
+      ...enrichReviewRow(
+        row.review,
+        row.userUsername
+          ? {
+              name: row.userName ?? row.review.name,
+              username: row.userUsername,
+              avatarUrl: row.userAvatarUrl,
+              verifiedBadge: row.userVerifiedBadge ?? 0,
+            }
+          : null,
+      ),
       resourceTitle: row.resourceTitle,
       resourceSlug: row.resourceSlug,
     })) satisfies PublicReview[],
@@ -316,20 +395,26 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
     review: reviews,
     resourceTitle: resources.title,
     resourceSlug: resources.slug,
+    userName: users.name,
+    userUsername: users.username,
+    userAvatarUrl: users.avatarUrl,
+    userVerifiedBadge: users.verifiedBadge,
   };
   const base = () =>
     db
       .select(columns)
       .from(reviews)
-      .leftJoin(resources, eq(reviews.resourceId, resources.id));
+      .leftJoin(resources, eq(reviews.resourceId, resources.id))
+      .leftJoin(users, eq(reviews.userId, users.id));
   const approved = eq(reviews.status, "approved");
+  const verifiedScore = desc(sql`coalesce(${users.verifiedBadge}, 0)`);
   const newestFirst = desc(reviews.createdAt);
 
   const [latest, bca, cbse] = await Promise.all([
-    base().where(approved).orderBy(newestFirst).limit(60),
+    base().where(approved).orderBy(verifiedScore, newestFirst).limit(60),
     base()
       .where(and(approved, like(reviews.course, "%BCA%")))
-      .orderBy(newestFirst)
+      .orderBy(verifiedScore, newestFirst)
       .limit(12),
     base()
       .where(
@@ -338,7 +423,7 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
           or(like(reviews.course, "%CBSE%"), like(reviews.course, "%Class 12%")),
         ),
       )
-      .orderBy(newestFirst)
+      .orderBy(verifiedScore, newestFirst)
       .limit(12),
   ]);
 
@@ -346,12 +431,26 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
   for (const row of [...latest, ...bca, ...cbse]) {
     if (merged.has(row.review.id)) continue;
     merged.set(row.review.id, {
-      ...row.review,
+      ...enrichReviewRow(
+        row.review,
+        row.userUsername
+          ? {
+              name: row.userName ?? row.review.name,
+              username: row.userUsername,
+              avatarUrl: row.userAvatarUrl,
+              verifiedBadge: row.userVerifiedBadge ?? 0,
+            }
+          : null,
+      ),
       resourceTitle: row.resourceTitle,
       resourceSlug: row.resourceSlug,
     });
   }
-  return [...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return [...merged.values()].sort((a, b) => {
+    const vDiff = (b.authorVerified ? 1 : 0) - (a.authorVerified ? 1 : 0);
+    if (vDiff !== 0) return vDiff;
+    return b.createdAt.localeCompare(a.createdAt);
+  });
 }
 
 export async function getSitemapEntries() {
@@ -360,9 +459,26 @@ export async function getSitemapEntries() {
     db
       .select({ slug: resources.slug, updatedAt: resources.updatedAt })
       .from(resources)
-      .where(eq(resources.status, "published"))
+      .where(
+        and(
+          eq(resources.status, "published"),
+          ne(resources.verificationStatus, "broken"),
+          ne(resources.verificationStatus, "archived"),
+        ),
+      )
       .orderBy(desc(resources.updatedAt)),
-    db.select({ slug: subjects.slug, createdAt: subjects.createdAt }).from(subjects),
+    db
+      .select({
+        slug: subjects.slug,
+        programme: subjects.programme,
+        university: subjects.university,
+        createdAt: subjects.createdAt,
+        updatedAt: subjects.updatedAt,
+        indexable: subjects.indexable,
+      })
+      .from(subjects)
+      .where(eq(subjects.indexable, true))
+      .orderBy(desc(subjects.updatedAt)),
   ]);
   return { resources: resourceRows, subjects: subjectRows };
 }
@@ -372,6 +488,7 @@ export async function getSubjectsForSelect() {
   return db
     .select({
       id: subjects.id,
+      slug: subjects.slug,
       name: subjects.name,
       code: subjects.code,
       semester: subjects.semester,

@@ -7,6 +7,7 @@ import { getSubjectsForSelect } from "@/db/queries";
 import { getAdminSession } from "@/lib/security";
 import { deleteResource, updateResource } from "@/lib/actions/admin-resources";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { ProvenanceFields } from "@/components/admin/provenance-fields";
 import { invalidFieldsMessage, resourceFieldLabels } from "@/lib/validation/admin-catalog";
 import { formatDate, kindLabel, parseTags, plural } from "@/lib/utils";
 
@@ -368,6 +369,8 @@ export default async function EditResourcePage({
             </select>
           </div>
         </div>
+
+        <ProvenanceFields resource={resource} />
 
         <label className="flex items-center gap-2.5">
           <input

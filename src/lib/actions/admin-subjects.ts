@@ -15,6 +15,7 @@ import { assertSameOrigin, getAdminSession } from "@/lib/security";
 import { fieldErrors } from "@/lib/validation";
 import { recordIdSchema, subjectFormSchema } from "@/lib/validation/admin-catalog";
 import { slugify } from "@/lib/utils";
+import { queueIndexNow } from "@/lib/indexnow";
 
 const LIST_PATH = "/admin/subjects";
 
@@ -33,6 +34,8 @@ function revalidateSubjects() {
   revalidatePath("/admin");
   revalidatePath("/");
   revalidatePath("/subjects");
+  revalidatePath("/courses");
+  revalidatePath("/sitemap.xml");
 }
 
 export async function createSubject(formData: FormData): Promise<void> {
@@ -45,6 +48,7 @@ export async function createSubject(formData: FormData): Promise<void> {
   const base = slugify(input.name) || slugify(input.code) || "subject";
   const slug = await uniqueSubjectSlug(base);
   const db = await getDb();
+  const now = new Date().toISOString();
 
   try {
     await db.insert(subjects).values({
@@ -56,10 +60,18 @@ export async function createSubject(formData: FormData): Promise<void> {
       university: input.university,
       semester: input.semester,
       description: input.description,
-      createdAt: new Date().toISOString(),
+      syllabusUrl: input.syllabusUrl,
+      academicYear: input.academicYear,
+      indexable: input.indexable,
+      createdAt: now,
+      updatedAt: now,
     });
   } catch {
     redirect(`${LIST_PATH}/new?error=save`);
+  }
+
+  if (input.indexable) {
+    await queueIndexNow([`/subjects/${slug}`], "published").catch(() => undefined);
   }
 
   revalidateSubjects();
@@ -92,14 +104,23 @@ export async function updateSubject(formData: FormData): Promise<void> {
         university: input.university,
         semester: input.semester,
         description: input.description,
+        syllabusUrl: input.syllabusUrl,
+        academicYear: input.academicYear,
+        indexable: input.indexable,
+        updatedAt: new Date().toISOString(),
       })
       .where(eq(subjects.id, existing.id));
   } catch {
     redirect(`${LIST_PATH}/${id}?error=save`);
   }
 
+  if (input.indexable) {
+    await queueIndexNow([`/subjects/${existing.slug}`], "updated").catch(() => undefined);
+  }
+
   revalidateSubjects();
   revalidatePath(`${LIST_PATH}/${id}`);
+  revalidatePath(`/subjects/${existing.slug}`);
   redirect(`${LIST_PATH}/${id}?done=saved`);
 }
 
@@ -115,6 +136,9 @@ export async function deleteSubject(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}?error=in-use&count=${resourceCount}`);
   }
 
+  const existing = await getSubjectForAdmin(id);
+  if (!existing) redirect(`${LIST_PATH}?error=missing`);
+
   const db = await getDb();
   let deleted = 0;
   try {
@@ -129,6 +153,8 @@ export async function deleteSubject(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}?error=delete-failed`);
   }
   if (deleted === 0) redirect(`${LIST_PATH}?error=missing`);
+
+  await queueIndexNow([`/subjects/${existing.slug}`], "deleted").catch(() => undefined);
 
   revalidateSubjects();
   redirect(`${LIST_PATH}?done=deleted`);

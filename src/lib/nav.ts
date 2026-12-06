@@ -9,6 +9,7 @@ export const catalogNav: NavItem[] = [
   { href: "/", label: "Home", exact: true },
   { href: "/exams", label: "Exam dates" },
   { href: "/library", label: "Library" },
+  { href: "/articles", label: "Articles" },
   { href: "/notes", label: "Notes" },
   { href: "/papers", label: "Papers" },
   { href: "/videos", label: "Videos" },
@@ -16,6 +17,7 @@ export const catalogNav: NavItem[] = [
 ];
 
 export const communityNav: NavItem[] = [
+  { href: "/courses", label: "Courses" },
   { href: "/subjects", label: "Subjects" },
   { href: "/reviews", label: "Reviews" },
   { href: "/bookmarks", label: "Saved" },
@@ -35,6 +37,12 @@ export function sectionLabel(pathname: string) {
     .filter((item) => (item.exact ? pathname === item.href : pathname.startsWith(item.href)))
     .sort((a, b) => b.href.length - a.href.length)[0];
   if (pathname.startsWith("/admin")) return "Admin";
+  if (pathname.startsWith("/dashboard")) return "Dashboard";
+  if (pathname.startsWith("/u/")) return "Profile";
+  if (pathname.startsWith("/write")) return "Write";
+  if (pathname.startsWith("/login")) return "Sign in";
+  if (pathname.startsWith("/signup")) return "Sign up";
+  if (pathname.startsWith("/articles")) return "Articles";
   if (pathname.startsWith("/cbse")) return "Class 12";
   if (pathname.startsWith("/library/")) return "Resource";
   if (pathname.startsWith("/subjects/")) return "Subject";

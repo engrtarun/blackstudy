@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, like, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "./index";
 import { resources, reviews, subjects, type Resource, type Subject } from "./schema";
+import { likePattern } from "@/lib/sql-like";
 
 /** A subject row with every resource attached to it, published or not. */
 export type AdminSubject = Subject & { resourceCount: number };
@@ -125,7 +126,7 @@ export async function listAdminResources(
   if (filters.kind) conditions.push(eq(resources.kind, filters.kind));
   if (filters.semester) conditions.push(eq(resources.semester, filters.semester));
   if (filters.q) {
-    const term = `%${filters.q.slice(0, 80)}%`;
+    const term = likePattern(filters.q);
     const search = or(
       like(resources.title, term),
       like(resources.description, term),

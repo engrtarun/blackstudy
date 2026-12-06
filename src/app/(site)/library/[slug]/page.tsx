@@ -10,6 +10,7 @@ import {
   Flag,
   GraduationCap,
   Link2,
+  ShieldCheck,
 } from "lucide-react";
 import {
   getRelatedResources,
@@ -17,37 +18,71 @@ import {
   getResourceRating,
   getResourceReviews,
 } from "@/db/queries";
-import { getTurnstileSiteKey } from "@/lib/security";
+import { getAdminSession, getTurnstileSiteKey } from "@/lib/security";
+import { getCurrentUser } from "@/lib/auth";
+import { getCommentTreesForTargets } from "@/db/discussion-queries";
+import { ReviewThreadCard } from "@/components/discussions/review-thread-card";
+import type { ThreadViewer } from "@/components/discussions/thread-tree";
 import { getDownloadEnv } from "@/lib/download-env";
 import { getDownloadTargets } from "@/lib/video-download";
 import { Badge } from "@/components/ui/badge";
+import { JsonLd } from "@/components/seo/json-ld";
+import {
+  breadcrumbJsonLd,
+  jsonLdGraph,
+  learningResourceJsonLd,
+  webPageJsonLd,
+} from "@/lib/seo/json-ld";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { DownloadActions } from "@/components/media/download-actions";
-import { RatingLine, Stars } from "@/components/stars";
+import { RatingLine } from "@/components/stars";
 import { BookmarkButton } from "@/components/bookmark-button";
 import { savedFrom } from "@/components/resource-row";
 import { TrackVisit } from "@/components/track-visit";
 import { ReviewForm } from "@/components/forms/review-form";
 import { buttonStyles } from "@/components/ui/button";
-import { formatDate, initials, kindLabel } from "@/lib/utils";
+import { formatDate, kindLabel } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 type Params = Promise<{ slug: string }>;
 
+/**
+ * Short, honest status words. "Pending" means nothing has been checked yet;
+ * it is not a soft way of saying verified.
+ */
+const VERIFICATION_LABELS: Record<string, string> = {
+  pending: "Not verified yet",
+  link_verified: "Link checked",
+  source_verified: "Source checked",
+  academically_verified: "Source and paper checked",
+  needs_review: "Flagged for review",
+  broken: "Source unavailable",
+  archived: "Archived",
+};
+
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   const resource = await getResourceBySlug(slug);
-  if (!resource) return { title: "Resource not found" };
-  return {
+  if (!resource) {
+    return { title: "Resource not found", robots: { index: false, follow: false } };
+  }
+  return pageMetadata({
     title: resource.title,
-    description: resource.description.slice(0, 155),
-    alternates: { canonical: `/library/${resource.slug}` },
-    openGraph: {
-      title: resource.title,
-      description: resource.description.slice(0, 200),
-      type: "article",
-    },
-  };
+    description: resource.description.slice(0, 200),
+    path: `/library/${resource.slug}`,
+    type: "article",
+    noindex:
+      resource.verificationStatus === "broken" || resource.verificationStatus === "archived",
+    keywords: [
+      resource.subject.name,
+      resource.subject.code,
+      resource.subject.programme,
+      kindLabel(resource.kind),
+      ...(resource.university ? [resource.university] : []),
+      ...resource.tags,
+    ],
+  });
 }
 
 function hostOf(url: string | null) {
@@ -65,7 +100,9 @@ export default async function ResourcePage({ params }: { params: Params }) {
   if (!resource) notFound();
 
   const downloadEnv = await getDownloadEnv();
-  const [reviews, rating, related, siteKey, downloads] = await Promise.all([
+  const [user, isAdmin, reviews, rating, related, siteKey, downloads] = await Promise.all([
+    getCurrentUser(),
+    getAdminSession(),
     getResourceReviews(resource.id),
     getResourceRating(resource.id),
     getRelatedResources(resource),
@@ -75,11 +112,49 @@ export default async function ResourcePage({ params }: { params: Params }) {
       : Promise.resolve([]),
   ]);
 
+  const viewer: ThreadViewer = user
+    ? {
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        avatarUrl: user.avatarUrl,
+        verifiedBadge: user.verifiedBadge,
+      }
+    : null;
+
+  const reviewThreads = await getCommentTreesForTargets({
+    targetType: "review",
+    targetIds: reviews.map((r) => r.id),
+  });
+
   const detailRows = [
     { label: "Subject", value: `${resource.subject.code} · ${resource.subject.name}`, icon: BookOpen },
     { label: "Semester", value: `Semester ${resource.semester}`, icon: GraduationCap },
     { label: "Chapter", value: resource.chapter ?? "Whole subject", icon: Link2 },
     { label: "Added", value: formatDate(resource.createdAt, "long"), icon: CalendarDays },
+    {
+      label: "Verification",
+      value: VERIFICATION_LABELS[resource.verificationStatus] ?? "Not verified yet",
+      icon: ShieldCheck,
+    },
+    ...(resource.sourcePublisher
+      ? [{ label: "Publisher", value: resource.sourcePublisher, icon: BookOpen }]
+      : []),
+    ...(resource.sourceAuthor
+      ? [{ label: "Source author", value: resource.sourceAuthor, icon: BookOpen }]
+      : []),
+    ...(resource.licence
+      ? [{ label: "Licence", value: resource.licence, icon: BookOpen }]
+      : []),
+    ...(resource.lastVerifiedAt
+      ? [
+          {
+            label: "Last verified",
+            value: formatDate(resource.lastVerifiedAt, "long"),
+            icon: CalendarDays,
+          },
+        ]
+      : []),
     ...(resource.examType
       ? [
           {
@@ -92,8 +167,43 @@ export default async function ResourcePage({ params }: { params: Params }) {
     ...(resource.channel ? [{ label: "Channel", value: resource.channel, icon: BookOpen }] : []),
   ];
 
+  const jsonLd = jsonLdGraph([
+    webPageJsonLd({
+      name: resource.title,
+      description: resource.description,
+      path: `/library/${resource.slug}`,
+      lastModified: resource.updatedAt,
+      about: resource.subject.name,
+    }),
+    learningResourceJsonLd({
+      id: resource.id,
+      slug: resource.slug,
+      title: resource.title,
+      description: resource.description,
+      kindLabel: kindLabel(resource.kind),
+      subjectName: resource.subject.name,
+      subjectPath: `/subjects/${resource.subject.slug}`,
+      semester: resource.semester,
+      programme: resource.subject.programme,
+      university: resource.university ?? resource.subject.university,
+      updatedAt: resource.updatedAt,
+      createdAt: resource.createdAt,
+      externalUrl: resource.externalUrl,
+      sourcePublisher: resource.sourcePublisher,
+      sourceAuthor: resource.sourceAuthor,
+      licence: resource.licence,
+    }),
+    breadcrumbJsonLd([
+      { name: "BlackStudy", path: "/" },
+      { name: "Library", path: "/library" },
+      { name: resource.subject.name, path: `/subjects/${resource.subject.slug}` },
+      { name: resource.title, path: `/library/${resource.slug}` },
+    ]),
+  ]);
+
   return (
     <div className="px-5 py-8 md:px-10 md:py-12">
+      <JsonLd data={jsonLd} />
       <div className="mx-auto max-w-6xl">
         <TrackVisit resource={savedFrom(resource)} />
 
@@ -213,35 +323,27 @@ export default async function ResourcePage({ params }: { params: Params }) {
                     Student reviews
                   </h2>
                   <p className="mt-2 text-sm text-muted">
-                    Use any name you like. Reviews go live right away and are checked after.
+                    Posted under your BlackStudy account. Verified accounts float to the top.
                   </p>
                 </div>
                 <RatingLine average={rating.average} count={rating.count} />
               </div>
 
               {reviews.length > 0 ? (
-                <ul className="mt-7 border-b border-line">
+                <div className="mt-7 space-y-4">
                   {reviews.map((review) => (
-                    <li key={review.id} className="border-t border-line py-5">
-                      <div className="flex items-start gap-3">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-card font-mono text-[0.6875rem] text-paper/60">
-                          {initials(review.name)}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                            <span className="font-medium text-paper">{review.name}</span>
-                            {review.course ? <span className="text-muted">{review.course}</span> : null}
-                            <Stars rating={review.rating} />
-                            <time className="text-sm text-muted" dateTime={review.createdAt}>
-                              {formatDate(review.createdAt)}
-                            </time>
-                          </p>
-                          <p className="mt-2 text-sm leading-relaxed text-muted">{review.body}</p>
-                        </div>
-                      </div>
-                    </li>
+                    <ReviewThreadCard
+                      key={review.id}
+                      review={review}
+                      thread={reviewThreads[review.id] ?? { nodes: [], totalCount: 0 }}
+                      viewer={viewer}
+                      isAdmin={isAdmin}
+                      pathname={`/library/${resource.slug}`}
+                      siteKey={siteKey ?? undefined}
+                      showResource={false}
+                    />
                   ))}
-                </ul>
+                </div>
               ) : (
                 <p className="mt-7 rounded-sm border border-dashed border-line px-4 py-8 text-base text-muted">
                   No reviews yet. If you used this, tell others what helped.
@@ -256,8 +358,14 @@ export default async function ResourcePage({ params }: { params: Params }) {
                 <div className="mt-5">
                   {/* Per-request render timestamp = min-fill-time floor (see
                       contribute page); deliberate impurity on the server. */}
-                  {/* eslint-disable-next-line react-hooks/purity */}
-                  <ReviewForm resourceId={resource.id} startedAt={Date.now()} siteKey={siteKey} />
+                  <ReviewForm
+                    resourceId={resource.id}
+                    // eslint-disable-next-line react-hooks/purity
+                    startedAt={Date.now()}
+                    siteKey={siteKey}
+                    viewer={viewer}
+                    nextPath={`/library/${resource.slug}#reviews`}
+                  />
                 </div>
               </div>
             </section>

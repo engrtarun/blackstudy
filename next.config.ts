@@ -19,7 +19,7 @@ const contentSecurityPolicy = [
   "form-action 'self'",
   "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://i.ytimg.com https://img.youtube.com",
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://challenges.cloudflare.com${agentationEndpoint}`,
   "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",

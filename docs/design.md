@@ -32,8 +32,10 @@ Rules:
 - Numeric labels and small metadata use mono with light tracking (0.04em),
   sentence case — not uppercase.
 - Borders are hairlines. Prefer a divider to a card when the content is a list.
-- Static surfaces only. The one WebGL exception is the course-pick burst in
-  the home headline (see Motion); no ambient canvases or 3D scenes.
+- Static surfaces only. The bounded WebGL exceptions are the course-pick
+  burst in the home headline (see Motion), the Three.js subject focus scroller,
+  and the particle constellation behind `/login` and `/signup` (using only ink,
+  ivory, and lime with static fallbacks for `prefers-reduced-motion` and missing WebGL).
 
 ## Type
 
@@ -56,7 +58,11 @@ Rules:
 
 ## Layout
 
-- Desktop: fixed 264px sidebar, fluid main column, max content width 1152px.
+- Desktop: fixed `72px` Instagram-style left icon rail on primary and reading
+  pages (collapses to clean SVG icons by default, expands on hover/focus to
+  `236px` overlay with labels and a bottom `More` popover for secondary links;
+  `/login` and `/signup` stay full-width centered), fluid main column, max
+  content width `1152px`.
 - Mobile: sticky 56px top bar, full-width content, 20px page padding.
 - Vertical rhythm: 8px base. Sections use 56–80px of breathing room.
 - Lists use `border-t` rows, not a grid of identical cards.
@@ -118,7 +124,8 @@ Rules:
   the top; the image is decorative (`alt=""`) and the subject name below is the
   real label. A typographic cover is the fallback when no image exists.
 - **Course picker**: a pill set into the home headline, where it reads as a
-  word in the sentence, and a field row in the More drawer and the sidebar.
+  word in the sentence, a field row in the More drawer, and a popover item on
+  the desktop left rail.
   The inline word is IBM Plex Sans semibold against the serif headline —
   the only sans in the sentence, so the slot reads as a control, not as
   prose. The choice lives in `localStorage` (`blackstudy.course.v1`), syncs
@@ -213,6 +220,12 @@ The voice sheet, reading level, and before/after examples live in
 - Empty, error, and success states say what happened and what to do next.
 - Use sentence case for headings. No Title Case Every Word.
 - Indian English spelling (`organisation`, `normalisation`) in catalog copy.
+
+## Discussions & trust signals
+
+- **Reading is open; posting requires an ID**: viewing notes, papers, search, articles, reviews, and comment threads never requires login. Posting reviews (`reviews`), article comments, or thread replies (`comments`) requires a signed-in user session.
+- **Reply and Report only**: discussions on `/articles/[slug]`, `/reviews`, and `/library/[slug]` use Reddit-style collapsible nested thread trunks with circular DPs, `@username`, `VerifiedBadge`, `OP`/`Verified` pills, and timestamps, but deliberately omit likes, dislikes, upvotes, and downvotes.
+- **Verified account perks**: accounts with `verifiedBadge = 1` rank first in search results (`/api/search`, `listArticles`, creator search), reviews, and top-level discussion comments, display `VerifiedBadge`, publish articles directly without holding in the first-article moderation queue, and receive higher hourly write quotas.
 
 ## Accessibility
 

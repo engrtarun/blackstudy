@@ -11,10 +11,11 @@ import { HomeReviews } from "@/components/home-reviews";
 import type { ReviewEntry } from "@/components/review-rotator";
 import { CourseHeading } from "@/components/course-heading";
 import { CourseSubjectCards, type HomeSubjectCard } from "@/components/course-subject-cards";
+import { GalaxyProjectsSection } from "@/components/galaxy-projects-section";
 import { Eyebrow, SectionHeading } from "@/components/ui/section";
 import { Reveal } from "@/components/reveal";
 import { buttonStyles } from "@/components/ui/button";
-import { paperPhase } from "@/data/exams";
+import { defaultExamSession, paperPhase } from "@/data/exams";
 import {
   biology,
   chemistry,
@@ -26,16 +27,19 @@ import {
 } from "@/data/cbse-class-12";
 import { siteUserStats } from "@/lib/site-users";
 import { starterReviews } from "@/data/starter-reviews";
+import { JsonLd } from "@/components/seo/json-ld";
+import { collectionPageJsonLd, jsonLdGraph } from "@/lib/seo/json-ld";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Free BCA notes, papers and videos",
+export const metadata: Metadata = pageMetadata({
+  title: "Free notes, papers and videos for every course",
   description:
-    "Notes, previous-year papers, video lectures and books for BCA, semester 1 to 6. Checked by maintainers. Free, no login.",
-  alternates: { canonical: "/" },
-};
+    "Notes, previous-year papers, video lectures and books for BCA, CBSE Class 12 and other programmes. Checked by maintainers. Free, no login.",
+  path: "/",
+});
 
 // Cover art for the exam subjects. The rest get a typographic cover, so the
 // row keeps the same rhythm without borrowing an unrelated photo.
@@ -45,6 +49,9 @@ const subjectCovers: Record<string, string> = {
   "python-programming": "/subjects/python-programming.jpg",
   "data-analytics-using-spreadsheet": "/subjects/data-analytics-using-spreadsheet.jpg",
   "software-engineering": "/subjects/software-engineering.jpg",
+  "class-10-cbse-maths": "/subjects/class-10-maths.jpg",
+  "class-10-cbse-hindi": "/subjects/class-10-hindi.jpg",
+  "class-10-cbse-english": "/subjects/class-10-english.jpg",
 };
 
 function subjectInitials(name: string) {
@@ -64,8 +71,8 @@ export default async function HomePage() {
     getSiteSettings(),
   ]);
 
-  // Real reviews first, starter copy only fills what is missing. Course
-  // ordering happens on the client, where the saved course is readable.
+  // Real reviews first (verified rank highest), starter copy fills gaps.
+  // Course ordering happens on the client, where the saved course is readable.
   const reviewMap = new Map<string, ReviewEntry>();
   for (const review of homeReviews) {
     reviewMap.set(review.id, {
@@ -77,6 +84,9 @@ export default async function HomePage() {
       resourceSlug: review.resourceSlug,
       resourceTitle: review.resourceTitle,
       date: formatDate(review.createdAt),
+      avatarUrl: review.resolvedAvatarUrl,
+      verified: review.authorVerified,
+      authorUsername: review.authorUsername,
     });
   }
   for (const review of starterReviews) {
@@ -84,8 +94,8 @@ export default async function HomePage() {
   }
   const reviewItems = [...reviewMap.values()];
 
-  const session = examData.sessions[0];
-  const examSlugs = session.papers.map((p) => p.subjectSlug).filter(Boolean);
+  const session = defaultExamSession(examData.sessions);
+  const examSlugs = session?.papers.map((p) => p.subjectSlug).filter(Boolean) ?? [];
   // An explicit card list in Site settings wins; otherwise the exam-session
   // subjects, in the order the papers come.
   const cardSubjects =
@@ -195,6 +205,41 @@ export default async function HomePage() {
         cover: english.cover,
       },
     ],
+    "cbse-10": [
+      {
+        id: "cbse-class-10-maths",
+        href: "/cbse/class-10/maths",
+        label: "041 · Mathematics",
+        name: "Mathematics",
+        description:
+          "What: the full CBSE syllabus. How: a formula sheet, 20 questions a day and a weekly timed paper. Why: a strong board score and the base for higher maths.",
+        footer: "Class 10 CBSE · 3 resources",
+        initials: subjectInitials("Mathematics"),
+        cover: subjectCovers["class-10-cbse-maths"],
+      },
+      {
+        id: "cbse-class-10-hindi",
+        href: "/cbse/class-10/hindi",
+        label: "052 · Hindi",
+        name: "Hindi",
+        description:
+          "What: prose, poetry, grammar and composition. How: summaries, word lists, timed unseen-passage practice. Why: language confidence and board marks.",
+        footer: "Class 10 CBSE · 3 resources",
+        initials: subjectInitials("Hindi"),
+        cover: subjectCovers["class-10-cbse-hindi"],
+      },
+      {
+        id: "cbse-class-10-english",
+        href: "/cbse/class-10/english",
+        label: "184 · English",
+        name: "English",
+        description:
+          "What: reading comprehension, grammar, writing tasks and literature. How: read one passage daily, keep an error log, write one answer a day. Why: clear communication and strong board marks.",
+        footer: "Class 10 CBSE · 3 resources",
+        initials: subjectInitials("English"),
+        cover: subjectCovers["class-10-cbse-english"],
+      },
+    ],
   };
 
   const { value: siteUsers } = siteUserStats(
@@ -215,25 +260,52 @@ export default async function HomePage() {
   const stride = Math.max(1, Math.ceil(shortNames.length / 10));
   const scrollerNames = shortNames.filter((_, index) => index % stride === 0).slice(0, 10);
 
+  const homeJsonLd = jsonLdGraph([
+    collectionPageJsonLd({
+      name: "BlackStudy study library",
+      description:
+        "Free notes, previous-year papers, videos and books for BCA, CBSE Class 12 and other programmes.",
+      path: "/",
+      about: "Academic study material",
+      items: [
+        { name: "BCA subjects", path: "/courses/bca", description: "Semester 1 to 6" },
+        {
+          name: "Class 12 CBSE",
+          path: "/courses/class-12-cbse",
+          description: "Seven subject pages with official sources",
+        },
+        {
+          name: "Class 10 CBSE",
+          path: "/courses/class-10-cbse",
+          description: "Mathematics: syllabus, study method and exam dates",
+        },
+        { name: "All courses", path: "/courses" },
+        { name: "Library", path: "/library" },
+        { name: "Exam dates", path: "/exams" },
+      ],
+    }),
+  ]);
+
   return (
     <>
-      {session ? <ExamBanner session={session} /> : null}
+      <JsonLd data={homeJsonLd} />
+      {session ? <ExamBanner sessions={examData.sessions} /> : null}
 
       {/* Hero: search first, then the headline with the course slot, then one
           line of detail — one centred column, because the old split pushed
           the headline around on phones. */}
-      <section className="relative overflow-hidden border-b border-line px-5 py-12 md:px-10 lg:py-16">
+      <section className="relative overflow-x-clip border-b border-line px-5 py-12 md:px-10 lg:py-16">
         <div aria-hidden className="dot-grid pointer-events-none absolute inset-0 opacity-30" />
-        <div className="relative mx-auto max-w-6xl">
+        <div className="relative z-20 mx-auto max-w-6xl">
           <div className="@container">
             <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
               {/* id feeds the topbar's sticky compact search once this box
                   scrolls out of view. */}
-              <div id="hero-search" className="rise w-full max-w-xl">
+              <div id="hero-search" className="rise relative z-30 w-full max-w-xl">
                 <SearchPill />
               </div>
               <p className="rise mt-3 text-sm text-muted">
-                Search by subject, chapter or paper. No login needed.
+                Search creators, articles, subjects or papers. No login needed.
               </p>
 
               <CourseHeading className="rise-late mt-9" />
@@ -258,7 +330,7 @@ export default async function HomePage() {
       </section>
 
       {/* Subject cards: the five semester-3 exam subjects */}
-      <section className="px-5 py-14 md:px-10 md:py-20">
+      <section className="px-5 py-12 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
           <Reveal>
             <SectionHeading
@@ -271,13 +343,13 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="border-t border-line px-5 py-14 md:px-10 md:py-20">
+      <section className="border-t border-line px-5 pt-12 pb-6 md:px-10 md:pt-14 md:pb-8">
         <div className="mx-auto max-w-6xl">
           <Reveal>
             <SectionHeading
               eyebrow="Student reviews"
               title="What students say"
-              description="Recent reviews from the shelf. No login needed to post one."
+              description="Recent reviews from verified and fellow students. Sign in only when you post a review."
               action={
                 <Link href="/reviews" className="label inline-flex items-center gap-2 text-muted hover:text-lime">
                   Read all reviews
@@ -300,7 +372,9 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="px-5 py-14 md:px-10 md:py-20">
+      <GalaxyProjectsSection />
+
+      <section className="px-5 py-12 md:px-10 md:py-14">
         <div className="dot-grid mx-auto max-w-6xl rounded-lg border border-line bg-forest/50 p-6 md:p-10">
           <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-xl">
@@ -336,7 +410,7 @@ export default async function HomePage() {
           itself is aria-hidden with no links in it. */}
       <section
         aria-labelledby="subject-index"
-        className="border-t border-line px-5 py-10 md:px-10 md:py-14"
+        className="border-t border-line px-5 py-6 md:px-10 md:py-8"
       >
         <h2 id="subject-index" className="sr-only">
           Browse all subjects

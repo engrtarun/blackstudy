@@ -1,0 +1,349 @@
+import { expect, test } from "@playwright/test";
+
+// Minimal valid 1x1 GIF89a bytes so upload verification exercises real magic-byte checks.
+const TINY_GIF = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64",
+);
+
+// Minimal valid 1x1 PNG bytes for DP upload checks.
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test("complete creator journey: editorial /articles, reading UX, creator profile, username & custom links, DP upload, and moderation", async ({
+  page,
+}, testInfo) => {
+  // Four minutes, not two: this is a full signup → write → profile → upload →
+  // moderation journey with screenshots, and every navigation compiles a route
+  // in dev mode. Real assertion failures still fail.
+  test.setTimeout(240_000);
+  const isDesktop = testInfo.project.name === "desktop-chromium";
+  const stamp = Date.now();
+  const suffix = testInfo.project.name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  const unique = `${stamp}_${suffix}`;
+  const username = `stu_${unique}`.slice(0, 24);
+  const nextUsername = `pub_${unique}`.slice(0, 24);
+  const gmail = `${username}@gmail.com`;
+  const password = "StudyPassword123!";
+  const title = `DBMS Guide ${unique}`;
+  const phoneDigits = `9${String(stamp).slice(-8)}${suffix.startsWith("mobile") ? "1" : "2"}`;
+
+  // 1. Editorial /articles discovery renders with slim 72px hover-expanding desktop rail, Latest/Oldest links, zero views counters, and zero overflow.
+  await page.goto("/articles");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Articles");
+  await expect(page.getByRole("link", { name: "Latest", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Oldest", exact: true })).toBeVisible();
+  await expect(page.getByText(/\b\d+\s+views\b/i)).toHaveCount(0);
+  if (isDesktop) {
+    const rail = page.getByLabel("Desktop navigation");
+    await expect(rail).toBeVisible();
+    const collapsedBox = await rail.boundingBox();
+    expect(collapsedBox?.width).toBeLessThanOrEqual(80);
+    await rail.hover();
+    await page.waitForTimeout(250);
+    const expandedBox = await rail.boundingBox();
+    expect(expandedBox?.width).toBeGreaterThanOrEqual(220);
+    await expect(rail.getByRole("button", { name: "Course" })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Saved" })).toBeVisible();
+    await rail.getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("menu", { name: "More options" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.mouse.move(720, 120);
+    await page.waitForTimeout(260);
+    const recalcBox = await rail.boundingBox();
+    expect(recalcBox?.width).toBeLessThanOrEqual(80);
+  }
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+  await page.screenshot({ path: testInfo.outputPath("articles-discovery.png"), fullPage: true });
+
+  // 2. Unauthenticated /dashboard and /write redirect to /login; capture Three.js /login stage.
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login/, { timeout: 25_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Sign in/i, {
+    timeout: 25_000,
+  });
+  await expect(page.locator("canvas[data-engine]")).toBeVisible();
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: testInfo.outputPath("login-threejs.png") });
+  await page.goto("/write");
+  await expect(page).toHaveURL(/\/login/, { timeout: 25_000 });
+  await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveAttribute(
+    "href",
+    "/api/auth/google?next=%2Fwrite",
+  );
+
+  // 3. Reject non-Gmail emails on /signup, then register with @gmail.com; capture animated /signup deck/curtain.
+  await page.goto("/signup");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Create account/i, {
+    timeout: 25_000,
+  });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: testInfo.outputPath("signup-animated.png") });
+  await page.waitForTimeout(900);
+  const signupPane = page.locator(".auth-pane--up");
+  await signupPane.getByLabel("Full name").fill("Aarav Tester");
+  await signupPane.getByLabel("Username", { exact: true }).fill(username);
+  await signupPane.getByLabel("Gmail or phone").fill("aarav@yahoo.com");
+  await signupPane.getByLabel("Password", { exact: true }).fill(password);
+  await signupPane.getByLabel("Confirm password").fill(password);
+  await signupPane.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator("#signup-contact-error")).toContainText(
+    "Only @gmail.com addresses or valid phone numbers are allowed.",
+    { timeout: 20_000 },
+  );
+
+  await signupPane.getByLabel("Gmail or phone").fill(gmail);
+  await signupPane.getByLabel("Password", { exact: true }).fill(password);
+  await signupPane.getByLabel("Confirm password").fill(password);
+  await signupPane.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/write/, { timeout: 20_000 });
+
+  // Capture clean home (including live Creators + Articles global search), galaxy animation stages & footer screenshots.
+  await page.goto("/");
+  if (isDesktop) {
+    await expect(page.getByLabel("Desktop navigation")).toBeVisible();
+  }
+  const heroInput = page.locator("#hero-search input[type='search']");
+  await heroInput.fill("engrtarun");
+  await expect(page.locator("#hero-search").getByText("@engrtarundilwal")).toBeVisible({
+    timeout: 15_000,
+  });
+  await heroInput.press("Escape");
+
+  const librarySearchCheck = await page.goto("/library?q=Pointers");
+  expect(librarySearchCheck?.status()).toBe(200);
+  await expect(page.locator("#articles-matches")).toContainText(/Pointers & Memory Layout/i);
+
+  await page.goto("/");
+  await expect(page.locator(".focus-scroller__stage")).toBeVisible();
+  if (!isDesktop) {
+    await expect(
+      page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Articles" }),
+    ).toBeVisible();
+  }
+  const galaxy = page.locator(".galaxy-story");
+  await expect(galaxy).toBeVisible();
+  await expect(galaxy.locator(".galaxy-cta-main")).toContainText("See other projects");
+  await expect(galaxy.getByRole("link", { name: /Open Tarun's GitHub profile/i })).toHaveCount(1);
+  await page.evaluate(() => {
+    const el = document.querySelector(".galaxy-story") as HTMLElement | null;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top, behavior: "instant" as ScrollBehavior });
+  });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: testInfo.outputPath("galaxy-start.png") });
+  await page.evaluate(() => {
+    const el = document.querySelector(".galaxy-story") as HTMLElement | null;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: top + el.offsetHeight * 0.45, behavior: "instant" as ScrollBehavior });
+  });
+  await page.waitForTimeout(850);
+  await page.screenshot({ path: testInfo.outputPath("galaxy-mid.png") });
+
+  await expect(page.locator("footer").getByRole("link", { name: "Articles" })).toBeVisible();
+  await expect(page.locator("footer").getByRole("link", { name: "Vedixa AI" })).toBeVisible();
+  await page.locator("footer").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("footer.png") });
+
+  // Verify founder Instagram-style public profile has HD DP (1080x1080), 12.2K followers, Verified blue tick, zero views, and zero email leakage.
+  await page.goto("/u/engrtarundilwal");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("engrtarundilwal");
+  await expect(page.getByText("Tarun Dilwal | AgenticEngr", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("12.2K", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\bviews\b/i)).toHaveCount(0);
+  await expect(page.getByLabel("Verified").first()).toBeVisible();
+  await expect(page.getByText("engr.tarundilwal@gmail.com")).toHaveCount(0);
+  const founderDpWidth = await page
+    .locator("main img[alt='Tarun Dilwal | AgenticEngr']")
+    .evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0));
+  expect(founderDpWidth).toBeGreaterThanOrEqual(1000);
+  await page.screenshot({ path: testInfo.outputPath("founder-profile.png"), fullPage: true });
+
+  // 4. Instagram-style Public Profile with inline Edit Profile modal:
+  //    Desktop rail shows Write + @username DP; mobile topbar shows Write + circular DP pointing to /u/<username>.
+  await page.goto(`/u/${username}`);
+  if (isDesktop) {
+    const rail = page.getByLabel("Desktop navigation");
+    await expect(rail.getByRole("link", { name: "Write" })).toBeVisible();
+    await expect(rail.getByRole("link", { name: `@${username}` })).toBeVisible();
+    const header = page.locator("header");
+    await expect(header.getByRole("link", { name: "Write" })).toBeHidden();
+  } else {
+    const header = page.locator("header");
+    await expect(header.getByRole("link", { name: "Write" })).toBeVisible();
+    await expect(
+      header.getByRole("link", { name: `Open profile for Aarav Tester (@${username})` }),
+    ).toBeVisible();
+    await expect(header.getByText(`@${username}`)).toHaveCount(0);
+  }
+
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit profile and account settings" });
+  await expect(editDialog).toBeVisible();
+  await editDialog.getByLabel("About / Bio").fill("BCA semester 3 notes and solved SQL sheets.");
+  await editDialog.getByLabel("GitHub", { exact: true }).fill("javascript:alert(1)");
+  await editDialog.getByRole("button", { name: "Save profile" }).click();
+  await expect(editDialog.getByText(/must be a valid http:\/\/ or https:\/\//i)).toBeVisible();
+
+  await editDialog.getByLabel("Username").fill(nextUsername);
+  await expect(editDialog.getByText("Available")).toBeVisible();
+  await editDialog.getByLabel("GitHub", { exact: true }).fill("https://github.com/engrtarundilwal");
+  await editDialog.getByRole("button", { name: "Add link" }).click();
+  await editDialog.getByLabel("Custom link 1 label").fill("Portfolio");
+  await editDialog.getByLabel("Custom link 1 URL").fill("https://blackstudy.pages.dev");
+  await editDialog.getByRole("button", { name: "Save profile" }).click();
+  await expect(page).toHaveURL(new RegExp(`/u/${nextUsername}`));
+
+  // Verify DP upload endpoint enforces valid signatures and rejects non-images.
+  // page.request does not add an Origin header the way a browser fetch does, so
+  // send it explicitly; the route intentionally rejects origin-less uploads.
+  const origin = new URL(page.url()).origin;
+  const badUpload = await page.request.post("/api/media/upload", {
+    headers: { origin },
+    multipart: {
+      purpose: "avatar",
+      file: { name: "bad.svg", mimeType: "image/svg+xml", buffer: Buffer.from("<svg></svg>") },
+    },
+  });
+  expect(badUpload.status()).toBe(400);
+
+  const okDpUpload = await page.request.post("/api/media/upload", {
+    headers: { origin },
+    multipart: {
+      purpose: "avatar",
+      file: { name: "dp.png", mimeType: "image/png", buffer: TINY_PNG },
+    },
+  });
+  expect(okDpUpload.status()).toBe(201);
+
+  await page.goto(`/u/${nextUsername}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(nextUsername);
+  await expect(page.getByText("Aarav Tester", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("BCA semester 3 notes").first()).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Articles/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Archive/ })).toBeVisible();
+  await page.getByRole("tab", { name: /About/ }).click();
+  await expect(page.getByText("Publishing totals")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Portfolio/ })).toBeVisible();
+  await page.getByRole("tab", { name: /Articles/ }).click();
+  await page.screenshot({ path: testInfo.outputPath("creator-profile.png"), fullPage: true });
+
+  // 5. Write draft with GIF upload + Markdown table + 2 headings + code block -> verify reading UX (ToC + Copy + Author bio + Series).
+  await page.goto("/write");
+  await page.getByLabel("Article title").fill(title);
+  await page.getByText(/Advanced options/).click();
+  await page.getByLabel("Series title").fill("DBMS Mastery Series");
+  await page.getByLabel("Part number").fill("1");
+  await page.getByLabel("Tags (comma separated)").fill("dbms, notes");
+
+  const uploadPromise = page.waitForResponse((res) => res.url().includes("/api/media/upload"));
+  await page.getByLabel("Upload article image or GIF").setInputFiles({
+    name: "demo-diagram.gif",
+    mimeType: "image/gif",
+    buffer: TINY_GIF,
+  });
+  const uploadRes = await uploadPromise;
+  expect(uploadRes.status()).toBe(201);
+
+  const currentBody = await page.locator("#article-content").inputValue();
+  await page
+    .locator("#article-content")
+    .fill(
+      `${currentBody}\n## Normalisation Overview\nRead [MDN Web Docs](https://developer.mozilla.org).\n\n| Form | Rule |\n| --- | --- |\n| 1NF | Atomic cells |\n\n## Key SQL Snippet\n\`\`\`sql\nSELECT name FROM students;\n\`\`\`\n`,
+    );
+
+  await page.waitForTimeout(1400);
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/articles\/dbms-guide-/);
+  const articleUrl = page.url();
+  const slug = new URL(articleUrl).pathname.split("/").pop()!;
+
+  // Verify reading view components: Series navigation, ToC, syntax code block Copy button, About the author card.
+  await expect(page.getByRole("region", { name: "Article series navigation" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy code snippet" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "About the author" })).toBeVisible();
+  if (isDesktop) {
+    await expect(page.getByRole("complementary", { name: "On this page" })).toBeVisible();
+  } else {
+    await expect(page.getByText(/In this article/)).toBeVisible();
+  }
+  await page.screenshot({ path: testInfo.outputPath("article-reading.png"), fullPage: true });
+
+  // Draft must not be visible publicly to logged-out visitors or in sitemap.
+  const anonContext = await page.context().browser()!.newContext({
+    baseURL: testInfo.project.use.baseURL,
+  });
+  const anonPage = await anonContext.newPage();
+  const draftCheck = await anonPage.goto(`/articles/${slug}`);
+  // (site)/loading.tsx streams the site shell before the page resolves, so
+  // Next documents notFound() as a soft 404 in that case: HTTP 200 + noindex
+  // + the not-found boundary. The invariants that matter are that the draft
+  // is never served and never indexable; a hard 404 is required when Next can
+  // produce one.
+  expect([200, 404]).toContain(draftCheck?.status());
+  if (draftCheck?.status() === 200) {
+    await expect(anonPage.locator('meta[name="robots"][content="noindex"]')).toHaveCount(1);
+    await expect(anonPage.locator('meta[name="next-error"][content="not-found"]')).toHaveCount(1);
+    expect(await anonPage.content()).not.toContain(title);
+  }
+  const sitemapText = await (await anonPage.request.get("/sitemap.xml")).text();
+  expect(sitemapText).not.toContain(slug);
+
+  // 6. Submit first article -> enters pending review (author sees pending banner; still hidden from anon).
+  await page.getByRole("link", { name: "Edit article" }).click();
+  // The editor's server-rendered startedAt starts the honeypot clock. Wait for
+  // the edit form itself, then clear the 1.2s minimum; a fixed wait after the
+  // click can elapse while the dev server is still compiling the route.
+  await expect(page.getByLabel("Article title")).toHaveValue(title);
+  await page.waitForTimeout(1400);
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page).toHaveURL(`/articles/${slug}`);
+  await expect(page.getByText(/Submitted for admin moderation/)).toBeVisible();
+
+  // Delete cleanup directly from owner's Archive tab inside public profile.
+  await page.goto(`/u/${nextUsername}`);
+  await page.getByRole("button", { name: /View archive/i }).click();
+  await expect(page.getByText(title)).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/u/${nextUsername}\\?tab=archive&deleted=1`));
+  await expect(page.getByText("Article deleted.")).toBeVisible();
+
+  // 7. Phone signup + reduced motion fallback check.
+  const phoneContext = await page.context().browser()!.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    reducedMotion: "reduce",
+  });
+  const phonePage = await phoneContext.newPage();
+  const phoneUsername = `ph_${unique}`.slice(0, 26);
+
+  await phonePage.goto("/signup");
+  await expect(phonePage.locator(".dot-grid")).toBeVisible();
+  await phonePage.waitForTimeout(1400);
+  const phoneSignupPane = phonePage.locator(".auth-pane--up");
+  await phoneSignupPane.getByLabel("Full name").fill("Phone Student");
+  await phoneSignupPane.getByLabel("Username", { exact: true }).fill(phoneUsername);
+  await phoneSignupPane.getByLabel("Gmail or phone").fill(phoneDigits);
+  await phoneSignupPane.getByLabel("Password", { exact: true }).fill(password);
+  await phoneSignupPane.getByLabel("Confirm password").fill(password);
+  await phoneSignupPane.getByRole("button", { name: "Create account" }).click();
+  await expect(phonePage).toHaveURL(/\/write/);
+
+  // 8. Real Follow toggle + Alerts/Following management directly on creator profile (/dashboard redirects cleanly too).
+  await phonePage.goto(`/u/${nextUsername}`);
+  await phonePage.getByRole("button", { name: "Follow" }).click();
+  await expect(phonePage.getByRole("button", { name: "Following" })).toBeVisible();
+  await phonePage.goto("/dashboard?tab=notifications");
+  await expect(phonePage).toHaveURL(new RegExp(`/u/${phoneUsername}\\?tab=alerts`));
+  await expect(phonePage.getByRole("heading", { name: /Following \(1\)/ })).toBeVisible();
+  await expect(phonePage.getByRole("button", { name: /Gmail alerts: On/ })).toBeVisible();
+
+  await anonContext.close();
+  await phoneContext.close();
+});

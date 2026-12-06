@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { AiButton } from "@/components/ai-button";
 import { SearchLauncher } from "@/components/search-dialog";
-import { buttonStyles } from "@/components/ui/button";
+import { TopbarAccountActions } from "@/components/user-account-menu";
 import { sectionLabel } from "@/lib/nav";
+import { cn } from "@/lib/utils";
 
 /**
  * Sticky search fallback. Exactly one search field may be on screen at a
@@ -23,7 +24,7 @@ function CompactSearch() {
       action="/library"
       role="search"
       aria-label="Search the library"
-      className="rise flex h-9 w-28 shrink-0 items-center gap-2 rounded-full border border-line bg-forest/60 px-3 transition-colors focus-within:border-lime/60 sm:w-60"
+      className="rise flex h-9 w-[98px] shrink-0 items-center gap-1 rounded-full border border-line bg-forest/60 px-2 transition-colors focus-within:border-lime/60 sm:w-60 sm:gap-2 sm:px-3"
     >
       <Search className="size-3.5 shrink-0 text-muted" aria-hidden />
       <label htmlFor={inputId} className="sr-only">
@@ -41,7 +42,11 @@ function CompactSearch() {
   );
 }
 
-export function Topbar() {
+export function Topbar({
+  railVisible = true,
+}: {
+  railVisible?: boolean;
+}) {
   const pathname = usePathname();
   // Start hidden: the server cannot know whether a page search field exists.
   // The first measurement decides, so two fields are never painted together.
@@ -62,7 +67,7 @@ export function Topbar() {
       frame = 0;
       // A modal search is its own frame. Keep the compact field out of it so
       // the dialog is the only search affordance while it is open.
-      if (document.querySelector('dialog[aria-label="Search the library"][open]')) {
+      if (document.querySelector('dialog[aria-label^="Search"][open]')) {
         setPageSearch((current) =>
           current.path === pathname && current.visible
             ? current
@@ -129,13 +134,47 @@ export function Topbar() {
           >
             BlackStudy
           </Link>
-          <span aria-hidden className="hidden text-line sm:inline">
-            /
-          </span>
-          <span className="hidden text-muted sm:inline">
-            {sectionLabel(pathname)}
-          </span>
+          {pathname !== "/" ? (
+            <>
+              <span aria-hidden className="hidden text-line sm:inline">
+                /
+              </span>
+              <span className="hidden text-muted sm:inline">
+                {sectionLabel(pathname)}
+              </span>
+            </>
+          ) : null}
         </p>
+
+        {!railVisible ? (
+          <nav aria-label="Quick navigation" className="ml-3 hidden items-center gap-1 lg:flex">
+            {[
+              { href: "/", label: "Home", exact: true },
+              { href: "/library", label: "Library" },
+              { href: "/articles", label: "Articles" },
+              { href: "/subjects", label: "Subjects" },
+            ].map((item) => {
+              const active = item.exact
+                ? pathname === item.href
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "rounded-sm px-2.5 py-1 text-xs transition-colors",
+                    active
+                      ? "bg-card text-lime"
+                      : "text-muted hover:text-paper",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        ) : null}
         <div className="ml-auto flex items-center gap-2">
           {showCompact ? <CompactSearch /> : null}
           {/* The old search launcher is now the AI shortcut — the reference
@@ -148,10 +187,7 @@ export function Topbar() {
           <AiButton />
           {/* Keeps the search dialog and its "/" shortcut alive, invisibly. */}
           <SearchLauncher shortcut className="hidden" />
-          <Link href="/contribute" className={buttonStyles({ size: "sm", className: "hidden sm:inline-flex" })}>
-            Share a link
-            <ArrowUpRight className="size-3.5" aria-hidden />
-          </Link>
+          <TopbarAccountActions />
         </div>
       </div>
     </header>

@@ -1,19 +1,25 @@
 import type { Metadata } from "next";
 import { LibraryScreen } from "@/components/library-screen";
+import { libraryMetadata } from "@/lib/seo/metadata";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Books and references",
-  description: "Free textbooks, official documentation and open courses for BCA subjects.",
-  alternates: { canonical: "/resources" },
-};
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function ResourcesPage({
+export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+  searchParams: SearchParams;
+}): Promise<Metadata> {
+  return libraryMetadata({
+    basePath: "/resources",
+    title: "Books and references",
+    description: "Free textbooks, official documentation and open courses for college subjects.",
+    searchParams: await searchParams,
+  });
+}
+
+export default function ResourcesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <LibraryScreen
       basePath="/resources"

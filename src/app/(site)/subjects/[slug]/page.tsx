@@ -4,8 +4,16 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { getSubjectBySlug } from "@/db/queries";
 import { ResourceRow } from "@/components/resource-row";
+import { JsonLd } from "@/components/seo/json-ld";
 import { EmptyState } from "@/components/ui/section";
 import { buttonStyles } from "@/components/ui/button";
+import {
+  breadcrumbJsonLd,
+  collectionPageJsonLd,
+  jsonLdGraph,
+  webPageJsonLd,
+} from "@/lib/seo/json-ld";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { plural } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +23,20 @@ type Params = Promise<{ slug: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   const data = await getSubjectBySlug(slug);
-  if (!data) return { title: "Subject not found" };
-  return {
+  if (!data) return { title: "Subject not found", robots: { index: false, follow: false } };
+  return pageMetadata({
     title: `${data.subject.name} (${data.subject.code})`,
-    description: data.subject.description.slice(0, 155),
-    alternates: { canonical: `/subjects/${data.subject.slug}` },
-  };
+    description: data.subject.description.slice(0, 200),
+    path: `/subjects/${data.subject.slug}`,
+    noindex: !data.subject.indexable,
+    keywords: [
+      data.subject.name,
+      data.subject.code,
+      data.subject.programme,
+      `semester ${data.subject.semester}`,
+      ...(data.subject.university ? [data.subject.university] : []),
+    ],
+  });
 }
 
 export default async function SubjectPage({ params }: { params: Params }) {
@@ -29,8 +45,37 @@ export default async function SubjectPage({ params }: { params: Params }) {
   if (!data) notFound();
   const { subject, resources } = data;
 
+  const path = `/subjects/${subject.slug}`;
+  const jsonLd = jsonLdGraph([
+    webPageJsonLd({
+      name: `${subject.name} (${subject.code})`,
+      description: subject.description,
+      path,
+      lastModified: subject.updatedAt || subject.createdAt,
+      about: subject.name,
+    }),
+    collectionPageJsonLd({
+      name: `${subject.name} study material`,
+      description: `${subject.programme} ${subject.name}, semester ${subject.semester}. ${plural(resources.length, "published item")}.`,
+      path,
+      about: subject.name,
+      lastModified: subject.updatedAt || subject.createdAt,
+      items: resources.slice(0, 50).map((resource) => ({
+        name: resource.title,
+        path: `/library/${resource.slug}`,
+        description: resource.description,
+      })),
+    }),
+    breadcrumbJsonLd([
+      { name: "BlackStudy", path: "/" },
+      { name: "Subjects", path: "/subjects" },
+      { name: `${subject.name} (${subject.code})`, path },
+    ]),
+  ]);
+
   return (
     <>
+      <JsonLd data={jsonLd} />
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
           <Link href="/subjects" className="inline-flex min-h-10 items-center gap-1.5 text-sm text-muted hover:text-paper">
@@ -47,6 +92,11 @@ export default async function SubjectPage({ params }: { params: Params }) {
             <span className="rounded-full border border-line px-2.5 py-1 text-sm text-muted">
               {subject.programme}
             </span>
+            {subject.academicYear ? (
+              <span className="rounded-full border border-line px-2.5 py-1 text-sm text-muted">
+                {subject.academicYear}
+              </span>
+            ) : null}
           </div>
           <h1 className="mt-5 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.02em] text-paper md:text-6xl">
             {subject.name}
@@ -54,9 +104,23 @@ export default async function SubjectPage({ params }: { params: Params }) {
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-muted">
             {subject.description}
           </p>
-          {subject.university ? (
-            <p className="mt-5 text-sm text-muted">{subject.university}</p>
-          ) : null}
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+            {subject.university ? <span>{subject.university}</span> : null}
+            {subject.syllabusUrl ? (
+              <a
+                href={subject.syllabusUrl}
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                className="inline-flex min-h-8 items-center gap-1.5 text-lime underline underline-offset-4"
+              >
+                Official syllabus
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </a>
+            ) : null}
+            <span>
+              Updated {subject.updatedAt ? subject.updatedAt.slice(0, 10) : subject.createdAt.slice(0, 10)}
+            </span>
+          </div>
         </div>
       </section>
 

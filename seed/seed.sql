@@ -76,14 +76,14 @@ ON CONFLICT(id) DO UPDATE SET
   description = excluded.description,
   recommendation_reason = excluded.recommendation_reason;
 
-INSERT INTO reviews (id, resource_id, name, course, rating, body, status, ip_hash, created_at) VALUES
-('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','Aditi Sharma','BCA, 3rd semester',5,'The BCNF examples are exactly what our teacher asks. It saved me before the internal.', 'approved','demo-seed-hash','2026-11-30T09:20:00.000Z'),
-('30000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','Rahul Yadav','BCA, 3rd semester',4,'Short and useful. Read the chapter before the video. The exercises at the end are worth doing.', 'approved','demo-seed-hash','2026-11-29T18:40:00.000Z'),
-('30000000-0000-4000-8000-000000000003',NULL,'Nikhil Bansal','BCA, 1st semester',5,'Finally a notes site that does not make me create an account to read a PDF.', 'approved','demo-seed-hash','2026-11-28T12:05:00.000Z'),
-('30000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000013','Priya Nair','BCA, 3rd semester',5,'Watched at 1.5x before the practical. The joins part is the useful one.', 'approved','demo-seed-hash','2026-11-27T20:15:00.000Z'),
-('30000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000008','Arjun Singh','BCA, 4th semester',4,'Good reference. I used the classes and file handling sections.', 'approved','demo-seed-hash','2026-11-26T10:50:00.000Z'),
-('30000000-0000-4000-8000-000000000006',NULL,'Fatima Ansari','B.Sc. Computer Science',5,'The semester filter is why I keep coming back. Please add more universities.', 'approved','demo-seed-hash','2026-11-24T16:35:00.000Z')
-ON CONFLICT(id) DO UPDATE SET body = excluded.body;
+INSERT INTO reviews (id, resource_id, avatar_url, name, course, rating, body, status, ip_hash, created_at) VALUES
+('30000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','/avatars/student-02.jpg','Aditi Sharma','BCA, 3rd semester',5,'The BCNF examples are exactly what our teacher asks. It saved me before the internal.', 'approved','demo-seed-hash','2026-11-30T09:20:00.000Z'),
+('30000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','/avatars/student-01.jpg','Rahul Yadav','BCA, 3rd semester',4,'Short and useful. Read the chapter before the video. The exercises at the end are worth doing.', 'approved','demo-seed-hash','2026-11-29T18:40:00.000Z'),
+('30000000-0000-4000-8000-000000000003',NULL,'/avatars/student-03.jpg','Nikhil Bansal','BCA, 1st semester',5,'Finally a notes site that does not make me create an account to read a PDF.', 'approved','demo-seed-hash','2026-11-28T12:05:00.000Z'),
+('30000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000013','/avatars/student-04.jpg','Priya Nair','BCA, 3rd semester',5,'Watched at 1.5x before the practical. The joins part is the useful one.', 'approved','demo-seed-hash','2026-11-27T20:15:00.000Z'),
+('30000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000008','/avatars/student-09.jpg','Arjun Singh','BCA, 4th semester',4,'Good reference. I used the classes and file handling sections.', 'approved','demo-seed-hash','2026-11-26T10:50:00.000Z'),
+('30000000-0000-4000-8000-000000000006',NULL,'/avatars/student-06.jpg','Fatima Ansari','B.Sc. Computer Science',5,'The semester filter is why I keep coming back. Please add more universities.', 'approved','demo-seed-hash','2026-11-24T16:35:00.000Z')
+ON CONFLICT(id) DO UPDATE SET body = excluded.body, avatar_url = excluded.avatar_url;
 -- Exam schedule (editable in /admin/exams). Idempotent: safe to re-run.
 INSERT INTO exam_sessions (id, programme, semester, label, time_zone, created_at) VALUES
 ('bca-iii-dec-2026','BCA',3,'BCA Semester 3, December 2026','Asia/Kolkata','2026-12-02T09:30:00.000Z')

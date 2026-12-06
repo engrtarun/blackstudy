@@ -11,14 +11,14 @@ export default function RootNotFound() {
           Nothing here.
         </h1>
         <p className="mt-5 text-sm leading-relaxed text-muted">
-          That address does not exist. Try the library or the home page.
+          That address does not exist. Head back home to continue.
         </p>
         <div className="mt-8 flex gap-3">
-          <Link href="/library" className={buttonStyles()}>
-            Library
+          <Link href="/" className={buttonStyles()}>
+            Go home
           </Link>
-          <Link href="/" className={buttonStyles({ variant: "outline" })}>
-            Home
+          <Link href="/library" className={buttonStyles({ variant: "outline" })}>
+            Library
           </Link>
         </div>
       </div>

@@ -15,8 +15,33 @@ export function formatDate(value: string | Date, style: "short" | "long" = "shor
   }).format(date);
 }
 
+export function formatRelativeTime(value: string | Date) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
+  const diffSeconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSeconds < 45) return "just now";
+  if (diffSeconds < 3600) return `${Math.floor(diffSeconds / 60)}m ago`;
+  if (diffSeconds < 86400) return `${Math.floor(diffSeconds / 3600)}h ago`;
+  if (diffSeconds < 2592000) return `${Math.floor(diffSeconds / 86400)}d ago`;
+  return formatDate(date, "short");
+}
+
 export function plural(count: number, singular: string, pluralForm?: string) {
   return `${count} ${count === 1 ? singular : (pluralForm ?? `${singular}s`)}`;
+}
+
+export function formatCompactCount(count: number) {
+  if (!Number.isFinite(count) || count <= 0) return "0";
+  if (count < 1000) return String(Math.floor(count));
+  const units = ["K", "M", "B"];
+  let value = count;
+  let unitIdx = -1;
+  while (value >= 1000 && unitIdx < units.length - 1) {
+    value /= 1000;
+    unitIdx += 1;
+  }
+  const rounded = value >= 100 ? value.toFixed(0) : value.toFixed(1).replace(/\.0$/, "");
+  return `${rounded}${units[unitIdx]}`;
 }
 
 export function initials(name: string) {

@@ -159,6 +159,33 @@ export default async function EditSubjectPage({
               className="field"
             />
           </div>
+          <div>
+            <label htmlFor="subject-syllabus" className="field-label mb-2 block">
+              Official syllabus URL <span className="text-muted/60">(optional)</span>
+            </label>
+            <input
+              id="subject-syllabus"
+              name="syllabusUrl"
+              type="url"
+              inputMode="url"
+              maxLength={2000}
+              defaultValue={subject.syllabusUrl ?? ""}
+              className="field"
+            />
+          </div>
+          <div>
+            <label htmlFor="subject-year" className="field-label mb-2 block">
+              Academic year <span className="text-muted/60">(optional)</span>
+            </label>
+            <input
+              id="subject-year"
+              name="academicYear"
+              type="text"
+              maxLength={20}
+              defaultValue={subject.academicYear ?? ""}
+              className="field"
+            />
+          </div>
         </div>
 
         <div>
@@ -175,6 +202,22 @@ export default async function EditSubjectPage({
             className="field resize-y"
           />
         </div>
+
+        <label className="flex items-start gap-2.5">
+          <input
+            type="checkbox"
+            name="indexable"
+            defaultChecked={subject.indexable}
+            className="mt-0.5 size-4 accent-lime"
+          />
+          <span>
+            <span className="field-label block">Let search engines index this subject</span>
+            <span className="mt-1 block text-sm text-muted">
+              Turn this off for an empty or unverified subject. The page stays live for
+              anyone with the link; it just leaves the sitemap and gets noindex.
+            </span>
+          </span>
+        </label>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
           <Button type="submit">Save changes</Button>

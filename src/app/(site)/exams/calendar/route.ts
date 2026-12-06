@@ -1,4 +1,4 @@
-import { buildIcs, cbseExamSession } from "@/data/exams";
+import { buildIcs, cbseExamSession, defaultExamSession } from "@/data/exams";
 import { getExamData } from "@/db/site-queries";
 
 /** ICS export of the exam schedule: plain text, imported by any calendar app.
@@ -8,7 +8,12 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const course = new URL(request.url).searchParams.get("course");
   const { sessions } = await getExamData();
-  const session = course === "cbse-12" ? cbseExamSession : sessions[0];
+  const session =
+    course === "cbse-12"
+      ? cbseExamSession
+      : course === "cbse-10"
+        ? sessions.find((item) => item.programme === "Class 10 CBSE")
+        : defaultExamSession(sessions);
   if (!session) {
     return new Response("No exam session published yet.", {
       status: 404,

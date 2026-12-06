@@ -70,6 +70,8 @@ Worker hostname ever changes, update `TARGET_ORIGIN` in
    bunx wrangler secret put ADMIN_SESSION_SECRET   # long random string
    bunx wrangler secret put RATE_LIMIT_SALT        # long random string
    bunx wrangler secret put TURNSTILE_SECRET_KEY
+   # Optional: enables /indexnow-key.txt and the admin flush. 8-128 hex chars.
+   bunx wrangler secret put INDEXNOW_KEY
    ```
    Without `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` the admin panel is
    disabled rather than exposed. Without `TURNSTILE_SECRET_KEY` public writing
@@ -83,6 +85,8 @@ Worker hostname ever changes, update `TARGET_ORIGIN` in
      canonical tags, and Open Graph metadata. It is read at build time, so set
      it in the build environment as well as in the Worker vars when using the
      CLI.
+   - `AI_TRAINING_CRAWLERS` — leave unset (default deny). Set exactly `allow`
+     only after the licensing decision is recorded in `docs/CONTENT-POLICY.md`.
 6. **GitHub Actions (optional, recommended).** The deploy workflow reads:
    - secret `CLOUDFLARE_API_TOKEN`
    - secret `CLOUDFLARE_ACCOUNT_ID`

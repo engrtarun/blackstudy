@@ -6,11 +6,12 @@ import { X } from "lucide-react";
 import { NavLinks } from "@/components/nav-links";
 import { SearchLauncher } from "@/components/search-dialog";
 import { CourseSelect } from "@/components/course-select";
+import { SidebarAccountBox } from "@/components/user-account-menu";
 import { communityNav, projectNav } from "@/lib/nav";
 
 // Primary page switches live in the bottom tab bar; the drawer keeps
-// everything else so it stays one short scroll.
-const drawerNav = communityNav.filter((item) => item.href !== "/bookmarks");
+// everything else (including Saved bookmarks) so it stays one short scroll.
+const drawerNav = communityNav;
 
 export function MobileMenu({
   open,
@@ -62,10 +63,13 @@ export function MobileMenu({
           <p className="eyebrow mb-2 mt-7 px-3">Project</p>
           <NavLinks items={projectNav} onNavigate={onClose} />
         </div>
-        <div className="border-t border-line px-5 py-4">
-          <Link href="/admin" onClick={onClose} className="inline-flex min-h-10 items-center text-sm text-muted hover:text-paper">
-            Admin
-          </Link>
+        <div className="space-y-4 border-t border-line px-5 py-4">
+          <SidebarAccountBox onNavigate={onClose} />
+          <div className="border-t border-line pt-3">
+            <Link href="/admin" onClick={onClose} className="inline-flex min-h-10 items-center text-sm text-muted hover:text-paper">
+              Admin
+            </Link>
+          </div>
         </div>
       </div>
     </dialog>

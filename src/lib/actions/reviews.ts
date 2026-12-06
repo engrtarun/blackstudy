@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { resources, reviews } from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth";
 import {
   assertSameOrigin,
   getClientIp,
@@ -25,6 +26,13 @@ export async function submitReview(
   if (!(await assertSameOrigin())) {
     return { status: "error", message: "That request could not be verified. Reload and try again." };
   }
+
+  const user = await getCurrentUser();
+  if (!user) {
+    return { status: "error", message: "Sign in with your account to add a review." };
+  }
+
+  formData.set("name", user.name);
 
   const parsed = reviewSubmissionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
@@ -67,7 +75,9 @@ export async function submitReview(
     await db.insert(reviews).values({
       id: crypto.randomUUID(),
       resourceId: input.resourceId || null,
-      name: input.name,
+      userId: user.id,
+      avatarUrl: user.avatarUrl ?? null,
+      name: user.name,
       course: input.course ?? null,
       rating: input.rating,
       body: input.body,

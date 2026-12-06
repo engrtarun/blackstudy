@@ -87,11 +87,10 @@ export default function PrivacyPage() {
 
           <h2>Removing your content</h2>
           <p>
-            To remove a review or suggestion you sent, email{" "}
+            You can delete your own discussion comments or articles directly when signed in. To
+            remove a review or suggestion, email{" "}
             <a href="mailto:engr.tarundilwal@gmail.com">engr.tarundilwal@gmail.com</a> with
-            the page URL and the display name you used. Because there are no accounts, we
-            cannot verify ownership beyond that. We will remove content when the request is
-            credible.
+            the page URL and your account username or display details.
           </p>
 
           <h2>Age and the DPDP Act</h2>

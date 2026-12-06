@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { RiseCellGroup, RiseCellLink } from "@/components/ui/rise-cell";
 
-const links = [
+const links: { href: string; label: string; external?: boolean }[] = [
   { href: "/about", label: "About" },
+  { href: "/articles", label: "Articles" },
+  { href: "https://duck.ai", label: "Vedixa AI", external: true },
   { href: "/contribute", label: "Share a link" },
   { href: "/reviews", label: "Reviews" },
   { href: "/privacy", label: "Privacy" },
@@ -70,16 +73,35 @@ export function SiteFooter() {
           BlackStudy
         </Link>
 
-        <nav aria-label="Footer" className="flex flex-wrap justify-center gap-x-5 gap-y-1">
-          {links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="inline-flex min-h-10 items-center px-1 text-sm text-muted transition-colors hover:text-paper"
-            >
-              {link.label}
-            </Link>
-          ))}
+        <nav
+          aria-label="Footer"
+          className="mx-auto grid w-full max-w-[280px] grid-cols-2 gap-x-6 gap-y-0.5 text-center sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-6 sm:gap-y-1"
+        >
+          {links.map((link, idx) => {
+            const isOddLast = idx === links.length - 1 && links.length % 2 === 1;
+            const itemClass = `inline-flex min-h-10 items-center justify-center gap-1 px-1 text-sm text-muted transition-colors hover:text-paper ${
+              isOddLast ? "col-span-2 sm:col-span-1" : ""
+            }`;
+            if (link.external) {
+              return (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={itemClass}
+                >
+                  <span>{link.label}</span>
+                  <ArrowUpRight className="size-3.5 text-muted/80" aria-hidden />
+                </a>
+              );
+            }
+            return (
+              <Link key={link.href} href={link.href} className={itemClass}>
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
 
         <RiseCellGroup>

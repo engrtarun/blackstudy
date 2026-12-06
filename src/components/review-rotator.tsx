@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Stars } from "@/components/stars";
+import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { pickRealisticSeedAvatar } from "@/lib/avatars";
+import { optimizeImageUrl } from "@/lib/image-optimize";
+import { initials } from "@/lib/utils";
 
 /** How long a review stays put before the next one takes over. */
 const HOLD_MS = 4600;
@@ -17,6 +21,9 @@ export type ReviewEntry = {
   resourceSlug: string | null;
   resourceTitle: string | null;
   date: string;
+  avatarUrl?: string | null;
+  verified?: boolean;
+  authorUsername?: string | null;
   /** Seeded starter copy, used only to fill the home rotator until enough
    *  approved reviews exist. Kept on the entry so it is easy to find. */
   sample?: boolean;
@@ -106,11 +113,38 @@ export function ReviewRotator({ items }: { items: ReviewEntry[] }) {
 }
 
 function ReviewFigure({ review }: { review: ReviewEntry }) {
+  const rawAvatar =
+    review.avatarUrl ?? (review.sample ? pickRealisticSeedAvatar(review.id, review.name) : null);
+  const avatarSrc = rawAvatar
+    ? optimizeImageUrl(rawAvatar, { width: 84, height: 84, face: true })
+    : null;
+
   return (
     <figure className="py-6">
       <div className="flex flex-wrap items-center gap-3">
+        {avatarSrc ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={avatarSrc}
+            alt={review.name}
+            width={28}
+            height={28}
+            loading="lazy"
+            className="size-7 shrink-0 rounded-full border border-line bg-forest object-cover"
+          />
+        ) : (
+          <span
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-line bg-forest font-mono text-[11px] font-medium text-lime"
+            aria-hidden
+          >
+            {initials(review.name) || "S"}
+          </span>
+        )}
         <Stars rating={review.rating} />
-        <span className="text-sm font-medium text-paper">{review.name}</span>
+        <span className="inline-flex items-center gap-1 text-sm font-medium text-paper">
+          <span>{review.name}</span>
+          {review.verified ? <VerifiedBadge size="xs" /> : null}
+        </span>
         {review.course ? (
           <span className="text-sm text-muted">{review.course}</span>
         ) : null}

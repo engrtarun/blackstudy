@@ -8,11 +8,12 @@ const COURSE_REVIEWS = 10;
 /** The home rotator never needs more than this many quotes. */
 const TOTAL_REVIEWS = 30;
 
-type LiveCourse = "bca" | "cbse-12";
+type LiveCourse = "bca" | "cbse-12" | "cbse-10";
 
 const coursePattern: Record<LiveCourse, RegExp> = {
   bca: /\bbca\b/i,
   "cbse-12": /\b(?:cbse|class\s*12|12th)\b/i,
+  "cbse-10": /\b(?:class\s*10|10th)\b/i,
 };
 
 function isFromCourse(review: ReviewEntry, course: LiveCourse) {
@@ -40,12 +41,15 @@ function shuffled(items: ReviewEntry[], course: LiveCourse) {
  * gaps, so the same 30-slot shape works with 2 reviews or 500.
  */
 function orderReviews(items: ReviewEntry[], course: LiveCourse) {
+  const rankVerified = (list: ReviewEntry[]) =>
+    [...list].sort((a, b) => (b.verified ? 1 : 0) - (a.verified ? 1 : 0));
+
   const mine = items.filter((review) => isFromCourse(review, course));
   const others = items.filter((review) => !isFromCourse(review, course));
 
-  const mineReal = mine.filter((review) => !review.sample);
+  const mineReal = rankVerified(mine.filter((review) => !review.sample));
   const mineSample = mine.filter((review) => review.sample);
-  const otherReal = others.filter((review) => !review.sample);
+  const otherReal = rankVerified(others.filter((review) => !review.sample));
   const otherSample = others.filter((review) => review.sample);
 
   const first = [...mineReal, ...mineSample].slice(0, COURSE_REVIEWS);
@@ -69,7 +73,8 @@ export function HomeReviews({ items }: { items: ReviewEntry[] }) {
   // Hydration uses the server snapshot (null), which matches the default BCA
   // render; the stored course arrives on the first client subscription.
   const selected = useCourseSelection();
-  const course: LiveCourse = selected === "cbse-12" ? "cbse-12" : "bca";
+  const course: LiveCourse =
+    selected === "cbse-12" || selected === "cbse-10" ? selected : "bca";
   const ordered = orderReviews(items, course);
 
   if (ordered.length === 0) return null;
