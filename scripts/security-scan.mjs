@@ -52,14 +52,28 @@ const rules = [
   { id: "assigned-secret", re: /\b(password|secret|token|api[_-]?key)\s*[:=]\s*["'][^"'\s]{12,}["']/i, message: "Possible hardcoded credential" },
 ];
 
+const intentionalFindings = {
+  // This extractor writes a local reference artifact; it does not render extracted HTML in the app.
+  "raw-html": new Set(["skills/web-ui-extractor/scripts/extract-ui.mjs"]),
+  // These endpoints expose public, read-only data and do not accept credentials.
+  "wildcard-cors": new Set([
+    "src/app/api/v1/skills/[slug]/route.ts",
+    "src/app/mcp/route.ts",
+    "src/app/openapi.json/route.ts",
+    "src/lib/api/response.ts",
+  ]),
+};
+
 const allowedEnv = new Set(["NEXT_PUBLIC_SITE_URL"]);
 
 for (const file of files) {
-  const rel = relative(root, file);
+  const rel = relative(root, file).replace(/\\/g, "/");
   const text = readFileSync(file, "utf8");
   for (const rule of rules) {
     const match = text.match(rule.re);
-    if (match) failures.push(`${rel}: ${rule.message} (${rule.id})`);
+    if (match && !intentionalFindings[rule.id]?.has(rel)) {
+      failures.push(`${rel}: ${rule.message} (${rule.id})`);
+    }
   }
   const publicEnv = text.matchAll(/NEXT_PUBLIC_[A-Z0-9_]+/g);
   for (const match of publicEnv) {

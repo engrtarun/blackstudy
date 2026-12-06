@@ -31,6 +31,7 @@ export type ResourceFilters = {
   /** Exact university/board name, matched on the resource or its subject. */
   university?: string;
   academicYear?: number;
+  unit?: string;
   q?: string;
   sort?: "newest" | "oldest" | "title";
   page?: number;
@@ -80,6 +81,15 @@ function resourceConditions(filters: ResourceFilters) {
   }
   if (filters.academicYear) {
     conditions.push(eq(resources.academicYear, filters.academicYear));
+  }
+  if (filters.unit) {
+    const unitTerm = likePattern(filters.unit);
+    const unitMatch = or(
+      like(resources.chapter, unitTerm),
+      like(resources.topic, unitTerm),
+      like(resources.tags, unitTerm),
+    );
+    if (unitMatch) conditions.push(unitMatch);
   }
   const search = searchCondition(filters.q);
   if (search) conditions.push(search);
@@ -410,25 +420,32 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
   const verifiedScore = desc(sql`coalesce(${users.verifiedBadge}, 0)`);
   const newestFirst = desc(reviews.createdAt);
 
-  const [latest, bca, cbse] = await Promise.all([
+  const [latest, activeProgrammes] = await Promise.all([
     base().where(approved).orderBy(verifiedScore, newestFirst).limit(60),
-    base()
-      .where(and(approved, like(reviews.course, "%BCA%")))
-      .orderBy(verifiedScore, newestFirst)
-      .limit(12),
-    base()
-      .where(
-        and(
-          approved,
-          or(like(reviews.course, "%CBSE%"), like(reviews.course, "%Class 12%")),
-        ),
-      )
-      .orderBy(verifiedScore, newestFirst)
+    db
+      .selectDistinct({ programme: subjects.programme })
+      .from(subjects)
+      .where(eq(subjects.indexable, true))
       .limit(12),
   ]);
 
+  const programmeTokens = new Set<string>(["BCA", "CBSE", "Class 12", "Class 10"]);
+  for (const row of activeProgrammes) {
+    const clean = row.programme.trim();
+    if (clean) programmeTokens.add(clean);
+  }
+
+  const perCourseSlices = await Promise.all(
+    [...programmeTokens].slice(0, 12).map((token) =>
+      base()
+        .where(and(approved, like(reviews.course, likePattern(token))))
+        .orderBy(verifiedScore, newestFirst)
+        .limit(10),
+    ),
+  );
+
   const merged = new Map<string, PublicReview>();
-  for (const row of [...latest, ...bca, ...cbse]) {
+  for (const row of [...latest, ...perCourseSlices.flat()]) {
     if (merged.has(row.review.id)) continue;
     merged.set(row.review.id, {
       ...enrichReviewRow(

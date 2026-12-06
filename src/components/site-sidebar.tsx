@@ -5,13 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bookmark,
-  BookOpen,
   CalendarDays,
   Check,
   Compass,
   FileText,
   GraduationCap,
   Home,
+  LibraryBig,
   LogIn,
   LogOut,
   Menu,
@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { useAuthUser } from "@/components/user-account-menu";
 import { logoutUser } from "@/lib/actions/user-auth";
-import { courses, courseById, type CourseId } from "@/lib/courses";
+import { courses, resolveCourseLabel, type CourseId } from "@/lib/courses";
 import { setCourse, useCourseSelection } from "@/lib/course-selection";
 import {
   getBookmarksSnapshot,
@@ -59,10 +59,11 @@ const moreCommunity = [
 ];
 
 const moreProject = [
+  { href: "/developer", label: "Developer" },
+  { href: "/docs", label: "Docs" },
   { href: "/about", label: "About" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
-  { href: "/admin", label: "Admin" },
 ];
 
 export function SiteSidebar({ visible = true }: { visible?: boolean }) {
@@ -84,7 +85,10 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
   const railRef = useRef<HTMLElement>(null);
   const pointerInteractedRef = useRef(false);
   const expanded = hovered || focusedWithin || courseOpen || moreOpen;
-  const activeCourse = selectedCourse ? courseById.get(selectedCourse) : undefined;
+  const activeCourseLabel = resolveCourseLabel(selectedCourse);
+  const activeCourse = selectedCourse
+    ? { id: selectedCourse, label: activeCourseLabel ?? selectedCourse }
+    : undefined;
 
   // Collapse floating overlay automatically after route changes so links never leave
   // the drawer covering the page heading.
@@ -138,7 +142,7 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
   const navItems = [
     { href: "/", label: "Home", icon: Home, exact: true },
     { href: "/articles", label: "Articles", icon: FileText },
-    { href: "/library", label: "Library", icon: BookOpen },
+    { href: "/library", label: "Library", icon: LibraryBig },
     { href: "/exams", label: "Exams", icon: CalendarDays },
     { href: "/subjects", label: "Subjects", icon: Compass },
   ];

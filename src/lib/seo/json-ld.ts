@@ -224,3 +224,161 @@ export function curatedSubjectJsonLd(input: {
     },
   };
 }
+
+export function courseJsonLd(input: {
+  name: string;
+  description: string;
+  path: string;
+  courseCode?: string;
+  providerName?: string;
+  educationalLevel?: string;
+  lastModified?: string;
+}): JsonLdNode {
+  const base = siteBase();
+  const url = absoluteUrl(input.path);
+  return {
+    "@type": "Course",
+    "@id": `${url}#course`,
+    name: input.name,
+    description: input.description,
+    url,
+    inLanguage: "en-IN",
+    isAccessibleForFree: true,
+    ...(input.courseCode ? { courseCode: input.courseCode } : {}),
+    ...(input.educationalLevel ? { educationalLevel: input.educationalLevel } : {}),
+    ...(input.lastModified ? { dateModified: input.lastModified } : {}),
+    provider: {
+      "@type": "Organization",
+      "@id": input.providerName ? undefined : `${base}/#organization`,
+      name: input.providerName ?? SITE_NAME,
+    },
+  };
+}
+
+export function videoObjectJsonLd(input: {
+  name: string;
+  description: string;
+  thumbnailUrl: string;
+  uploadDate: string;
+  path: string;
+  contentUrl?: string | null;
+  embedUrl?: string | null;
+  publisherName?: string | null;
+  transcript?: string | null;
+}): JsonLdNode {
+  const base = siteBase();
+  const pageUrl = absoluteUrl(input.path);
+  return {
+    "@type": "VideoObject",
+    "@id": `${pageUrl}#video`,
+    name: input.name,
+    description: input.description,
+    thumbnailUrl: input.thumbnailUrl.startsWith("http")
+      ? input.thumbnailUrl
+      : absoluteUrl(input.thumbnailUrl),
+    uploadDate: input.uploadDate,
+    mainEntityOfPage: pageUrl,
+    inLanguage: "en-IN",
+    isAccessibleForFree: true,
+    ...(input.contentUrl ? { contentUrl: input.contentUrl } : {}),
+    ...(input.embedUrl ? { embedUrl: input.embedUrl } : {}),
+    ...(input.transcript ? { transcript: input.transcript } : {}),
+    publisher: {
+      "@type": "Organization",
+      ...(input.publisherName ? {} : { "@id": `${base}/#organization` }),
+      name: input.publisherName ?? SITE_NAME,
+    },
+  };
+}
+
+export function articleJsonLd(input: {
+  slug: string;
+  title: string;
+  description: string;
+  publishedAt?: string | null;
+  updatedAt?: string | null;
+  authorName: string;
+  authorUsername: string;
+  imageUrl?: string | null;
+  tags?: string[];
+  subjectName?: string | null;
+}): JsonLdNode {
+  const base = siteBase();
+  const url = absoluteUrl(`/articles/${input.slug}`);
+  return {
+    "@type": "Article",
+    "@id": `${url}#article`,
+    headline: input.title,
+    description: input.description,
+    url,
+    mainEntityOfPage: url,
+    inLanguage: "en-IN",
+    isAccessibleForFree: true,
+    ...(input.publishedAt ? { datePublished: input.publishedAt } : {}),
+    ...(input.updatedAt ? { dateModified: input.updatedAt } : {}),
+    ...(input.imageUrl
+      ? {
+          image: [
+            input.imageUrl.startsWith("http")
+              ? input.imageUrl
+              : absoluteUrl(input.imageUrl),
+          ],
+        }
+      : {}),
+    ...(input.tags && input.tags.length > 0 ? { keywords: input.tags.join(", ") } : {}),
+    ...(input.subjectName ? { about: { "@type": "Thing", name: input.subjectName } } : {}),
+    author: {
+      "@type": "Person",
+      "@id": `${absoluteUrl(`/u/${input.authorUsername}`)}#person`,
+      name: input.authorName,
+      url: absoluteUrl(`/u/${input.authorUsername}`),
+    },
+    publisher: {
+      "@type": "Organization",
+      "@id": `${base}/#organization`,
+      name: SITE_NAME,
+    },
+  };
+}
+
+export function profilePageJsonLd(input: {
+  username: string;
+  name: string;
+  description: string;
+  avatarUrl?: string | null;
+  sameAs?: string[];
+  followerCount?: number;
+}): JsonLdNode {
+  const profileUrl = absoluteUrl(`/u/${input.username}`);
+  const validSameAs = (input.sameAs ?? []).filter(Boolean);
+  return {
+    "@type": "ProfilePage",
+    "@id": `${profileUrl}#profile-page`,
+    url: profileUrl,
+    mainEntity: {
+      "@type": "Person",
+      "@id": `${profileUrl}#person`,
+      name: input.name,
+      alternateName: `@${input.username}`,
+      description: input.description,
+      url: profileUrl,
+      ...(input.avatarUrl
+        ? {
+            image: input.avatarUrl.startsWith("http")
+              ? input.avatarUrl
+              : absoluteUrl(input.avatarUrl),
+          }
+        : {}),
+      ...(validSameAs.length > 0 ? { sameAs: validSameAs } : {}),
+      ...(typeof input.followerCount === "number"
+        ? {
+            interactionStatistic: {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/FollowAction",
+              userInteractionCount: input.followerCount,
+            },
+          }
+        : {}),
+    },
+  };
+}

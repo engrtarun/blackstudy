@@ -10,6 +10,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { parseSocialLinks } from "@/lib/validation/articles";
 import { CreatorProfileShell } from "@/components/profile/creator-profile-shell";
+import { JsonLd } from "@/components/seo/json-ld";
+import { breadcrumbJsonLd, jsonLdGraph, profilePageJsonLd } from "@/lib/seo/json-ld";
+import { pageMetadata } from "@/lib/seo/metadata";
 import type {
   CreatorSocialItem,
   CreatorTopic,
@@ -33,22 +36,23 @@ function extractHost(href: string) {
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { username } = await params;
   const profile = await getPublicProfileByUsername(username);
-  if (!profile) return { title: "Author not found" };
+  if (!profile) {
+    return { title: "Author not found", robots: { index: false, follow: false } };
+  }
 
-  return {
+  const description =
+    profile.bio?.slice(0, 155) ??
+    `Study articles and guides published by ${profile.name} on BlackStudy.`;
+
+  return pageMetadata({
     title: `${profile.name} (@${profile.username})`,
-    description:
-      profile.bio?.slice(0, 155) ??
-      `Study articles and guides published by ${profile.name} on BlackStudy.`,
-    alternates: { canonical: `/u/${profile.username}` },
-    openGraph: {
-      title: `${profile.name} (@${profile.username}) — BlackStudy`,
-      description:
-        profile.bio?.slice(0, 190) ??
-        `Read study guides published by ${profile.name} on BlackStudy.`,
-      type: "profile",
-    },
-  };
+    description,
+    path: `/u/${profile.username}`,
+    type: "profile",
+    image: profile.avatarUrl ?? undefined,
+    ogEyebrow: "CREATOR PROFILE",
+    ogCode: `@${profile.username}`,
+  });
 }
 
 export default async function PublicProfilePage({
@@ -144,7 +148,7 @@ export default async function PublicProfilePage({
 
   const rawTab = typeof sp.tab === "string" ? sp.tab : "articles";
   const initialTab: ProfileTabKey =
-    rawTab === "archive" || rawTab === "alerts" || rawTab === "about"
+    rawTab === "reposts" || rawTab === "archive" || rawTab === "alerts" || rawTab === "about"
       ? rawTab
       : "articles";
   const rawEdit = typeof sp.edit === "string" ? sp.edit : "";
@@ -152,49 +156,30 @@ export default async function PublicProfilePage({
     rawEdit === "profile" || rawEdit === "account" ? rawEdit : null;
   const deletedNotice = isOwner && sp.deleted === "1";
 
-  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
-  const profileUrl = `${siteBase}/u/${profile.username}`;
-  const profileJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "ProfilePage",
-    mainEntity: {
-      "@id": `${profileUrl}#person`,
-      "@type": "Person",
+  const jsonLd = jsonLdGraph([
+    profilePageJsonLd({
+      username: profile.username,
       name: profile.name,
-      alternateName: `@${profile.username}`,
       description:
         profile.bio ??
         `${profile.publishedCount} published article${profile.publishedCount === 1 ? "" : "s"} on BlackStudy.`,
-      url: profileUrl,
-      ...(avatarSrc
-        ? { image: avatarSrc.startsWith("/") ? `${siteBase}${avatarSrc}` : avatarSrc }
-        : {}),
-      ...(profile.website ? { sameAs: [profile.website, ...socialItems.map((item) => item.href)].filter(Boolean) } : { sameAs: socialItems.map((item) => item.href) }),
-      interactionStatistic: {
-        "@type": "InteractionCounter",
-        interactionType: "https://schema.org/FollowAction",
-        userInteractionCount: profile.followerCount,
-      },
-    },
-  };
-  const profileBreadcrumbJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: `${siteBase}/` },
-      { "@type": "ListItem", position: 2, name: "Articles", item: `${siteBase}/articles` },
-      { "@type": "ListItem", position: 3, name: profile.name, item: profileUrl },
-    ],
-  };
+      avatarUrl: avatarSrc,
+      sameAs: [
+        ...(profile.website ? [profile.website] : []),
+        ...socialItems.map((item) => item.href),
+      ],
+      followerCount: profile.followerCount,
+    }),
+    breadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      { name: "Articles", path: "/articles" },
+      { name: profile.name, path: `/u/${profile.username}` },
+    ]),
+  ]);
 
   return (
     <>
-      <script type="application/ld+json">
-        {JSON.stringify(profileJsonLd).replace(/</g, "\\u003c")}
-      </script>
-      <script type="application/ld+json">
-        {JSON.stringify(profileBreadcrumbJsonLd).replace(/</g, "\\u003c")}
-      </script>
+      <JsonLd data={jsonLd} />
 
       <CreatorProfileShell
         key={profile.username}
@@ -217,6 +202,7 @@ export default async function PublicProfilePage({
         topics={topics}
         socialItems={socialItems}
         articles={profile.articles}
+        repostedArticles={profile.repostedArticles}
         ownerStudio={ownerStudio}
         initialTab={initialTab}
         initialEditSection={initialEditSection}

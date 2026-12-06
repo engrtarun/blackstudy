@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, GraduationCap } from "lucide-react";
 import { listProgrammeSummaries, listUniversitySummaries } from "@/db/catalog-queries";
-import { CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
-import { CBSE_PROGRAMME } from "@/lib/courses";
+import { CBSE_CLASS10_SUBJECT_ROUTES, CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
+import { CBSE_PROGRAMME, CLASS10_PROGRAMME } from "@/lib/courses";
 import { JsonLd } from "@/components/seo/json-ld";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Eyebrow } from "@/components/ui/section";
 import {
   breadcrumbJsonLd,
   collectionPageJsonLd,
+  courseJsonLd,
   jsonLdGraph,
 } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/metadata";
@@ -19,8 +21,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = pageMetadata({
   title: "All courses",
   description:
-    "Browse BlackStudy by course and university. BCA, Class 12 CBSE and every other programme in the catalogue, semester by semester.",
+    "Browse BlackStudy by course and university. BCA, Class 12 & Class 10 CBSE, and every other programme in the catalogue, semester by semester.",
   path: "/courses",
+  ogEyebrow: "COURSES DIRECTORY",
 });
 
 export default async function CoursesPage() {
@@ -29,7 +32,8 @@ export default async function CoursesPage() {
     listUniversitySummaries(),
   ]);
 
-  const cbseCard = {
+  const class10Db = programmes.find((item) => item.slug === CLASS10_PROGRAMME.slug);
+  const cbse12Card = {
     slug: CBSE_PROGRAMME.slug,
     name: CBSE_PROGRAMME.name,
     subjectCount: CBSE_SUBJECT_ROUTES.length,
@@ -38,8 +42,23 @@ export default async function CoursesPage() {
     semesters: [12],
     lastUpdated: "2026-12-05",
   };
+  const cbse10Card = {
+    slug: CLASS10_PROGRAMME.slug,
+    name: CLASS10_PROGRAMME.name,
+    subjectCount: Math.max(CBSE_CLASS10_SUBJECT_ROUTES.length, class10Db?.subjectCount ?? 0),
+    resourceCount: class10Db?.resourceCount ?? 0,
+    universities: class10Db && class10Db.universities.length > 0 ? class10Db.universities : ["CBSE"],
+    semesters: [10],
+    lastUpdated: class10Db?.lastUpdated ?? "2026-12-06",
+  };
 
-  const cards = [cbseCard, ...programmes.filter((item) => item.slug !== CBSE_PROGRAMME.slug)];
+  const cards = [
+    cbse12Card,
+    cbse10Card,
+    ...programmes.filter(
+      (item) => item.slug !== CBSE_PROGRAMME.slug && item.slug !== CLASS10_PROGRAMME.slug,
+    ),
+  ];
   // Totals follow the displayed cards, so a DB row for the curated programme
   // cannot be counted twice.
   const totalSubjects = cards.reduce((sum, item) => sum + item.subjectCount, 0);
@@ -62,6 +81,15 @@ export default async function CoursesPage() {
       items,
       about: "Academic programmes",
     }),
+    ...cards.map((programme) =>
+      courseJsonLd({
+        name: programme.name,
+        description: `${programme.subjectCount} subjects across ${programme.universities.join(", ") || "open universities"}`,
+        path: `/courses/${programme.slug}`,
+        providerName: programme.universities[0] ?? "BlackStudy",
+        lastModified: programme.lastUpdated || undefined,
+      }),
+    ),
     breadcrumbJsonLd([
       { name: "BlackStudy", path: "/" },
       { name: "Courses", path: "/courses" },
@@ -74,6 +102,10 @@ export default async function CoursesPage() {
 
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[{ name: "BlackStudy", href: "/" }, { name: "Courses" }]}
+            className="mb-5"
+          />
           <Eyebrow>Courses</Eyebrow>
           <h1 className="mt-4 max-w-3xl font-serif text-4xl tracking-[-0.02em] text-paper md:text-6xl">
             Every course, semester by semester.
@@ -113,9 +145,11 @@ export default async function CoursesPage() {
                   <span className="label text-lime">
                     {programme.slug === CBSE_PROGRAMME.slug
                       ? "CBSE · Class 12"
-                      : `${programme.semesters.length} ${
-                          programme.semesters.length === 1 ? "semester" : "semesters"
-                        }`}
+                      : programme.slug === CLASS10_PROGRAMME.slug
+                        ? "CBSE · Class 10"
+                        : `${programme.semesters.length} ${
+                            programme.semesters.length === 1 ? "semester" : "semesters"
+                          }`}
                   </span>
                   <ArrowUpRight
                     className="size-3.5 text-line transition-colors group-hover:text-lime"

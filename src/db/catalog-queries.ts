@@ -205,11 +205,12 @@ export type CatalogFilterOptions = {
   programmes: string[];
   universities: string[];
   academicYears: number[];
+  semesters: number[];
 };
 
 export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
   const db = await getDb();
-  const [programmeRows, universityRows, yearRows] = await Promise.all([
+  const [programmeRows, universityRows, yearRows, semesterRows] = await Promise.all([
     db
       .selectDistinct({ programme: subjects.programme })
       .from(subjects)
@@ -225,6 +226,11 @@ export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
       .from(resources)
       .where(eq(resources.status, "published"))
       .orderBy(desc(resources.academicYear)),
+    db
+      .selectDistinct({ semester: subjects.semester })
+      .from(subjects)
+      .where(eq(subjects.indexable, true))
+      .orderBy(asc(subjects.semester)),
   ]);
 
   return {
@@ -235,6 +241,9 @@ export async function getCatalogFilterOptions(): Promise<CatalogFilterOptions> {
     academicYears: yearRows
       .map((row) => row.year)
       .filter((value): value is number => typeof value === "number"),
+    semesters: semesterRows
+      .map((row) => row.semester)
+      .filter((value): value is number => typeof value === "number" && value > 0),
   };
 }
 

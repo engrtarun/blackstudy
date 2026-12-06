@@ -65,9 +65,12 @@ export function MobileMenu({
         </div>
         <div className="space-y-4 border-t border-line px-5 py-4">
           <SidebarAccountBox onNavigate={onClose} />
-          <div className="border-t border-line pt-3">
-            <Link href="/admin" onClick={onClose} className="inline-flex min-h-10 items-center text-sm text-muted hover:text-paper">
-              Admin
+          <div className="flex flex-wrap items-center gap-4 border-t border-line pt-3">
+            <Link href="/developer" onClick={onClose} className="inline-flex min-h-10 items-center text-sm text-lime hover:text-paper">
+              Developer
+            </Link>
+            <Link href="/docs" onClick={onClose} className="inline-flex min-h-10 items-center text-sm text-muted hover:text-paper">
+              Docs
             </Link>
           </div>
         </div>

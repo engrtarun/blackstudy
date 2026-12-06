@@ -93,6 +93,8 @@ export const CRAWLER_REGISTRY = [
 
 /** Public machine-readable endpoints advertised in llms.txt and OpenAPI. */
 export const AGENT_ENDPOINTS = {
+  developer: "/developer",
+  docs: "/docs",
   openapi: "/openapi.json",
   apiDocs: "/api-docs",
   api: "/api/v1",
@@ -126,4 +128,6 @@ export const STATIC_SEO_ROUTES = [
   { path: "/terms", changeFrequency: "yearly", priority: 0.3, lastModified: "2026-12-06" },
   { path: "/security", changeFrequency: "yearly", priority: 0.3, lastModified: "2026-12-06" },
   { path: "/api-docs", changeFrequency: "monthly", priority: 0.5, lastModified: "2026-12-06" },
+  { path: "/developer", changeFrequency: "weekly", priority: 0.6, lastModified: "2026-12-06" },
+  { path: "/docs", changeFrequency: "weekly", priority: 0.6, lastModified: "2026-12-06" },
 ] as const;

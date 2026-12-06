@@ -6,8 +6,10 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { getDownloadEnv } from "@/lib/download-env";
 import { getDownloadTargets } from "@/lib/video-download";
 import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { buttonStyles } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { PaperRow, SourceRow } from "@/components/cbse/rows";
 import { YouTubeCard } from "@/components/media/youtube-card";
 import {
@@ -27,12 +29,14 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Class 12 Fine Arts (049–052), CBSE 2026–27",
   description:
     "CBSE Class 12 Fine Arts syllabus, full-syllabus revision, the 2026 theory paper with the official marking scheme, and the date sheet.",
-  alternates: { canonical: "/cbse/class-12/fine-arts" },
-};
+  path: "/cbse/class-12/fine-arts",
+  ogEyebrow: "CBSE · CLASS 12",
+  ogCode: "049–052",
+});
 
 const sections = [
   { id: "start", label: "Start here" },
@@ -121,6 +125,15 @@ export default async function FineArtsPage() {
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[
+              { name: "BlackStudy", href: "/" },
+              { name: "Courses", href: "/courses" },
+              { name: "Class 12 CBSE", href: "/courses/class-12-cbse" },
+              { name: "Fine Arts (049–052)" },
+            ]}
+            className="mb-4"
+          />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               href="/subjects"

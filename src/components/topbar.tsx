@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Search } from "lucide-react";
+import { Menu, Search } from "lucide-react";
 import { AiButton } from "@/components/ai-button";
+import { MobileMenu } from "@/components/mobile-menu";
 import { SearchLauncher } from "@/components/search-dialog";
 import { TopbarAccountActions } from "@/components/user-account-menu";
 import { sectionLabel } from "@/lib/nav";
@@ -24,7 +25,7 @@ function CompactSearch() {
       action="/library"
       role="search"
       aria-label="Search the library"
-      className="rise flex h-9 w-[98px] shrink-0 items-center gap-1 rounded-full border border-line bg-forest/60 px-2 transition-colors focus-within:border-lime/60 sm:w-60 sm:gap-2 sm:px-3"
+      className="rise flex h-9 w-[82px] shrink-0 items-center gap-1 rounded-full border border-line bg-forest/60 px-2 transition-colors focus-within:border-lime/60 sm:w-60 sm:gap-2 sm:px-3"
     >
       <Search className="size-3.5 shrink-0 text-muted" aria-hidden />
       <label htmlFor={inputId} className="sr-only">
@@ -53,6 +54,7 @@ export function Topbar({
   // The stored pathname keeps a compact field from a previous route out of
   // the first frame after navigation.
   const [pageSearch, setPageSearch] = useState({ path: pathname, visible: true });
+  const [menuOpen, setMenuOpen] = useState(false);
   const showCompact = pageSearch.path === pathname && !pageSearch.visible;
 
   // One rule for every page: the compact field exists only while no other
@@ -175,7 +177,7 @@ export function Topbar({
             })}
           </nav>
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           {showCompact ? <CompactSearch /> : null}
           {/* The old search launcher is now the AI shortcut — the reference
               glass button lives in its own component (five colour orbs —
@@ -188,8 +190,17 @@ export function Topbar({
           {/* Keeps the search dialog and its "/" shortcut alive, invisibly. */}
           <SearchLauncher shortcut className="hidden" />
           <TopbarAccountActions />
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="More navigation"
+            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-forest/70 text-paper transition-colors hover:border-lime/60 hover:text-lime lg:hidden"
+          >
+            <Menu className="size-4" aria-hidden />
+          </button>
         </div>
       </div>
+      <MobileMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
     </header>
   );
 }

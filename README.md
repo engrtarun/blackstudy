@@ -14,21 +14,25 @@ The design is a dark editorial reading room: deep ink surfaces, Instrument
 Serif headlines, Geist body text, and a single acid-lime accent used only for
 action and state. No dashboards full of widgets, no infinite card grids.
 
-## What works in v1
+## What works
 
 - Subject-wise catalog across notes, papers, videos, and resources
 - Search, semester/subject filters, and shareable URLs
 - Resource detail pages with related material
+- CBSE Class 10 and 12 subject pages, alongside university courses
 - Exam schedule with an auto-updating countdown and the official date-sheet
   PDF in a first-party viewer (`/exams`)
-- Anonymous reviews with a display name (no account, no login)
+- Member accounts, public creator profiles, and authenticated reviews
+- Community articles, threaded discussions, reposts, and verified creator badges
 - Moderated link contributions (pending until an admin approves)
 - Local bookmarks and recently viewed (stored in the browser)
 - Admin moderation panel protected by a password session
+- Read-only REST API (`/api/v1`), OpenAPI reference (`/api-docs`), and a
+  read-only Streamable HTTP MCP endpoint (`/mcp`)
+- Developer workbench, reference docs, and downloadable agent skills
 
-File uploads are intentionally out of scope for v1. Suggestions are links to
-material hosted elsewhere; this keeps malware scanning and storage permissions
-out of the launch surface. See `docs/security/threat-model.md`.
+Study material suggestions are links to material hosted elsewhere. See
+`docs/CONTENT-POLICY.md` for source and licensing requirements.
 
 ## Stack
 
@@ -55,6 +59,9 @@ bun run db:migrate:local
 bun run db:seed:local
 bun run dev
 ```
+
+On Windows PowerShell, replace the copy command with
+`Copy-Item .dev.vars.example .dev.vars`.
 
 Open <http://localhost:3000>. The local D1 database lives in
 `.wrangler/state/` and is git-ignored.
@@ -89,15 +96,20 @@ is for contributors and CI, not for serving traffic.
 ## Layout
 
 ```
-src/app/              routes (library, detail, contribute, admin, api)
-src/components/       shell, catalog, forms, ui primitives
+src/app/              public pages, admin, REST API, MCP, machine-readable feeds
+src/components/       site UI, portals, forms, and shared primitives
 src/db/               Drizzle schema and data-access layer
-src/lib/              validation, security helpers, server actions
+src/lib/              API, validation, security, SEO, and server actions
 migrations/           D1 migrations
 seed/                 demonstration data (safe to replace)
 docs/                 architecture, design, deployment, security
 skills/               vendored working skills for future contributors
 ```
+
+Developer entry points: [`/developer`](https://blackstudy.pages.dev/developer),
+[`/docs`](https://blackstudy.pages.dev/docs), and
+[`/api-docs`](https://blackstudy.pages.dev/api-docs). The API and MCP surfaces
+are read-only; see the API reference for endpoint details and rate limits.
 
 ## Contribute
 

@@ -26,6 +26,8 @@ export const communityNav: NavItem[] = [
 
 export const projectNav: NavItem[] = [
   { href: "/about", label: "About" },
+  { href: "/developer", label: "Developer" },
+  { href: "/docs", label: "Docs" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
 ];
@@ -37,6 +39,9 @@ export function sectionLabel(pathname: string) {
     .filter((item) => (item.exact ? pathname === item.href : pathname.startsWith(item.href)))
     .sort((a, b) => b.href.length - a.href.length)[0];
   if (pathname.startsWith("/admin")) return "Admin";
+  if (pathname.startsWith("/developer") || pathname.startsWith("/devloper")) return "Developer";
+  if (pathname.startsWith("/docs")) return "Docs";
+  if (pathname.startsWith("/api-docs")) return "API Docs";
   if (pathname.startsWith("/dashboard")) return "Dashboard";
   if (pathname.startsWith("/u/")) return "Profile";
   if (pathname.startsWith("/write")) return "Write";

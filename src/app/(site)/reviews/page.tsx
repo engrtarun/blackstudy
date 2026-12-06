@@ -9,16 +9,26 @@ import { ReviewThreadCard } from "@/components/discussions/review-thread-card";
 import type { ThreadViewer } from "@/components/discussions/thread-tree";
 import { ReviewForm } from "@/components/forms/review-form";
 import { RatingLine } from "@/components/stars";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Eyebrow, SectionHeading } from "@/components/ui/section";
+import { libraryMetadata } from "@/lib/seo/metadata";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Student reviews",
-  description: "What students said about notes, papers and lectures. Reading is open; sign in to post a review or reply.",
-  alternates: { canonical: "/reviews" },
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  return libraryMetadata({
+    basePath: "/reviews",
+    title: "Student reviews",
+    description:
+      "What students said about notes, papers and lectures. Reading stays open; sign in to post a review or reply.",
+    searchParams: await searchParams,
+  });
+}
 
 const PAGE_SIZE = 8;
 
@@ -64,6 +74,10 @@ export default async function ReviewsPage({
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[{ name: "BlackStudy", href: "/" }, { name: "Reviews" }]}
+            className="mb-5"
+          />
           <Eyebrow>Student reviews</Eyebrow>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <h1 className="font-serif text-4xl tracking-[-0.02em] text-paper md:text-6xl">

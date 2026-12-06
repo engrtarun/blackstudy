@@ -18,6 +18,7 @@ import {
   Layers,
   MapPin,
   PenSquare,
+  Repeat2,
   Settings,
   Trash2,
 } from "lucide-react";
@@ -46,7 +47,7 @@ export type CreatorSocialItem = {
   host: string;
 };
 
-export type ProfileTabKey = "articles" | "archive" | "alerts" | "about";
+export type ProfileTabKey = "articles" | "reposts" | "archive" | "alerts" | "about";
 
 export type OwnerNotificationItem = {
   id: string;
@@ -98,6 +99,7 @@ export function ProfileTabs({
   topics,
   socialItems,
   articles,
+  repostedArticles = [],
   ownerStudio,
   activeTab,
   onTabChange,
@@ -115,6 +117,7 @@ export function ProfileTabs({
   topics: CreatorTopic[];
   socialItems: CreatorSocialItem[];
   articles: PublicArticle[];
+  repostedArticles?: PublicArticle[];
   ownerStudio: OwnerStudioData | null;
   activeTab: ProfileTabKey;
   onTabChange: (tab: ProfileTabKey) => void;
@@ -171,6 +174,25 @@ export function ProfileTabs({
           <Grid className="size-3.5" aria-hidden />
           <span>Articles</span>
           <span className="label text-current/80">({publishedCount})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-reposts"
+          aria-selected={activeTab === "reposts"}
+          aria-controls="panel-reposts"
+          onClick={() => onTabChange("reposts")}
+          className={cn(
+            "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
+            activeTab === "reposts"
+              ? "border-lime text-lime"
+              : "border-transparent text-muted hover:text-paper",
+          )}
+        >
+          <Repeat2 className="size-3.5" aria-hidden />
+          <span>Reposts</span>
+          <span className="label text-current/80">({repostedArticles.length})</span>
         </button>
 
         {isOwner && ownerStudio ? (
@@ -299,6 +321,7 @@ export function ProfileTabs({
                 key={article.id}
                 article={article}
                 viewerId={viewerId}
+                pathname={`/u/${username}`}
                 showAuthor={false}
               />
             ))}
@@ -327,6 +350,40 @@ export function ProfileTabs({
                   Browse all articles
                 </Link>
               )
+            }
+          />
+        )}
+      </div>
+
+      {/* Reposted Articles Grid */}
+      <div
+        id="panel-reposts"
+        role="tabpanel"
+        aria-labelledby="tab-reposts"
+        hidden={activeTab !== "reposts"}
+        className="space-y-6 pt-6"
+      >
+        {repostedArticles.length > 0 ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {repostedArticles.map((article) => (
+              <ArticleEditorialCard
+                key={article.id}
+                article={article}
+                viewerId={viewerId}
+                pathname={`/u/${username}?tab=reposts`}
+                showAuthor
+              />
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            title={isOwner ? "No reposts yet" : `${profileName} has not reposted any guides yet`}
+            description="Repost helpful study guides from Articles to share them here."
+            action={
+              <Link href="/articles" className={buttonStyles({ variant: "outline" })}>
+                <FileText className="size-4" aria-hidden />
+                Browse articles
+              </Link>
             }
           />
         )}

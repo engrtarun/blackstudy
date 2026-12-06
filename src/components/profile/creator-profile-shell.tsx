@@ -47,6 +47,7 @@ export function CreatorProfileShell({
   topics,
   socialItems,
   articles,
+  repostedArticles = [],
   ownerStudio,
   initialTab,
   initialEditSection,
@@ -71,6 +72,7 @@ export function CreatorProfileShell({
   topics: CreatorTopic[];
   socialItems: CreatorSocialItem[];
   articles: PublicArticle[];
+  repostedArticles?: PublicArticle[];
   ownerStudio: OwnerStudioData | null;
   initialTab: ProfileTabKey;
   initialEditSection: "profile" | "account" | null;
@@ -370,6 +372,7 @@ export function CreatorProfileShell({
           topics={topics}
           socialItems={socialItems}
           articles={articles}
+          repostedArticles={repostedArticles}
           ownerStudio={ownerStudio}
           activeTab={activeTab}
           onTabChange={selectTab}

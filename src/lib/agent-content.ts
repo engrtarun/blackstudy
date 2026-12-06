@@ -118,6 +118,8 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     `- [Library](${root}/library)`,
     `- [Exams](${root}/exams)`,
     `- [Articles](${root}/articles)`,
+    `- [Developer portal](${root}/developer)`,
+    `- [Documentation portal](${root}/docs)`,
     `- [Public API docs](${root}/api-docs)`,
     `- [OpenAPI 3.1](${root}/openapi.json)`,
     `- [MCP endpoint](${root}/mcp)`,

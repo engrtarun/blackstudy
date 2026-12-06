@@ -4,6 +4,7 @@ import type { PublicArticle } from "@/db/article-queries";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { Badge } from "@/components/ui/badge";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { ArticleActionPills } from "@/components/article/article-action-pills";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 
 /**
@@ -13,16 +14,21 @@ import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 export function ArticleEditorialCard({
   article,
   viewerId,
+  viewerSignedIn,
+  pathname = "/articles",
   showAuthor = true,
   compact = false,
   className,
 }: {
   article: PublicArticle;
   viewerId?: string | null;
+  viewerSignedIn?: boolean;
+  pathname?: string;
   showAuthor?: boolean;
   compact?: boolean;
   className?: string;
 }) {
+  const signedIn = viewerSignedIn ?? Boolean(viewerId);
   const minutes = readingTime(article.content);
   const displayDate = article.publishedAt ?? article.createdAt;
   const coverSrc = article.coverImageUrl
@@ -163,6 +169,22 @@ export function ArticleEditorialCard({
             ) : null}
           </div>
         </div>
+
+        {article.status === "published" ? (
+          <ArticleActionPills
+            articleId={article.id}
+            slug={article.slug}
+            title={article.title}
+            subjectName={article.subject?.name ?? "Study Guide"}
+            subjectCode={article.subject?.code ?? "General"}
+            commentCount={article.commentCount}
+            repostCount={article.repostCount}
+            viewerReposted={article.viewerReposted}
+            viewerSignedIn={signedIn}
+            pathname={pathname}
+            className="mt-3 pt-1"
+          />
+        ) : null}
       </div>
     </article>
   );

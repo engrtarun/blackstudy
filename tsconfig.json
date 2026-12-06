@@ -30,5 +30,15 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", ".next/types", ".next/dev/types"]
+  "exclude": [
+    "node_modules",
+    ".next/types",
+    ".next/dev/types",
+    ".next/cache",
+    ".next/server",
+    ".open-next",
+    ".wrangler",
+    "test-results",
+    "playwright-report"
+  ]
 }

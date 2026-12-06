@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Star } from "lucide-react";
 import { getSubjectsWithCounts, listHomeReviewPool } from "@/db/queries";
+import { listProgrammeSummaries } from "@/db/catalog-queries";
 import { getExamData, getSiteSettings } from "@/db/site-queries";
+import { buildAvailableCourses, courseIdFromProgrammeSlug, programmeSlug } from "@/lib/courses";
 import { ExamBanner } from "@/components/exam-schedule";
 import { SearchPill } from "@/components/search-pill";
 import { SiteUsers } from "@/components/site-users";
@@ -37,8 +39,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = pageMetadata({
   title: "Free notes, papers and videos for every course",
   description:
-    "Notes, previous-year papers, video lectures and books for BCA, CBSE Class 12 and other programmes. Checked by maintainers. Free, no login.",
+    "Notes, previous-year papers, video lectures and books across BCA, CBSE Class 10 & 12, and university programmes. Checked by maintainers. Free, no login.",
   path: "/",
+  ogEyebrow: "ALL COURSES · OPEN LIBRARY",
 });
 
 // Cover art for the exam subjects. The rest get a typographic cover, so the
@@ -64,12 +67,14 @@ function subjectInitials(name: string) {
 }
 
 export default async function HomePage() {
-  const [subjects, homeReviews, examData, settings] = await Promise.all([
+  const [subjects, programmes, homeReviews, examData, settings] = await Promise.all([
     getSubjectsWithCounts(),
+    listProgrammeSummaries(),
     listHomeReviewPool(),
     getExamData(),
     getSiteSettings(),
   ]);
+  const availableCourses = buildAvailableCourses(programmes);
 
   // Real reviews first (verified rank highest), starter copy fills gaps.
   // Course ordering happens on the client, where the saved course is readable.
@@ -107,32 +112,36 @@ export default async function HomePage() {
           .filter((s) => s.semester === 3 && examSlugs.includes(s.slug))
           .sort((a, b) => examSlugs.indexOf(a.slug) - examSlugs.indexOf(b.slug));
 
-  // One card set per course. BCA keeps the exam-subject set (the default the
-  // page shows before anyone picks); Class 12 lists every built subject here.
-  // Keep this list in step with /subjects when a Class 12 subject is added.
-  // The picker in the headline chooses which set renders.
+  // Populate card sets dynamically for every live D1 programme alongside
+  // curated CBSE Class 12 and Class 10 boards.
+  const bcaFallback = subjects
+    .filter((s) => programmeSlug(s.programme) === "bca")
+    .slice(0, 5);
+  const bcaSet = cardSubjects.length > 0 ? cardSubjects : bcaFallback;
+  const toSubjectCard = (subject: (typeof subjects)[number]): HomeSubjectCard => {
+    const paper = session?.papers.find((p) => p.subjectSlug === subject.slug);
+    // eslint-disable-next-line react-hooks/purity
+    const phase = paper ? paperPhase(paper, Date.now()) : "upcoming";
+    return {
+      id: subject.id,
+      href: `/subjects/${subject.slug}`,
+      label: subject.code,
+      name: subject.name,
+      description: subject.description,
+      footer: `${subject.resourceCount} item${subject.resourceCount !== 1 ? "s" : ""}`,
+      initials: subjectInitials(subject.name),
+      cover: subjectCovers[subject.slug],
+      badge:
+        phase === "done"
+          ? { tone: "neutral" as const, text: "Finished" }
+          : phase === "live"
+            ? { tone: "lime" as const, text: "Now" }
+            : undefined,
+    };
+  };
+
   const cardsByCourse: Record<string, HomeSubjectCard[]> = {
-    bca: cardSubjects.map((subject) => {
-      const paper = session?.papers.find((p) => p.subjectSlug === subject.slug);
-      // eslint-disable-next-line react-hooks/purity
-      const phase = paper ? paperPhase(paper, Date.now()) : "upcoming";
-      return {
-        id: subject.id,
-        href: `/subjects/${subject.slug}`,
-        label: subject.code,
-        name: subject.name,
-        description: subject.description,
-        footer: `${subject.resourceCount} item${subject.resourceCount !== 1 ? "s" : ""}`,
-        initials: subjectInitials(subject.name),
-        cover: subjectCovers[subject.slug],
-        badge:
-          phase === "done"
-            ? { tone: "neutral" as const, text: "Finished" }
-            : phase === "live"
-              ? { tone: "lime" as const, text: "Now" }
-              : undefined,
-      };
-    }),
+    bca: bcaSet.map(toSubjectCard),
     "cbse-12": [
       {
         id: "cbse-class-12-maths",
@@ -242,6 +251,17 @@ export default async function HomePage() {
     ],
   };
 
+  for (const programme of programmes) {
+    const cid = courseIdFromProgrammeSlug(programme.slug);
+    if (cid === "bca" || cid === "cbse-12" || cid === "cbse-10") continue;
+    const matched = subjects
+      .filter((s) => programmeSlug(s.programme) === programme.slug)
+      .slice(0, 5);
+    if (matched.length > 0) {
+      cardsByCourse[cid] = matched.map(toSubjectCard);
+    }
+  }
+
   const { value: siteUsers } = siteUserStats(
     undefined,
     settings.counterTarget,
@@ -268,7 +288,11 @@ export default async function HomePage() {
       path: "/",
       about: "Academic study material",
       items: [
-        { name: "BCA subjects", path: "/courses/bca", description: "Semester 1 to 6" },
+        ...programmes.map((prog) => ({
+          name: `${prog.name} subjects`,
+          path: `/courses/${prog.slug}`,
+          description: `${prog.subjectCount} subjects`,
+        })),
         {
           name: "Class 12 CBSE",
           path: "/courses/class-12-cbse",
@@ -277,7 +301,7 @@ export default async function HomePage() {
         {
           name: "Class 10 CBSE",
           path: "/courses/class-10-cbse",
-          description: "Mathematics: syllabus, study method and exam dates",
+          description: "Mathematics, Hindi Course A and English with official sources",
         },
         { name: "All courses", path: "/courses" },
         { name: "Library", path: "/library" },
@@ -308,11 +332,11 @@ export default async function HomePage() {
                 Search creators, articles, subjects or papers. No login needed.
               </p>
 
-              <CourseHeading className="rise-late mt-9" />
+              <CourseHeading className="rise-late mt-9" availableCourses={availableCourses} />
 
               <p className="rise-later mt-5 max-w-xl text-base leading-relaxed text-muted">
-                Notes, previous-year papers, video lectures and books for every semester.
-                Free, and no login.
+                Notes, previous-year papers, video lectures and books across BCA, CBSE Class 10 &amp; 12,
+                and university programmes. Free, and no login.
               </p>
             </div>
           </div>

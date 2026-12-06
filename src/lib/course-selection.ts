@@ -13,13 +13,18 @@ const PICKED_EVENT = "blackstudy:course-picked";
 let cache: CourseId | null = null;
 let primed = false;
 
+function isValidCourseId(raw: string | null): raw is CourseId {
+  if (!raw || !/^[a-z0-9-]{2,64}$/.test(raw)) return false;
+  const staticEntry = courseById.get(raw);
+  if (staticEntry) return staticEntry.status === "live";
+  return true;
+}
+
 function read(): CourseId | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(KEY);
-    const course = raw ? courseById.get(raw as CourseId) : undefined;
-    // Only courses with content can be restored; stale ids fall back to default.
-    return course?.status === "live" ? course.id : null;
+    return isValidCourseId(raw) ? raw : null;
   } catch {
     return null;
   }
@@ -43,7 +48,7 @@ export function getServerCourseSnapshot(): CourseId | null {
 
 export function setCourse(next: CourseId | null) {
   if (typeof window === "undefined") return;
-  const value = next && courseById.get(next)?.status === "live" ? next : null;
+  const value = isValidCourseId(next) ? next : null;
   const changed = cache !== value;
   try {
     if (value) window.localStorage.setItem(KEY, value);

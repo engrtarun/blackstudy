@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { CourseSelect } from "@/components/course-select";
+import type { Course } from "@/lib/courses";
 import { onCoursePicked } from "@/lib/course-selection";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +12,13 @@ import { cn } from "@/lib/utils";
  * paint, not another tab) fires the one-shot particle burst from the slot;
  * three.js loads only then, and never for reduced motion.
  */
-export function CourseHeading({ className }: { className?: string }) {
+export function CourseHeading({
+  className,
+  availableCourses,
+}: {
+  className?: string;
+  availableCourses?: Course[];
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(
@@ -36,7 +43,7 @@ export function CourseHeading({ className }: { className?: string }) {
           className,
         )}
       >
-        All your <CourseSelect variant="inline" /> subjects, in one place.
+        All your <CourseSelect variant="inline" availableCourses={availableCourses} /> subjects, in one place.
       </h1>
     </div>
   );

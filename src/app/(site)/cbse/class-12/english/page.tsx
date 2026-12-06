@@ -6,8 +6,10 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { getDownloadEnv } from "@/lib/download-env";
 import { getDownloadTargets } from "@/lib/video-download";
 import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { buttonStyles } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section";
+import { pageMetadata } from "@/lib/seo/metadata";
 import { PaperRow, SourceRow } from "@/components/cbse/rows";
 import { YouTubeCard } from "@/components/media/youtube-card";
 import {
@@ -26,12 +28,14 @@ import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Class 12 English Core (301), CBSE 2026–27",
   description:
     "CBSE Class 12 English Core syllabus, full revision, the official sample papers, and every board paper with its marking scheme.",
-  alternates: { canonical: "/cbse/class-12/english" },
-};
+  path: "/cbse/class-12/english",
+  ogEyebrow: "CBSE · CLASS 12",
+  ogCode: "301",
+});
 
 const sections = [
   { id: "start", label: "Start here" },
@@ -120,6 +124,15 @@ export default async function EnglishPage() {
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[
+              { name: "BlackStudy", href: "/" },
+              { name: "Courses", href: "/courses" },
+              { name: "Class 12 CBSE", href: "/courses/class-12-cbse" },
+              { name: "English Core (301)" },
+            ]}
+            className="mb-4"
+          />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               href="/subjects"

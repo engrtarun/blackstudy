@@ -3,7 +3,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
-import { courses, courseById, type CourseId } from "@/lib/courses";
+import {
+  courses as defaultCourses,
+  resolveCourseLabel,
+  type Course,
+  type CourseId,
+} from "@/lib/courses";
 import { setCourse, useCourseSelection } from "@/lib/course-selection";
 import { cn } from "@/lib/utils";
 
@@ -22,24 +27,33 @@ import { cn } from "@/lib/utils";
 export function CourseSelect({
   variant = "inline",
   className,
+  availableCourses,
 }: {
   variant?: "inline" | "row";
   className?: string;
+  availableCourses?: Course[];
 }) {
+  const courseList = availableCourses && availableCourses.length > 0 ? availableCourses : defaultCourses;
   const selected = useCourseSelection();
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; minWidth: number } | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLSpanElement>(null);
   const listId = useId();
-  const selectedCourse = selected ? courseById.get(selected) : undefined;
+  const selectedLabel = selected
+    ? (courseList.find((c) => c.id === selected)?.label ?? resolveCourseLabel(selected))
+    : undefined;
   const awaiting = selected === null;
 
   // Close on outside press or Escape; Escape hands focus back to the trigger.
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !listRef.current?.contains(target)) {
+        setOpen(false);
+      }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -64,26 +78,41 @@ export function CourseSelect({
     first?.focus();
   }, [open]);
 
-  // The list hangs off the slot, but the slot can sit near the right edge of
-  // a centred headline (common at 390px): clamp the open list inside the
-  // viewport, and flip it above the slot when it would run past the bottom.
+  // Position the portaled inline menu cleanly relative to the trigger so @container
+  // or section stacking contexts never trap the menu beneath the focus backdrop.
   useLayoutEffect(() => {
     if (!open || variant !== "inline") return;
-    const menu = listRef.current;
-    const root = rootRef.current;
-    if (!menu || !root) return;
-    const rootRect = root.getBoundingClientRect();
-    const menuRect = menu.getBoundingClientRect();
-    const margin = 12;
-    let left = rootRect.left;
-    if (left + menuRect.width > innerWidth - margin) {
-      left = innerWidth - margin - menuRect.width;
-    }
-    if (left < margin) left = margin;
-    menu.style.left = `${left - rootRect.left}px`;
-    if (menuRect.bottom > innerHeight - margin) {
-      menu.style.top = `${-(menuRect.height + 8)}px`;
-    }
+
+    const place = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const menuRect = listRef.current?.getBoundingClientRect();
+      const menuWidth = menuRect?.width || Math.max(220, rect.width);
+      const menuHeight = menuRect?.height || 290;
+      const margin = 12;
+
+      let left = rect.left;
+      if (left + menuWidth > innerWidth - margin) {
+        left = innerWidth - margin - menuWidth;
+      }
+      if (left < margin) left = margin;
+
+      let top = rect.bottom + 8;
+      if (top + menuHeight > innerHeight - margin && rect.top - menuHeight - 8 >= margin) {
+        top = rect.top - menuHeight - 8;
+      }
+
+      setMenuPos({ top, left, minWidth: Math.max(216, Math.round(rect.width)) });
+    };
+
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, { capture: true });
+    };
   }, [open, variant]);
 
   const choose = (id: CourseId | null) => {
@@ -109,11 +138,8 @@ export function CourseSelect({
     next?.focus();
   };
 
-  const label = variant === "inline" ? (selectedCourse?.label ?? "course") : (selectedCourse?.label ?? "All subjects");
+  const label = variant === "inline" ? (selectedLabel ?? "course") : (selectedLabel ?? "All subjects");
 
-  // The veil lives in a portal (the headline's transform would otherwise make
-  // it a fixed-position containing block), and this flag lifts the headline
-  // host above it via CSS, so only the open list reads as sharp.
   useEffect(() => {
     if (variant !== "inline") return;
     if (open) document.documentElement.dataset.courseMenu = "open";
@@ -123,14 +149,58 @@ export function CourseSelect({
     };
   }, [open, variant]);
 
+  const menuElement = (
+    <span
+      ref={listRef}
+      id={listId}
+      role="listbox"
+      aria-label="Course"
+      aria-orientation="vertical"
+      onKeyDown={onListKeyDown}
+      style={
+        variant === "inline" && menuPos
+          ? {
+              top: `${menuPos.top}px`,
+              left: `${menuPos.left}px`,
+              minWidth: `${menuPos.minWidth}px`,
+            }
+          : undefined
+      }
+      className={cn(
+        "course-menu block rounded-lg border border-line bg-card p-1 font-sans shadow-2xl",
+        variant === "inline"
+          ? "fixed z-[55] w-max max-w-[calc(100vw-1.5rem)]"
+          : "absolute inset-x-0 top-[calc(100%+6px)] z-50 w-full",
+      )}
+    >
+      <Option label="All subjects" active={selected === null} onSelect={() => choose(null)} />
+      {courseList.map((course) => (
+        <Option
+          key={course.id}
+          label={course.label}
+          active={selected === course.id}
+          soon={course.status === "soon"}
+          onSelect={() => choose(course.id)}
+        />
+      ))}
+    </span>
+  );
+
   return (
     <>
       {open && variant === "inline"
         ? createPortal(
-            <span
-              aria-hidden
-              className="fixed inset-0 z-[45] bg-ink/55 backdrop-blur-[3px]"
-            />,
+            <>
+              <span
+                aria-hidden
+                onClick={() => {
+                  setOpen(false);
+                  triggerRef.current?.focus();
+                }}
+                className="fixed inset-0 z-[45] bg-ink/45 backdrop-blur-[1px]"
+              />
+              {menuElement}
+            </>,
             document.body,
           )
         : null}
@@ -183,33 +253,7 @@ export function CourseSelect({
           ) : null}
         </button>
 
-        {open ? (
-          <span
-            ref={listRef}
-            id={listId}
-            role="listbox"
-            aria-label="Course"
-            aria-orientation="vertical"
-            onKeyDown={onListKeyDown}
-            className={cn(
-              "course-menu absolute z-50 block rounded-lg border border-line bg-card/95 p-1 font-sans shadow-2xl backdrop-blur-md",
-              variant === "inline"
-                ? "left-0 top-[calc(100%+8px)] w-max min-w-[13.5rem] max-w-[calc(100vw-2.5rem)]"
-                : "inset-x-0 top-[calc(100%+6px)] w-full",
-            )}
-          >
-            <Option label="All subjects" active={selected === null} onSelect={() => choose(null)} />
-            {courses.map((course) => (
-              <Option
-                key={course.id}
-                label={course.label}
-                active={selected === course.id}
-                soon={course.status === "soon"}
-                onSelect={() => choose(course.id)}
-              />
-            ))}
-          </span>
-        ) : null}
+        {open && variant === "row" ? menuElement : null}
       </span>
     </>
   );

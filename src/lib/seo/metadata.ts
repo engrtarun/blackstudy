@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildHreflangLanguages } from "@/lib/i18n/locales";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "./site";
 
 export type PageMetadataInput = {
@@ -8,12 +9,27 @@ export type PageMetadataInput = {
   path: string;
   type?: "website" | "article" | "profile";
   image?: string;
+  ogEyebrow?: string;
+  ogCode?: string;
   noindex?: boolean;
   publishedTime?: string;
   modifiedTime?: string;
   authors?: string[];
   keywords?: string[];
+  languages?: Record<string, string>;
 };
+
+function defaultOgImageUrl(input: PageMetadataInput, description: string): string {
+  const sp = new URLSearchParams({
+    title: input.title.slice(0, 110),
+    subtitle: description.slice(0, 160),
+    eyebrow: (input.ogEyebrow ?? SITE_NAME).slice(0, 40),
+  });
+  if (input.ogCode) {
+    sp.set("code", input.ogCode.slice(0, 24));
+  }
+  return absoluteUrl(`/api/og?${sp.toString()}`);
+}
 
 /**
  * One metadata shape for every public page. Titles are unique at the page
@@ -22,16 +38,26 @@ export type PageMetadataInput = {
 export function pageMetadata(input: PageMetadataInput): Metadata {
   const description = (input.description ?? SITE_DESCRIPTION).slice(0, 200);
   const canonical = absoluteUrl(input.path);
-  const image = input.image
+  const resolvedImage = input.image
     ? input.image.startsWith("http")
       ? input.image
       : absoluteUrl(input.image)
-    : undefined;
+    : defaultOgImageUrl(input, description);
+  const languages = input.languages ?? buildHreflangLanguages(input.path);
 
   return {
     title: input.title,
     description,
-    alternates: { canonical },
+    alternates: {
+      canonical,
+      ...(languages
+        ? {
+            languages: Object.fromEntries(
+              Object.entries(languages).map(([k, v]) => [k, absoluteUrl(v)]),
+            ),
+          }
+        : {}),
+    },
     keywords: input.keywords,
     robots: input.noindex
       ? { index: false, follow: true, googleBot: { index: false, follow: true } }
@@ -43,15 +69,15 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
       description,
       url: canonical,
       locale: "en_IN",
-      ...(image ? { images: [{ url: image }] } : {}),
+      images: [{ url: resolvedImage, width: 1200, height: 630, alt: input.title }],
       ...(input.publishedTime ? { publishedTime: input.publishedTime } : {}),
       ...(input.modifiedTime ? { modifiedTime: input.modifiedTime } : {}),
     },
     twitter: {
-      card: image ? "summary_large_image" : "summary",
+      card: "summary_large_image",
       title: input.title,
       description,
-      ...(image ? { images: [image] } : {}),
+      images: [resolvedImage],
     },
     ...(input.authors ? { authors: input.authors.map((name) => ({ name })) } : {}),
   };
@@ -87,6 +113,11 @@ export function libraryMetadata({
       first(searchParams.university) ||
       first(searchParams.year) ||
       first(searchParams.academicYear) ||
+      first(searchParams.unit) ||
+      first(searchParams.chapter) ||
+      first(searchParams.examYear) ||
+      first(searchParams.author) ||
+      first(searchParams.mine) ||
       first(searchParams.sort),
   );
   const page = Math.max(1, Number(first(searchParams.page)) || 1);

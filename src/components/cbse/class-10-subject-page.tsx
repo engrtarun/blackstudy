@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { buttonStyles } from "@/components/ui/button";
 import { SectionHeading } from "@/components/ui/section";
 import { PaperRow, SourceRow } from "@/components/cbse/rows";
@@ -58,6 +59,15 @@ export function Class10SubjectPage({ subject }: { subject: Class10Subject }) {
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[
+              { name: "BlackStudy", href: "/" },
+              { name: "Courses", href: "/courses" },
+              { name: "Class 10 CBSE", href: "/courses/class-10-cbse" },
+              { name: subject.name },
+            ]}
+            className="mb-4"
+          />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               href="/subjects"

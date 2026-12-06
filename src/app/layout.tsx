@@ -1,5 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, Source_Serif_4, IBM_Plex_Mono } from "next/font/google";
+import {
+  Archivo,
+  Geist,
+  IBM_Plex_Mono,
+  IBM_Plex_Sans,
+  JetBrains_Mono,
+  Source_Serif_4,
+} from "next/font/google";
 import { Toaster } from "sonner";
 import { AgentationDev } from "@/components/agentation-dev";
 import "./globals.css";
@@ -31,7 +38,31 @@ const sourceSerif = Source_Serif_4({
   display: "swap",
 });
 
+// Separate Developer & Docs Studio typography (scoped exclusively inside
+// .portal-universe so the core BlackStudy library retains its editorial look).
+const portalDisplay = Archivo({
+  variable: "--font-portal-display",
+  subsets: ["latin"],
+  axes: ["wdth"],
+  display: "swap",
+});
+
+const portalSans = Geist({
+  variable: "--font-portal-sans",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const portalMono = JetBrains_Mono({
+  variable: "--font-portal-mono",
+  subsets: ["latin"],
+  display: "swap",
+});
+
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
+const googleVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
+const bingVerification = process.env.BING_SITE_VERIFICATION?.trim();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -40,7 +71,7 @@ export const metadata: Metadata = {
     template: "%s · BlackStudy",
   },
   description:
-    "Free notes, previous-year papers, video lectures and books for BCA, CBSE Class 12 and other programmes. Pick a course, open a subject, start studying. No login.",
+    "Free notes, previous-year papers, video lectures and books across BCA, CBSE Class 10 & 12, and university programmes. Pick a course, open a subject, start studying. No login.",
   applicationName: "BlackStudy",
   authors: [{ name: "BlackStudy contributors" }],
   keywords: [
@@ -49,8 +80,9 @@ export const metadata: Metadata = {
     "BCA",
     "BBA",
     "B.Com",
-    "Class 12",
-    "college",
+    "Class 10 CBSE",
+    "Class 12 CBSE",
+    "university syllabus",
     "open catalog",
   ],
   openGraph: {
@@ -58,14 +90,14 @@ export const metadata: Metadata = {
     siteName: "BlackStudy",
     title: "BlackStudy: free notes, papers and videos for every course",
     description:
-      "Notes, previous-year papers, videos and books for BCA, Class 12 and other programmes. Free, no login.",
+      "Notes, previous-year papers, videos and books across college courses and CBSE board classes. Free, no login.",
     locale: "en_IN",
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
     title: "BlackStudy: free notes, papers and videos for every course",
-    description: "Free notes, papers, videos and books. Open to every student.",
+    description: "Free notes, papers, videos and books across courses. Open to every student.",
   },
   robots: {
     index: true,
@@ -74,8 +106,17 @@ export const metadata: Metadata = {
   alternates: {
     types: {
       "application/rss+xml": "/feed.xml",
+      "application/atom+xml": "/atom.xml",
     },
   },
+  ...(googleVerification || bingVerification
+    ? {
+        verification: {
+          ...(googleVerification ? { google: googleVerification } : {}),
+          ...(bingVerification ? { other: { "msvalidate.01": bingVerification } } : {}),
+        },
+      }
+    : {}),
 };
 
 export const viewport: Viewport = {
@@ -87,7 +128,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} h-full`}
+      className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} ${portalDisplay.variable} ${portalSans.variable} ${portalMono.variable} h-full`}
     >
       <body className="min-h-dvh bg-ink font-sans text-paper antialiased">
         {children}

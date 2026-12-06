@@ -11,20 +11,30 @@ import { getSubjectsForSelect } from "@/db/queries";
 import { getCurrentUser } from "@/lib/auth";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ArticleEditorialCard } from "@/components/article/article-card";
+import { ArticleActionPills } from "@/components/article/article-action-pills";
 import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
+import { libraryMetadata } from "@/lib/seo/metadata";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Articles",
-  description:
-    "Community study guides, notes, tutorials and visual explainers written by students.",
-  alternates: { canonical: "/articles" },
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<Metadata> {
+  return libraryMetadata({
+    basePath: "/articles",
+    title: "Articles",
+    description:
+      "Community study guides, notes, tutorials and visual explainers written by students.",
+    searchParams: await searchParams,
+  });
+}
 
 function articlesHref(
   params: Record<string, string | undefined>,
@@ -166,6 +176,23 @@ function FeaturedLeadCard({
             )}
           </div>
         </div>
+
+        {article.status === "published" ? (
+          <ArticleActionPills
+            articleId={article.id}
+            slug={article.slug}
+            title={article.title}
+            subjectName={article.subject?.name ?? "Study Guide"}
+            subjectCode={article.subject?.code ?? "General"}
+            commentCount={article.commentCount}
+            repostCount={article.repostCount}
+            viewerReposted={article.viewerReposted}
+            viewerSignedIn={Boolean(viewerId)}
+            pathname="/articles"
+            showLabels
+            className="mt-4"
+          />
+        ) : null}
       </div>
     </article>
   );
@@ -188,7 +215,7 @@ export default async function ArticlesPage({
   const showFeaturedSpotlight = !q && !subject && !author && !(mine && user) && sort === "newest" && page === 1;
 
   const [featuredCandidate, subjects, activeTopics] = await Promise.all([
-    showFeaturedSpotlight ? getFeaturedArticle() : Promise.resolve(null),
+    showFeaturedSpotlight ? getFeaturedArticle(user?.id) : Promise.resolve(null),
     getSubjectsForSelect(),
     getPublishedArticleSubjects(),
   ]);
@@ -198,6 +225,7 @@ export default async function ArticlesPage({
     subject,
     author,
     mineUserId: mine && user ? user.id : undefined,
+    viewerUserId: user?.id,
     excludeId: featuredCandidate?.id,
     sort,
     page,
@@ -218,6 +246,7 @@ export default async function ArticlesPage({
     <>
       <section className="border-b border-line px-5 py-9 md:px-10 md:py-12">
         <div className="mx-auto max-w-7xl space-y-6">
+          <Breadcrumbs items={[{ name: "BlackStudy", href: "/" }, { name: "Articles" }]} />
           <div className="flex flex-wrap items-end justify-between gap-6">
             <div className="max-w-2xl">
               <div className="flex flex-wrap items-center gap-3">

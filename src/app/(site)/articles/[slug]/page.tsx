@@ -24,6 +24,7 @@ import { getAdminSession, getTurnstileSiteKey } from "@/lib/security";
 import { getCommentTree } from "@/db/discussion-queries";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ArticleEditorialCard } from "@/components/article/article-card";
+import { ArticleActionPills } from "@/components/article/article-action-pills";
 import { ArticleShareBar } from "@/components/article/article-share-bar";
 import { ArticleDiscussion } from "@/components/discussions/article-discussion";
 import type { ThreadViewer } from "@/components/discussions/thread-tree";
@@ -322,6 +323,24 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
                 ) : null}
               </div>
             </div>
+
+            {article.status === "published" ? (
+              <ArticleActionPills
+                articleId={article.id}
+                slug={article.slug}
+                title={article.title}
+                subjectName={article.subject?.name ?? "Study Guide"}
+                subjectCode={article.subject?.code ?? "General"}
+                commentCount={commentThread.totalCount}
+                repostCount={article.repostCount}
+                viewerReposted={article.viewerReposted}
+                viewerSignedIn={Boolean(user)}
+                pathname={`/articles/${article.slug}`}
+                commentsHref="#discussion"
+                showLabels
+                className="mt-4"
+              />
+            ) : null}
           </header>
 
           {seriesParts.length > 0 && article.seriesTitle ? (

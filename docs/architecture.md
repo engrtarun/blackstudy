@@ -11,21 +11,22 @@ Browser ──► Next.js 16 App Router (Cloudflare Workers, OpenNext)
                 └─ Static assets   ───► public/ (PDFs, icons)
 ```
 
-One deployable unit. Writes stay in Server Actions; `/api/v1` and `/mcp` expose
-a read-only, allowlisted slice of the catalogue. There is no external queue or
-cache service: every request queries D1, and IndexNow uses a D1 outbox that an
-admin flush drains.
+One deployable unit. Catalog and community writes use validated Server
+Actions; auth and media operations also have dedicated API routes. `/api/v1`
+and `/mcp` expose a read-only, allowlisted slice of public data. There is no
+external queue or cache service: requests query D1, and IndexNow uses a D1
+outbox that an admin flush drains.
 
 ## Why these choices
 
 | Choice | Reason |
 | --- | --- |
 | Server Components by default | Data fetching stays on the server; the client bundle holds only what a user can interact with. |
-| Server Actions for writes | One validation path (Zod) on the server, no hand-rolled REST endpoints to secure. |
+| Server Actions for catalog and community writes | Zod validation and authorization stay at the server boundary; auth and media APIs have dedicated route handlers. |
 | D1 + Drizzle | SQLite semantics locally and in production — `db:migrate:local` runs the same SQL as remote. No mock layer. |
 | `force-dynamic` on DB pages | Stale catalog pages are worse than a fast query; D1 reads are cheap. Static pages (`/exams`, legal) are pre-rendered. |
 | Constants for the exam schedule (`src/data/exams.ts`) | The date sheet must render even if the database is empty, and it changes once a semester — a migration would be overkill. |
-| localStorage for bookmarks | No account system means no server-side shelf; the browser is the store. See `src/lib/shelf.ts`. |
+| localStorage for bookmarks | Bookmarks and recently viewed stay browser-local rather than syncing to member accounts. See `src/lib/shelf.ts`. |
 
 ## Request flow
 
@@ -46,7 +47,9 @@ admin flush drains.
 | `src/app/(site)/` | Public pages |
 | `src/app/admin/` | Session-guarded moderation UI |
 | `src/app/api/v1/` | Read-only public JSON API |
+| `src/app/api/` | Auth, media, and other application API routes |
 | `src/app/mcp/` | Stateless read-only MCP tool server |
+| `src/app/(site)/developer/`, `src/app/(site)/docs/`, `src/app/(site)/api-docs/` | Developer workbench and public API/reference documentation |
 | `src/app/llms.txt/`, `feed.xml/`, `openapi.json/` | Machine-readable indexes |
 | `src/components/` | Presentational + client components |
 | `src/db/` | Schema, migrations-generated types, queries |

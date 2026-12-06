@@ -181,7 +181,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     await expect(
       header.getByRole("link", { name: `Open profile for Aarav Tester (@${username})` }),
     ).toBeVisible();
-    await expect(header.getByText(`@${username}`)).toHaveCount(0);
+    await expect(header.getByText(`@${username}`, { exact: true })).toBeHidden();
   }
 
   await page.getByRole("button", { name: "Edit profile" }).click();

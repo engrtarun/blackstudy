@@ -27,12 +27,16 @@ export type HomeSubjectCard = {
  */
 export function CourseSubjectCards({
   cardsByCourse,
+  defaultCourse = "bca",
 }: {
   cardsByCourse: Record<string, HomeSubjectCard[]>;
+  defaultCourse?: string;
 }) {
   const selected = useCourseSelection();
-  const active = selected ?? "bca";
-  const cards = cardsByCourse[active] ?? [];
+  const active = selected ?? defaultCourse;
+  const fallbackCards =
+    cardsByCourse[defaultCourse] ?? cardsByCourse.bca ?? Object.values(cardsByCourse)[0] ?? [];
+  const cards = cardsByCourse[active] && cardsByCourse[active].length > 0 ? cardsByCourse[active] : fallbackCards;
 
   return (
     <>

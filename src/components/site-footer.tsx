@@ -5,6 +5,8 @@ import { RiseCellGroup, RiseCellLink } from "@/components/ui/rise-cell";
 const links: { href: string; label: string; external?: boolean }[] = [
   { href: "/about", label: "About" },
   { href: "/articles", label: "Articles" },
+  { href: "/developer", label: "Developer" },
+  { href: "/docs", label: "Docs" },
   { href: "https://duck.ai", label: "Vedixa AI", external: true },
   { href: "/contribute", label: "Share a link" },
   { href: "/reviews", label: "Reviews" },
@@ -64,7 +66,7 @@ const socials = [
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-line px-5 py-12 md:px-10">
+    <footer className="relative overflow-hidden border-t border-line px-5 pt-12 pb-0 md:px-10">
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-7 text-center">
         <Link
           href="/"
@@ -75,7 +77,7 @@ export function SiteFooter() {
 
         <nav
           aria-label="Footer"
-          className="mx-auto grid w-full max-w-[280px] grid-cols-2 gap-x-6 gap-y-0.5 text-center sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-6 sm:gap-y-1"
+          className="mx-auto grid w-full max-w-[300px] grid-cols-2 gap-x-6 gap-y-0.5 text-center sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-6 sm:gap-y-1"
         >
           {links.map((link, idx) => {
             const isOddLast = idx === links.length - 1 && links.length % 2 === 1;
@@ -117,6 +119,20 @@ export function SiteFooter() {
             </RiseCellLink>
           ))}
         </RiseCellGroup>
+      </div>
+
+      {/* Plexo-inspired full-width bottom edge wordmark */}
+      <div
+        aria-hidden="true"
+        className="giant-wordmark mx-auto mt-7 w-[calc(100%-16px)] max-w-[1200px] select-none text-center font-sans font-extrabold uppercase tracking-[-0.04em]"
+        style={{
+          clipPath: "inset(0px 0px 0.126em)",
+          marginBottom: "-0.126em",
+          fontSize: "clamp(42px, 12.6vw, 198px)",
+          lineHeight: 0.92,
+        }}
+      >
+        BLACKSTUDY
       </div>
     </footer>
   );

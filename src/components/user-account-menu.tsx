@@ -83,14 +83,15 @@ export function TopbarAccountActions() {
     return (
       <Link
         href="/login"
+        aria-label="Sign in"
         className={buttonStyles({
           variant: "outline",
           size: "sm",
-          className: "inline-flex shrink-0 whitespace-nowrap px-2.5 text-xs sm:px-3 sm:text-sm",
+          className: "inline-flex shrink-0 whitespace-nowrap h-9 px-2.5 text-xs sm:px-3 sm:text-sm",
         })}
       >
         <LogIn className="size-3.5" aria-hidden />
-        <span>Sign in</span>
+        <span className="hidden sm:inline">Sign in</span>
       </Link>
     );
   }

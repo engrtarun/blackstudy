@@ -10,15 +10,36 @@ import { BottomTabBar } from "@/components/bottom-tab-bar";
 /**
  * Renders the Instagram-style slim 72px desktop icon rail on all primary and
  * editorial routes while keeping /login and /signup centered full-width.
- * Mobile viewports (< 1024px) retain the sticky Topbar and BottomTabBar.
+ * Developer, API, and Docs routes (/developer, /devloper, /docs, /api-docs)
+ * bypass the main BlackStudy chrome so PortalShell can render its isolated
+ * orange technical layout, fonts, header, and footer.
  */
 export function SiteFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const isPortal =
+    pathname === "/developer" ||
+    pathname.startsWith("/developer/") ||
+    pathname === "/devloper" ||
+    pathname.startsWith("/devloper/") ||
+    pathname === "/docs" ||
+    pathname.startsWith("/docs/") ||
+    pathname === "/api-docs" ||
+    pathname.startsWith("/api-docs/");
+
+  if (isPortal) {
+    return (
+      <div data-portal-root="" className="min-h-dvh">
+        {children}
+      </div>
+    );
+  }
+
   const isAuthPage = pathname === "/login" || pathname === "/signup";
   const railVisible = !isAuthPage;
 
   return (
     <div
+      data-site-root=""
       className={cn(
         "min-h-dvh",
         railVisible && "lg:grid lg:grid-cols-[72px_minmax(0,1fr)]",
@@ -33,8 +54,8 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
 
       <SiteSidebar visible={railVisible} />
 
-      {/* pb-14 clears the fixed bottom tab bar on phones */}
-      <div className="flex min-h-dvh min-w-0 flex-col pb-14 lg:pb-0">
+      {/* pb-24 clears the floating Instagram-style bottom pill on phones */}
+      <div className="flex min-h-dvh min-w-0 flex-col pb-24 lg:pb-0">
         <Topbar railVisible={railVisible} />
         <main id="main" className="flex-1">
           {children}

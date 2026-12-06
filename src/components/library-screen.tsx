@@ -7,6 +7,7 @@ import type { Resource } from "@/db/schema";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ResourceRow } from "@/components/resource-row";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { buttonStyles } from "@/components/ui/button";
 import { cn, initials } from "@/lib/utils";
@@ -45,7 +46,7 @@ export async function LibraryScreen({
   const sp = await searchParams;
   const q = first(sp.q)?.slice(0, 80) ?? "";
   const semesterRaw = Number(first(sp.semester));
-  const semester = Number.isInteger(semesterRaw) && semesterRaw >= 1 && semesterRaw <= 6 ? semesterRaw : undefined;
+  const semester = Number.isInteger(semesterRaw) && semesterRaw >= 1 && semesterRaw <= 20 ? semesterRaw : undefined;
   const subject = first(sp.subject)?.slice(0, 80) || undefined;
   const programme = first(sp.programme)?.slice(0, 80) || undefined;
   const university = first(sp.university)?.slice(0, 120) || undefined;
@@ -54,6 +55,7 @@ export async function LibraryScreen({
     Number.isInteger(academicYearRaw) && academicYearRaw >= 2000 && academicYearRaw <= 2100
       ? academicYearRaw
       : undefined;
+  const unit = (first(sp.unit) ?? first(sp.chapter))?.slice(0, 80) || undefined;
   const sortRaw = first(sp.sort);
   const sort: ResourceFilters["sort"] =
     sortRaw === "oldest" || sortRaw === "title" ? sortRaw : "newest";
@@ -67,6 +69,7 @@ export async function LibraryScreen({
     programme,
     university,
     academicYear,
+    unit,
     sort,
     page,
     pageSize: PAGE_SIZE,
@@ -90,6 +93,7 @@ export async function LibraryScreen({
       programme,
       university,
       academicYear,
+      unit,
       sort: sort === "newest" ? undefined : sort,
       page: undefined,
       ...overrides,
@@ -101,12 +105,18 @@ export async function LibraryScreen({
     return query ? `${basePath}?${query}` : basePath;
   }
 
-  const activeFilters = [q, semester, subject, programme, university, academicYear].filter(Boolean).length;
+  const availableSemesters =
+    filterOptions.semesters.length > 0 ? filterOptions.semesters : [1, 2, 3, 4, 5, 6, 10, 12];
+  const activeFilters = [q, semester, subject, programme, university, academicYear, unit].filter(Boolean).length;
 
   return (
     <>
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[{ name: "BlackStudy", href: "/" }, { name: title }]}
+            className="mb-5"
+          />
           <Eyebrow>{eyebrow}</Eyebrow>
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
             <h1 className="font-serif text-4xl tracking-[-0.02em] text-paper md:text-6xl">{title}</h1>
@@ -148,6 +158,7 @@ export async function LibraryScreen({
             {programme ? <input type="hidden" name="programme" value={programme} /> : null}
             {university ? <input type="hidden" name="university" value={university} /> : null}
             {academicYear ? <input type="hidden" name="academicYear" value={academicYear} /> : null}
+            {unit ? <input type="hidden" name="unit" value={unit} /> : null}
             {sort !== "newest" ? <input type="hidden" name="sort" value={sort} /> : null}
             <label htmlFor="filter-q-mobile" className="sr-only">
               Search within results
@@ -181,10 +192,10 @@ export async function LibraryScreen({
                   Semester
                 </label>
                 <select id="filter-semester-m" name="semester" defaultValue={semester ?? ""} className="field h-10 py-0">
-                  <option value="">All semesters</option>
-                  {[1, 2, 3, 4, 5, 6].map((value) => (
+                  <option value="">All semesters / classes</option>
+                  {availableSemesters.map((value) => (
                     <option key={value} value={value}>
-                      Semester {value}
+                      {value >= 10 ? `Class ${value}` : `Semester ${value}`}
                     </option>
                   ))}
                 </select>
@@ -227,6 +238,33 @@ export async function LibraryScreen({
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <label htmlFor="filter-year-m" className="sr-only">
+                  Academic year
+                </label>
+                <select id="filter-year-m" name="academicYear" defaultValue={academicYear ?? ""} className="field h-10 py-0">
+                  <option value="">All years</option>
+                  {filterOptions.academicYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="filter-unit-m" className="sr-only">
+                  Unit or chapter
+                </label>
+                <input
+                  id="filter-unit-m"
+                  name="unit"
+                  type="search"
+                  defaultValue={unit ?? ""}
+                  maxLength={80}
+                  placeholder="Unit / Chapter (e.g. Unit 2)"
+                  className="field h-10 py-0"
+                />
               </div>
               <div>
                 <label htmlFor="filter-sort-m" className="sr-only">
@@ -273,10 +311,10 @@ export async function LibraryScreen({
                 Semester
               </label>
               <select id="filter-semester" name="semester" defaultValue={semester ?? ""} className="field h-10 py-0">
-                <option value="">All semesters</option>
-                {[1, 2, 3, 4, 5, 6].map((value) => (
+                <option value="">All semesters / classes</option>
+                {availableSemesters.map((value) => (
                   <option key={value} value={value}>
-                    Semester {value}
+                    {value >= 10 ? `Class ${value}` : `Semester ${value}`}
                   </option>
                 ))}
               </select>
@@ -319,6 +357,33 @@ export async function LibraryScreen({
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label htmlFor="filter-year" className="sr-only">
+                Academic year
+              </label>
+              <select id="filter-year" name="academicYear" defaultValue={academicYear ?? ""} className="field h-10 py-0">
+                <option value="">All years</option>
+                {filterOptions.academicYears.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="filter-unit" className="sr-only">
+                Unit or chapter
+              </label>
+              <input
+                id="filter-unit"
+                name="unit"
+                type="search"
+                defaultValue={unit ?? ""}
+                maxLength={80}
+                placeholder="Unit / Chapter"
+                className="field h-10 py-0"
+              />
             </div>
             <div>
               <label htmlFor="filter-sort" className="sr-only">

@@ -8,16 +8,24 @@ const COURSE_REVIEWS = 10;
 /** The home rotator never needs more than this many quotes. */
 const TOTAL_REVIEWS = 30;
 
-type LiveCourse = "bca" | "cbse-12" | "cbse-10";
+type LiveCourse = string;
 
-const coursePattern: Record<LiveCourse, RegExp> = {
+const coursePattern: Record<string, RegExp> = {
   bca: /\bbca\b/i,
   "cbse-12": /\b(?:cbse|class\s*12|12th)\b/i,
   "cbse-10": /\b(?:class\s*10|10th)\b/i,
 };
 
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function isFromCourse(review: ReviewEntry, course: LiveCourse) {
-  return review.course ? coursePattern[course].test(review.course) : false;
+  if (!review.course) return false;
+  const known = coursePattern[course];
+  if (known) return known.test(review.course);
+  const spaced = escapeRegex(course.replace(/-/g, " "));
+  return new RegExp(spaced, "i").test(review.course);
 }
 
 /** FNV-1a: stable order per course, so a re-render never reshuffles. */
@@ -73,8 +81,7 @@ export function HomeReviews({ items }: { items: ReviewEntry[] }) {
   // Hydration uses the server snapshot (null), which matches the default BCA
   // render; the stored course arrives on the first client subscription.
   const selected = useCourseSelection();
-  const course: LiveCourse =
-    selected === "cbse-12" || selected === "cbse-10" ? selected : "bca";
+  const course: LiveCourse = selected ?? "bca";
   const ordered = orderReviews(items, course);
 
   if (ordered.length === 0) return null;

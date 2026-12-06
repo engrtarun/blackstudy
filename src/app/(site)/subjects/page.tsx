@@ -4,12 +4,14 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { getSubjectsWithCounts } from "@/db/queries";
 import { JsonLd } from "@/components/seo/json-ld";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Eyebrow } from "@/components/ui/section";
-import { CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
+import { CBSE_CLASS10_SUBJECT_ROUTES, CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
 import { programmeSlug } from "@/lib/courses";
 import {
   breadcrumbJsonLd,
   collectionPageJsonLd,
+  courseJsonLd,
   jsonLdGraph,
   webPageJsonLd,
 } from "@/lib/seo/json-ld";
@@ -21,8 +23,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = pageMetadata({
   title: "Subjects",
   description:
-    "Every subject in the catalog, grouped by programme and semester: BCA, Class 12 CBSE and other courses.",
+    "Every subject in the catalog, grouped by programme and semester: BCA, CBSE Class 10 & 12, and other university courses.",
   path: "/subjects",
+  ogEyebrow: "SUBJECT DIRECTORY",
 });
 
 export default async function SubjectsPage() {
@@ -52,8 +55,23 @@ export default async function SubjectsPage() {
           path: `/cbse/class-12/${subject.slug}`,
           description: "CBSE Class 12",
         })),
+        ...CBSE_CLASS10_SUBJECT_ROUTES.map((subject) => ({
+          name: `${subject.name} (${subject.code})`,
+          path: `/cbse/class-10/${subject.slug}`,
+          description: "CBSE Class 10",
+        })),
       ],
     }),
+    ...subjects.slice(0, 12).map((subject) =>
+      courseJsonLd({
+        name: `${subject.name} (${subject.code})`,
+        description: subject.description,
+        path: `/subjects/${subject.slug}`,
+        courseCode: subject.code,
+        providerName: subject.university ?? subject.programme,
+        educationalLevel: `${subject.programme} Semester ${subject.semester}`,
+      }),
+    ),
     breadcrumbJsonLd([
       { name: "BlackStudy", path: "/" },
       { name: "Subjects", path: "/subjects" },
@@ -65,6 +83,10 @@ export default async function SubjectsPage() {
       <JsonLd data={jsonLd} />
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-6xl">
+          <Breadcrumbs
+            items={[{ name: "BlackStudy", href: "/" }, { name: "Subjects" }]}
+            className="mb-5"
+          />
           <Eyebrow>Subjects</Eyebrow>
           <h1 className="mt-4 font-serif text-4xl tracking-[-0.02em] text-paper md:text-6xl">
             All subjects, semester by semester.
