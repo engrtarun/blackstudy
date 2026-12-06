@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowLeft,
   ArrowUpRight,
   BookOpen,
   CalendarDays,
@@ -12,6 +11,9 @@ import {
   Link2,
   ShieldCheck,
 } from "lucide-react";
+import {
+  getPaperSolutionsForResource,
+} from "@/db/catalog-queries";
 import {
   getRelatedResources,
   getResourceBySlug,
@@ -26,11 +28,14 @@ import type { ThreadViewer } from "@/components/discussions/thread-tree";
 import { getDownloadEnv } from "@/lib/download-env";
 import { getDownloadTargets } from "@/lib/video-download";
 import { Badge } from "@/components/ui/badge";
+import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { SourceCitation } from "@/components/ui/source-citation";
 import { JsonLd } from "@/components/seo/json-ld";
 import {
   breadcrumbJsonLd,
   jsonLdGraph,
   learningResourceJsonLd,
+  videoObjectJsonLd,
   webPageJsonLd,
 } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/metadata";
@@ -100,17 +105,19 @@ export default async function ResourcePage({ params }: { params: Params }) {
   if (!resource) notFound();
 
   const downloadEnv = await getDownloadEnv();
-  const [user, isAdmin, reviews, rating, related, siteKey, downloads] = await Promise.all([
-    getCurrentUser(),
-    getAdminSession(),
-    getResourceReviews(resource.id),
-    getResourceRating(resource.id),
-    getRelatedResources(resource),
-    getTurnstileSiteKey(),
-    resource.kind === "video" && resource.youtubeId
-      ? getDownloadTargets(downloadEnv, resource.youtubeId)
-      : Promise.resolve([]),
-  ]);
+  const [user, isAdmin, reviews, rating, related, siteKey, downloads, paperSolutions] =
+    await Promise.all([
+      getCurrentUser(),
+      getAdminSession(),
+      getResourceReviews(resource.id),
+      getResourceRating(resource.id),
+      getRelatedResources(resource),
+      getTurnstileSiteKey(),
+      resource.kind === "video" && resource.youtubeId
+        ? getDownloadTargets(downloadEnv, resource.youtubeId)
+        : Promise.resolve([]),
+      getPaperSolutionsForResource(resource.id),
+    ]);
 
   const viewer: ThreadViewer = user
     ? {
@@ -193,6 +200,20 @@ export default async function ResourcePage({ params }: { params: Params }) {
       sourceAuthor: resource.sourceAuthor,
       licence: resource.licence,
     }),
+    ...(resource.kind === "video" && resource.youtubeId
+      ? [
+          videoObjectJsonLd({
+            name: resource.title,
+            description: resource.description,
+            thumbnailUrl: `https://i.ytimg.com/vi/${resource.youtubeId}/hqdefault.jpg`,
+            uploadDate: resource.createdAt.slice(0, 10),
+            path: `/library/${resource.slug}`,
+            contentUrl: resource.externalUrl ?? `https://www.youtube.com/watch?v=${resource.youtubeId}`,
+            embedUrl: `https://www.youtube-nocookie.com/embed/${resource.youtubeId}`,
+            publisherName: resource.channel ?? resource.sourcePublisher,
+          }),
+        ]
+      : []),
     breadcrumbJsonLd([
       { name: "BlackStudy", path: "/" },
       { name: "Library", path: "/library" },
@@ -207,16 +228,15 @@ export default async function ResourcePage({ params }: { params: Params }) {
       <div className="mx-auto max-w-6xl">
         <TrackVisit resource={savedFrom(resource)} />
 
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2">
-          <Link href="/library" className="inline-flex min-h-10 items-center gap-1.5 text-sm text-muted hover:text-paper">
-            <ArrowLeft className="size-3" aria-hidden />
-            Library
-          </Link>
-          <span aria-hidden className="text-line">/</span>
-          <Link href={`/subjects/${resource.subject.slug}`} className="inline-flex min-h-10 items-center text-sm text-muted hover:text-paper">
-            {resource.subject.code}
-          </Link>
-        </nav>
+        <Breadcrumbs
+          items={[
+            { name: "BlackStudy", href: "/" },
+            { name: "Library", href: "/library" },
+            { name: `${resource.subject.code} · ${resource.subject.name}`, href: `/subjects/${resource.subject.slug}` },
+            { name: resource.title },
+          ]}
+          className="mb-4"
+        />
 
         <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_300px]">
           <article className="min-w-0">
@@ -301,6 +321,33 @@ export default async function ResourcePage({ params }: { params: Params }) {
                   </p>
                 </div>
               ) : null}
+              {paperSolutions.length > 0 ? (
+                <section className="mt-6 rounded-lg border border-line bg-forest/35 p-5">
+                  <p className="eyebrow text-lime">Paper solutions &amp; marking schemes</p>
+                  <ul className="mt-3 space-y-3">
+                    {paperSolutions.map((sol) => (
+                      <li key={sol.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
+                        <div className="min-w-0">
+                          <p className="font-serif text-base text-paper">{sol.title}</p>
+                          {sol.summary ? (
+                            <p className="mt-1 text-xs text-muted">{sol.summary}</p>
+                          ) : null}
+                        </div>
+                        <a
+                          href={sol.solutionUrl}
+                          target="_blank"
+                          rel="noopener noreferrer nofollow"
+                          className={buttonStyles({ variant: "outline", size: "sm" })}
+                        >
+                          Open solution
+                          <ExternalLink className="size-3.5" aria-hidden />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
               {resource.tags.length > 0 ? (
                 <div className="mt-6 flex flex-wrap gap-1.5">
                   {resource.tags.map((tag) => (
@@ -314,6 +361,20 @@ export default async function ResourcePage({ params }: { params: Params }) {
                   ))}
                 </div>
               ) : null}
+
+              <SourceCitation
+                title={resource.title}
+                sourcePublisher={resource.sourcePublisher}
+                sourceInstitution={resource.sourceInstitution ?? resource.university ?? resource.subject.university}
+                sourceAuthor={resource.sourceAuthor}
+                licence={resource.licence}
+                copyrightStatus={resource.copyrightStatus}
+                verificationStatus={resource.verificationStatus}
+                academicSession={resource.academicYear ? String(resource.academicYear) : resource.subject.academicYear}
+                lastVerifiedAt={resource.lastVerifiedAt}
+                sourceUrl={resource.externalUrl}
+                className="mt-8"
+              />
             </section>
 
             <section id="reviews" aria-labelledby="reviews-heading" className="mt-12 border-t border-line pt-8">

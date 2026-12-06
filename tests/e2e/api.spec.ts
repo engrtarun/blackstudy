@@ -28,7 +28,8 @@ test("API index describes a read-only, keyless surface", async ({ request }) => 
   const body = await response.json();
   expect(body.data.readOnly).toBe(true);
   expect(body.data.authentication).toBe("none");
-  expect(body.data.endpoints.length).toBeGreaterThanOrEqual(11);
+  expect(body.data.endpoints.length).toBeGreaterThanOrEqual(13);
+  expect(body.data.entrypoints.atom).toContain("/atom.xml");
 });
 
 test("subject list paginates and hides internal columns", async ({ request }) => {
@@ -140,16 +141,54 @@ test("OpenAPI is 3.1 and covers every implemented path", async ({ request }) => 
     "/api/v1/subjects/{slug}",
     "/api/v1/resources",
     "/api/v1/resources/{slug}",
+    "/api/v1/papers",
+    "/api/v1/questions",
     "/api/v1/articles",
     "/api/v1/articles/{slug}",
     "/api/v1/profiles/{username}",
     "/api/v1/exams",
     "/api/v1/search",
+    "/api/v1/skills",
     "/llms.txt",
     "/feed.xml",
+    "/atom.xml",
   ]) {
     expect(body.paths[path], `OpenAPI documents ${path}`).toBeDefined();
   }
+});
+
+test("Atom feed and papers/questions API + Markdown routes work with cursor pagination", async ({
+  request,
+}) => {
+  const atomRes = await request.get("/atom.xml");
+  expect(atomRes.status()).toBe(200);
+  expect(atomRes.headers()["content-type"]).toContain("application/atom+xml");
+  expect(await atomRes.text()).toContain('<feed xmlns="http://www.w3.org/2005/Atom"');
+
+  const papersRes = await request.get("/api/v1/papers?subject=dbms");
+  expect(papersRes.status()).toBe(200);
+  const papersBody = await papersRes.json();
+  expect(Array.isArray(papersBody.data)).toBe(true);
+  expect("nextCursor" in papersBody.meta).toBe(true);
+
+  const qRes = await request.get("/api/v1/questions?subject=dbms&marks=10");
+  expect(qRes.status()).toBe(200);
+  const qBody = await qRes.json();
+  expect(Array.isArray(qBody.data)).toBe(true);
+  expect(qBody.data.length).toBeGreaterThan(0);
+
+  const mdSubj = await request.get("/subjects/dbms.md");
+  expect(mdSubj.status()).toBe(200);
+  expect(mdSubj.headers()["content-type"]).toContain("text/markdown");
+  expect(await mdSubj.text()).toContain("# Database Management Systems");
+
+  const mdLib = await request.get("/library/dbms-normalisation-cheatsheet.md");
+  expect(mdLib.status()).toBe(200);
+  expect(mdLib.headers()["content-type"]).toContain("text/markdown");
+
+  // Cron endpoint must fail closed without a Bearer CRON_SECRET.
+  const cronRes = await request.post("/api/internal/cron");
+  expect([401, 503]).toContain(cronRes.status());
 });
 
 test("RSS feed is a well-formed channel", async ({ request }) => {
@@ -218,7 +257,7 @@ test("modern MCP server/discover returns versions and cache hints", async ({
   ).toBe("blackstudy");
 });
 
-test("modern MCP tools/list exposes twelve read-only tools", async ({ request }) => {
+test("modern MCP tools/list exposes fifteen read-only tools", async ({ request }) => {
   const response = await request.post("/mcp", {
     headers: modernHeaders("tools/list"),
     data: {
@@ -231,7 +270,7 @@ test("modern MCP tools/list exposes twelve read-only tools", async ({ request })
   expect(response.status()).toBe(200);
 
   const body = await response.json();
-  expect(body.result.tools).toHaveLength(12);
+  expect(body.result.tools).toHaveLength(15);
   for (const tool of body.result.tools) {
     expect(tool.name).toBeTruthy();
     expect(tool.inputSchema.type).toBe("object");

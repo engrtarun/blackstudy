@@ -21,10 +21,22 @@ export const subjects = sqliteTable(
     /** Academic session this subject row describes, e.g. "2026-27". */
     academicYear: text("academic_year"),
     /**
-     * Editorial indexability switch. Defaults to true for existing rows; the
-     * admin can turn a thin/empty subject page off without deleting it.
+     * Editorial indexability switch. Kept in sync with `indexingStatus` so
+     * simple boolean callers continue to work without breaking queries.
      */
     indexable: integer("indexable", { mode: "boolean" }).notNull().default(true),
+    /**
+     * Rich indexability state for Smart Indexability Control (#4):
+     * - `indexable`: eligible and published to search engines & sitemap
+     * - `noindex`: kept live for students, excluded from search index
+     * - `temporarily_unavailable`: incomplete/updating, temporarily noindexed
+     * - `not_eligible`: thin or unverified subject held back automatically
+     */
+    indexingStatus: text("indexing_status", {
+      enum: ["indexable", "noindex", "temporarily_unavailable", "not_eligible"],
+    })
+      .notNull()
+      .default("indexable"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull().default(""),
   },
@@ -70,13 +82,27 @@ export const resources = sqliteTable(
       .notNull()
       .default("pending"),
     featured: integer("featured", { mode: "boolean" }).notNull().default(false),
+    /** Optional FK linking the resource to a structured syllabus unit. */
+    syllabusUnitId: text("syllabus_unit_id"),
     /**
      * Provenance. These fields answer "where did this come from?" and are
      * exposed by the public API. Missing values are never invented.
      */
     sourcePublisher: text("source_publisher"),
+    sourceInstitution: text("source_institution"),
     sourceAuthor: text("source_author"),
     licence: text("licence"),
+    copyrightStatus: text("copyright_status", {
+      enum: [
+        "open_licence",
+        "fair_reference",
+        "official_link_only",
+        "permission_granted",
+        "unknown",
+      ],
+    })
+      .notNull()
+      .default("unknown"),
     /**
      * Academic verification is deliberately separate from a working link:
      * a 200 response does not prove the PDF is the right university/year.
@@ -115,6 +141,7 @@ export const resources = sqliteTable(
     index("resources_university_idx").on(table.university),
     index("resources_verification_idx").on(table.verificationStatus),
     index("resources_review_idx").on(table.nextReviewAt),
+    index("resources_syllabus_unit_idx").on(table.syllabusUnitId),
   ],
 );
 
@@ -367,6 +394,32 @@ export const userSessions = sqliteTable(
 );
 
 /**
+ * Short-lived pending signups. Nothing here becomes a user until the emailed
+ * 6-digit code is verified. The password and code are stored as PBKDF2 hashes,
+ * never plain text, and expired rows are swept on the next signup attempt.
+ */
+export const signupChallenges = sqliteTable(
+  "signup_challenges",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    name: text("name").notNull(),
+    username: text("username").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    nextPath: text("next_path"),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("signup_challenges_email_idx").on(table.email),
+    index("signup_challenges_expires_idx").on(table.expiresAt),
+  ],
+);
+
+/**
  * Community-published articles written in safe Markdown (links, images, GIFs).
  * Slugs carry a UUID suffix so titles never collide and URLs are non-sequential.
  */
@@ -535,6 +588,10 @@ export const syllabusUnits = sqliteTable(
     title: text("title").notNull(),
     topics: text("topics").notNull().default("[]"),
     sourceUrl: text("source_url"),
+    effectiveFrom: text("effective_from"),
+    effectiveUntil: text("effective_until"),
+    changesFromPrevious: text("changes_from_previous"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     lastVerifiedAt: text("last_verified_at"),
     createdAt: text("created_at").notNull(),
   },
@@ -594,6 +651,116 @@ export const searchQueries = sqliteTable(
   ],
 );
 
+/**
+ * Exam-style solved question library (#13) mapped to subjects and syllabus units.
+ * Supports filtering by marks (2/5/10), year, and verification state.
+ */
+export const solvedQuestions = sqliteTable(
+  "solved_questions",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    subjectId: text("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "cascade" }),
+    syllabusUnitId: text("syllabus_unit_id").references(() => syllabusUnits.id, {
+      onDelete: "set null",
+    }),
+    academicYear: text("academic_year"),
+    examYear: integer("exam_year"),
+    marks: integer("marks").notNull().default(5),
+    difficulty: text("difficulty", { enum: ["easy", "medium", "hard"] })
+      .notNull()
+      .default("medium"),
+    question: text("question").notNull(),
+    answerMarkdown: text("answer_markdown").notNull(),
+    sourceLabel: text("source_label"),
+    sourceUrl: text("source_url"),
+    verifiedStatus: text("verified_status", {
+      enum: ["unverified", "community_reviewed", "verified"],
+    })
+      .notNull()
+      .default("community_reviewed"),
+    status: text("status", { enum: ["published", "draft", "archived"] })
+      .notNull()
+      .default("published"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("solved_questions_subject_idx").on(table.subjectId, table.examYear),
+    index("solved_questions_unit_idx").on(table.syllabusUnitId),
+    index("solved_questions_marks_idx").on(table.marks),
+    index("solved_questions_status_idx").on(table.status),
+  ],
+);
+
+/**
+ * Explicit Paper -> Solution mapping (#14) linking previous-year question papers
+ * in `resources` to official marking schemes, worked PDFs, or video walkthroughs.
+ */
+export const paperSolutions = sqliteTable(
+  "paper_solutions",
+  {
+    id: text("id").primaryKey(),
+    resourceId: text("resource_id")
+      .notNull()
+      .references(() => resources.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id")
+      .notNull()
+      .references(() => subjects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    solutionType: text("solution_type", {
+      enum: ["marking_scheme", "worked_pdf", "video_walkthrough", "community_notes"],
+    })
+      .notNull()
+      .default("worked_pdf"),
+    solutionUrl: text("solution_url").notNull(),
+    youtubeId: text("youtube_id"),
+    summary: text("summary"),
+    examYear: integer("exam_year"),
+    verifiedStatus: text("verified_status", {
+      enum: ["unverified", "verified", "official"],
+    })
+      .notNull()
+      .default("verified"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("paper_solutions_resource_idx").on(table.resourceId),
+    index("paper_solutions_subject_idx").on(table.subjectId, table.examYear),
+  ],
+);
+
+/**
+ * Daily crawler verification & self-audit aggregates (#2, #33).
+ * Never stores raw IP addresses or cookies; tracks daily bot-family status codes.
+ */
+export const crawlerDailyStats = sqliteTable(
+  "crawler_daily_stats",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    day: text("day").notNull(),
+    crawlerName: text("crawler_name").notNull(),
+    purpose: text("purpose").notNull(),
+    route: text("route").notNull(),
+    statusCode: integer("status_code").notNull().default(200),
+    verifiedByIp: integer("verified_by_ip", { mode: "boolean" }).notNull().default(false),
+    hits: integer("hits").notNull().default(1),
+    lastCheckedAt: text("last_checked_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("crawler_daily_unique").on(
+      table.day,
+      table.crawlerName,
+      table.route,
+      table.statusCode,
+    ),
+    index("crawler_daily_day_idx").on(table.day),
+  ],
+);
+
 export type Subject = typeof subjects.$inferSelect;
 export type Resource = typeof resources.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
@@ -613,3 +780,6 @@ export type MediaUploadRow = typeof mediaUploads.$inferSelect;
 export type SyllabusUnitRow = typeof syllabusUnits.$inferSelect;
 export type IndexNowQueueRow = typeof indexnowQueue.$inferSelect;
 export type SearchQueryRow = typeof searchQueries.$inferSelect;
+export type SolvedQuestionRow = typeof solvedQuestions.$inferSelect;
+export type PaperSolutionRow = typeof paperSolutions.$inferSelect;
+export type CrawlerDailyStatRow = typeof crawlerDailyStats.$inferSelect;

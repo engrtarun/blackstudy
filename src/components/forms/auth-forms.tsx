@@ -3,12 +3,17 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
-import { loginUser, signupUser } from "@/lib/actions/user-auth";
+import {
+  loginUser,
+  resendSignupOtp,
+  signupUser,
+  verifySignupOtp,
+} from "@/lib/actions/user-auth";
 import { idleState } from "@/lib/validation";
 import { parseGmailOrPhone } from "@/lib/validation/articles";
 import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
-import { TurnstileField } from "@/components/forms/turnstile-field";
+import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   google_unconfigured:
@@ -238,24 +243,39 @@ export function SignupForm({
   active?: boolean;
 }) {
   const [state, action, pending] = useActionState(signupUser, idleState);
+  const turnstileResetKey = useTurnstileResetKey(state);
   const [reveal, setReveal] = useState(false);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [usernameEdited, setUsernameEdited] = useState(false);
   const [contactValue, setContactValue] = useState("");
+  const [alertsEmail, setAlertsEmail] = useState("");
   const [passwordValue, setPasswordValue] = useState("");
   const [confirmPasswordValue, setConfirmPasswordValue] = useState("");
+  const [dismissedChallenge, setDismissedChallenge] = useState<string | null>(null);
 
   const contactTrimmed = contactValue.trim();
-  const clientContactInvalid =
-    contactTrimmed.length >= 6 && parseGmailOrPhone(contactTrimmed) === null;
+  const parsedContact = contactTrimmed ? parseGmailOrPhone(contactTrimmed) : null;
+  const clientContactInvalid = contactTrimmed.length >= 6 && parsedContact === null;
+  const phoneSignup = parsedContact?.kind === "phone";
+  const pendingChallenge = state.status === "otp" ? state.challengeId : undefined;
+
+  if (pendingChallenge && pendingChallenge !== dismissedChallenge) {
+    return (
+      <SignupOtpStep
+        challengeId={pendingChallenge}
+        maskedEmail={state.maskedEmail ?? "your Gmail"}
+        onStartOver={() => setDismissedChallenge(pendingChallenge)}
+      />
+    );
+  }
 
   return (
     <form action={action} className="relative space-y-2.5" aria-busy={pending}>
       <Honeypot />
       <input type="hidden" name="startedAt" value={startedAt} />
       <input type="hidden" name="next" value={nextPath} />
-      <FormMessage state={state} />
+      <FormMessage state={state.status === "otp" ? idleState : state} />
 
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <div>
@@ -340,6 +360,39 @@ export function SignupForm({
         <FieldError errors={state.errors} name="contact" id="signup-contact-error" />
       </div>
 
+      {phoneSignup ? (
+        <div>
+          <FieldLabel htmlFor="signup-alerts-email" active={active}>
+            Gmail for verification & alerts
+          </FieldLabel>
+          <input
+            id="signup-alerts-email"
+            name="alertsEmail"
+            type="email"
+            required
+            maxLength={120}
+            autoComplete="email"
+            value={alertsEmail}
+            onChange={(e) => setAlertsEmail(e.target.value)}
+            placeholder="name@gmail.com"
+            className="field auth-field"
+            aria-invalid={Boolean(state.errors?.alertsEmail) || undefined}
+            aria-describedby={
+              state.errors?.alertsEmail ? "signup-alerts-email-error" : undefined
+            }
+          />
+          <p className="mt-1 text-[0.6875rem] leading-relaxed text-muted/70">
+            Required for phone signups. We send your 6-digit code here; it also
+            receives new article emails. You can still sign in with your phone number.
+          </p>
+          <FieldError
+            errors={state.errors}
+            name="alertsEmail"
+            id="signup-alerts-email-error"
+          />
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <div>
           <FieldLabel htmlFor="signup-password" active={active}>
@@ -396,13 +449,13 @@ export function SignupForm({
         </div>
       </div>
 
-      <TurnstileField siteKey={siteKey} />
+      <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
       <SubmitButton
-        pendingLabel="Creating account…"
+        pendingLabel="Sending code…"
         className="h-[42px] w-full justify-center rounded-md font-semibold"
       >
-        <span>Create account</span>
+        <span>Send verification code</span>
         <ArrowRight className="size-4" aria-hidden />
       </SubmitButton>
 
@@ -428,5 +481,97 @@ export function SignupForm({
         )}
       </p>
     </form>
+  );
+}
+
+/**
+ * Step two of signup. The account does not exist yet; the server only holds a
+ * short-lived challenge keyed by this id. A wrong code increments the attempt
+ * count, and the challenge is thrown away after five misses.
+ */
+function SignupOtpStep({
+  challengeId,
+  maskedEmail,
+  onStartOver,
+}: {
+  challengeId: string;
+  maskedEmail: string;
+  onStartOver: () => void;
+}) {
+  const [state, action, pending] = useActionState(verifySignupOtp, idleState);
+  const [resendState, resendAction, resendPending] = useActionState(
+    resendSignupOtp,
+    idleState,
+  );
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="field-label mb-1 block text-[0.78rem]">Verify your Gmail</p>
+        <h2 className="font-serif text-[1.5rem] leading-[1.08] tracking-[-0.02em] text-paper">
+          Check your inbox
+        </h2>
+        <p className="mt-1 text-[0.875rem] leading-relaxed text-muted">
+          We sent a 6-digit code to{" "}
+          <span className="font-medium text-paper">{maskedEmail}</span>. It expires
+          in 10 minutes.
+        </p>
+      </div>
+
+      <FormMessage state={state} />
+
+      <form action={action} className="space-y-2.5" aria-busy={pending}>
+        <input type="hidden" name="challengeId" value={challengeId} />
+        <div>
+          <label htmlFor="signup-otp" className="field-label mb-1 block text-[0.78rem]">
+            6-digit code
+          </label>
+          <input
+            id="signup-otp"
+            name="code"
+            type="text"
+            required
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{6}"
+            minLength={6}
+            maxLength={6}
+            placeholder="123456"
+            className="field auth-field text-center font-mono text-lg tracking-[0.35em]"
+            aria-invalid={Boolean(state.errors?.code) || undefined}
+            aria-describedby={state.errors?.code ? "signup-otp-error" : undefined}
+          />
+          <FieldError errors={state.errors} name="code" id="signup-otp-error" />
+        </div>
+        <SubmitButton
+          pendingLabel="Verifying…"
+          className="h-[42px] w-full justify-center rounded-md font-semibold"
+        >
+          <span>Verify &amp; create account</span>
+          <ArrowRight className="size-4" aria-hidden />
+        </SubmitButton>
+      </form>
+
+      <div className="space-y-2 border-t border-line pt-3">
+        <FormMessage state={resendState} />
+        <form action={resendAction}>
+          <input type="hidden" name="challengeId" value={challengeId} />
+          <button
+            type="submit"
+            disabled={resendPending}
+            className="text-[0.8125rem] font-medium text-lime hover:underline disabled:opacity-60"
+          >
+            {resendPending ? "Sending a new code…" : "Resend code"}
+          </button>
+        </form>
+        <button
+          type="button"
+          onClick={onStartOver}
+          className="block text-[0.8125rem] text-muted hover:text-paper"
+        >
+          Use a different Gmail
+        </button>
+      </div>
+    </div>
   );
 }

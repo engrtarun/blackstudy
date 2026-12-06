@@ -4,6 +4,7 @@ import {
   apiOptions,
   apiRateLimit,
   intParam,
+  nextCursorFor,
   paginationParams,
   stringParam,
 } from "@/lib/api/response";
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
     programme: stringParam(searchParams, "programme", 80),
     university: stringParam(searchParams, "university", 120),
     academicYear: intParam(searchParams, "academicYear", { min: 2000, max: 2100 }),
+    unit: stringParam(searchParams, "unit", 80) ?? stringParam(searchParams, "chapter", 80),
     q: stringParam(searchParams, "q", 80),
     sort:
       sortRaw && SORTS.has(sortRaw as ResourceFilters["sort"])
@@ -46,6 +48,7 @@ export async function GET(request: Request) {
     page: result.page,
     pageCount: result.pageCount,
     pageSize: result.pageSize,
+    nextCursor: nextCursorFor(result.page, result.pageCount),
   });
 }
 

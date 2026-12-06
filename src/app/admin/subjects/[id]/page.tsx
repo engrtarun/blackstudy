@@ -1,10 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
 import { getSubjectForAdmin } from "@/db/admin-queries";
+import { getSubjectHubData } from "@/db/catalog-queries";
 import { getAdminSession } from "@/lib/security";
 import { deleteSubject, updateSubject } from "@/lib/actions/admin-subjects";
+import {
+  createSolvedQuestion,
+  createSyllabusUnit,
+  deleteSolvedQuestion,
+  deleteSyllabusUnit,
+} from "@/lib/actions/admin-academic";
+import { evaluateSubjectReadiness } from "@/lib/subject-readiness";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { invalidFieldsMessage, subjectFieldLabels } from "@/lib/validation/admin-catalog";
 import { formatDate, plural } from "@/lib/utils";
@@ -49,6 +58,21 @@ export default async function EditSubjectPage({
 
   const subject = await getSubjectForAdmin(id);
   if (!subject) redirect("/admin/subjects?error=missing");
+
+  const hubData = await getSubjectHubData(subject.slug);
+  const units = hubData?.syllabusUnits ?? [];
+  const questions = hubData?.solvedQuestions ?? [];
+  const verifiedCount = (hubData?.resources ?? []).filter(
+    (r) =>
+      r.verificationStatus === "source_verified" ||
+      r.verificationStatus === "academically_verified",
+  ).length;
+  const readiness = evaluateSubjectReadiness({
+    subject,
+    publishedResourceCount: hubData?.resources.length ?? 0,
+    verifiedResourceCount: verifiedCount,
+    syllabusUnitCount: units.length,
+  });
 
   return (
     <div className="space-y-8">
@@ -203,20 +227,56 @@ export default async function EditSubjectPage({
           />
         </div>
 
-        <label className="flex items-start gap-2.5">
+        <div className="rounded-lg border border-line bg-forest/35 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="field-label">Smart Indexability Control (#4)</p>
+              <p className="mt-1 text-xs text-muted">
+                Automatic readiness: <strong className="text-paper">{readiness.score}/{readiness.maxScore}</strong> checks passed · recommended:{" "}
+                <span className="font-mono text-lime">{readiness.recommendedStatus}</span>
+              </p>
+            </div>
+            <Badge tone={readiness.eligibleForIndex ? "lime" : "neutral"}>
+              {readiness.eligibleForIndex ? "Ready to index" : "Thin / review needed"}
+            </Badge>
+          </div>
+          <ul className="grid gap-1.5 text-xs sm:grid-cols-2">
+            {readiness.checks.map((chk) => (
+              <li key={chk.key} className="flex items-start gap-2 text-muted">
+                <span className={chk.passed ? "text-lime" : "text-[#e6b36a]"}>
+                  {chk.passed ? "✓" : "!"}
+                </span>
+                <span>
+                  <span className="text-paper/90">{chk.label}</span> — {chk.detail}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="pt-2">
+            <label htmlFor="subject-indexing-status" className="field-label mb-1.5 block">
+              Search indexing status
+            </label>
+            <select
+              id="subject-indexing-status"
+              name="indexingStatus"
+              defaultValue={subject.indexingStatus}
+              className="field"
+            >
+              <option value="indexable">Indexable — include in sitemap &amp; search results</option>
+              <option value="noindex">Noindex — live for students, excluded from search</option>
+              <option value="temporarily_unavailable">Temporarily unavailable — hold from index while updating</option>
+              <option value="not_eligible">Not eligible — too thin / missing verified context</option>
+            </select>
+          </div>
+        </div>
+
+        <label className="hidden">
           <input
             type="checkbox"
             name="indexable"
-            defaultChecked={subject.indexable}
-            className="mt-0.5 size-4 accent-lime"
+            defaultChecked={subject.indexingStatus === "indexable"}
+            readOnly
           />
-          <span>
-            <span className="field-label block">Let search engines index this subject</span>
-            <span className="mt-1 block text-sm text-muted">
-              Turn this off for an empty or unverified subject. The page stays live for
-              anyone with the link; it just leaves the sitemap and gets noindex.
-            </span>
-          </span>
         </label>
 
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
@@ -226,6 +286,170 @@ export default async function EditSubjectPage({
           </Link>
         </div>
       </form>
+
+      {/* Syllabus Units & Session Versioning (#7, #8) */}
+      <section className="rounded-lg border border-line bg-forest/30 p-5 space-y-6">
+        <div>
+          <p className="label text-muted/60">Syllabus Mapping &amp; Sessions</p>
+          <h2 className="mt-1 font-serif text-2xl text-paper">Syllabus units ({units.length})</h2>
+          <p className="mt-1 text-sm text-muted">
+            Add unit numbers, topics, effective dates, and syllabus diff notes vs the previous academic session.
+          </p>
+        </div>
+
+        {units.length > 0 ? (
+          <ul className="divide-y divide-line rounded border border-line bg-ink/40">
+            {units.map((u) => (
+              <li key={u.id} className="flex flex-wrap items-start justify-between gap-4 p-4">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <Badge tone="lime">Unit {u.unitNumber}</Badge>
+                    <Badge>{u.academicYear}</Badge>
+                    {u.effectiveFrom || u.effectiveUntil ? (
+                      <span className="text-muted">
+                        {u.effectiveFrom ?? "—"} → {u.effectiveUntil ?? "Present"}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="font-serif text-lg text-paper">{u.title}</p>
+                  {u.topics.length > 0 ? (
+                    <p className="text-xs text-muted">{u.topics.join(" · ")}</p>
+                  ) : null}
+                  {u.changesFromPrevious ? (
+                    <p className="text-xs text-lime/90">Changes: {u.changesFromPrevious}</p>
+                  ) : null}
+                </div>
+                <form action={deleteSyllabusUnit}>
+                  <input type="hidden" name="subjectId" value={subject.id} />
+                  <input type="hidden" name="unitId" value={u.id} />
+                  <Button type="submit" variant="ghost" size="sm" aria-label={`Delete Unit ${u.unitNumber}`}>
+                    <Trash2 className="size-4 text-muted" aria-hidden />
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <form action={createSyllabusUnit} className="space-y-4 border-t border-line pt-5">
+          <input type="hidden" name="subjectId" value={subject.id} />
+          <p className="field-label">Add or update syllabus unit</p>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="unit-year" className="field-label mb-1 block">Academic session</label>
+              <input id="unit-year" name="academicYear" type="text" required defaultValue={subject.academicYear ?? "2026-27"} className="field" />
+            </div>
+            <div>
+              <label htmlFor="unit-number" className="field-label mb-1 block">Unit number</label>
+              <input id="unit-number" name="unitNumber" type="number" min={1} max={30} required defaultValue={units.length + 1} className="field" />
+            </div>
+            <div>
+              <label htmlFor="unit-title" className="field-label mb-1 block">Unit title</label>
+              <input id="unit-title" name="title" type="text" required placeholder="Normalisation and Schema Design" className="field" />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="unit-topics" className="field-label mb-1 block">Topics (comma separated)</label>
+            <input id="unit-topics" name="topics" type="text" placeholder="1NF, 2NF, 3NF, BCNF, Functional dependencies" className="field" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="unit-from" className="field-label mb-1 block">Effective from</label>
+              <input id="unit-from" name="effectiveFrom" type="date" className="field" />
+            </div>
+            <div>
+              <label htmlFor="unit-until" className="field-label mb-1 block">Effective until</label>
+              <input id="unit-until" name="effectiveUntil" type="date" className="field" />
+            </div>
+            <div>
+              <label htmlFor="unit-source" className="field-label mb-1 block">Official source URL</label>
+              <input id="unit-source" name="sourceUrl" type="url" defaultValue={subject.syllabusUrl ?? ""} className="field" />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="unit-diff" className="field-label mb-1 block">Changes from previous session</label>
+            <input id="unit-diff" name="changesFromPrevious" type="text" placeholder="Added window-function coverage..." className="field" />
+          </div>
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="checkbox" name="isActive" defaultChecked className="size-4 accent-lime" />
+            Active current syllabus version
+          </label>
+          <Button type="submit" size="sm">Save unit</Button>
+        </form>
+      </section>
+
+      {/* Solved Questions Library (#13) */}
+      <section className="rounded-lg border border-line bg-forest/30 p-5 space-y-6">
+        <div>
+          <p className="label text-muted/60">Exam Prep</p>
+          <h2 className="mt-1 font-serif text-2xl text-paper">Solved questions ({questions.length})</h2>
+        </div>
+
+        {questions.length > 0 ? (
+          <ul className="divide-y divide-line rounded border border-line bg-ink/40">
+            {questions.map((q) => (
+              <li key={q.id} className="flex items-start justify-between gap-4 p-4">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <Badge tone="lime">{q.marks} marks</Badge>
+                    {q.examYear ? <Badge>{q.examYear}</Badge> : null}
+                    <Badge tone="quiet">{q.verifiedStatus}</Badge>
+                  </div>
+                  <p className="font-serif text-base text-paper">{q.question}</p>
+                </div>
+                <form action={deleteSolvedQuestion}>
+                  <input type="hidden" name="subjectId" value={subject.id} />
+                  <input type="hidden" name="questionId" value={q.id} />
+                  <Button type="submit" variant="ghost" size="sm" aria-label="Delete solved question">
+                    <Trash2 className="size-4 text-muted" aria-hidden />
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <form action={createSolvedQuestion} className="space-y-4 border-t border-line pt-5">
+          <input type="hidden" name="subjectId" value={subject.id} />
+          <p className="field-label">Add solved question</p>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div>
+              <label htmlFor="sq-marks" className="field-label mb-1 block">Marks</label>
+              <input id="sq-marks" name="marks" type="number" min={1} max={100} defaultValue={10} required className="field" />
+            </div>
+            <div>
+              <label htmlFor="sq-year" className="field-label mb-1 block">Exam year</label>
+              <input id="sq-year" name="examYear" type="number" min={1990} max={2100} defaultValue={2025} className="field" />
+            </div>
+            <div>
+              <label htmlFor="sq-diff" className="field-label mb-1 block">Difficulty</label>
+              <select id="sq-diff" name="difficulty" defaultValue="medium" className="field">
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="sq-unit" className="field-label mb-1 block">Syllabus unit</label>
+              <select id="sq-unit" name="syllabusUnitId" defaultValue="" className="field">
+                <option value="">General</option>
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>Unit {u.unitNumber}: {u.title}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="sq-question" className="field-label mb-1 block">Question</label>
+            <textarea id="sq-question" name="question" rows={2} required className="field resize-y" />
+          </div>
+          <div>
+            <label htmlFor="sq-answer" className="field-label mb-1 block">Worked answer (Markdown)</label>
+            <textarea id="sq-answer" name="answerMarkdown" rows={4} required className="field resize-y" />
+          </div>
+          <Button type="submit" size="sm">Add solved question</Button>
+        </form>
+      </section>
 
       <section className="rounded-lg border border-line bg-forest/30 p-5">
         <h2 className="font-serif text-xl text-paper">Delete this subject</h2>

@@ -12,7 +12,7 @@ import {
   hashIp,
   looksAutomated,
   rateLimit,
-  verifyTurnstile,
+  turnstileRejected,
 } from "@/lib/security";
 import { fieldErrors, type ActionState } from "@/lib/validation";
 import {
@@ -106,7 +106,7 @@ export async function postCommentOrReply(
   // the honeypot and the minimum fill time; requiring a second widget inside
   // every inline reply composer made replies fail when no token was mounted.
   const isReply = Boolean(input.parentId);
-  if (!isReply && !(await verifyTurnstile(formData.get("cf-turnstile-response"), ip))) {
+  if (!isReply && (await turnstileRejected(formData.get("cf-turnstile-response"), ip))) {
     return { status: "error", message: "The spam check did not pass. Please try again." };
   }
 

@@ -17,6 +17,14 @@ const LINK_STATUSES = [
   { value: "unavailable", label: "Unavailable" },
 ] as const;
 
+const COPYRIGHT_STATUSES = [
+  { value: "unknown", label: "Unknown — verify terms before quoting" },
+  { value: "open_licence", label: "Open licence (CC / Public domain / Open book)" },
+  { value: "fair_reference", label: "Fair academic reference & citation" },
+  { value: "official_link_only", label: "Official university / board link only" },
+  { value: "permission_granted", label: "Explicit permission recorded" },
+] as const;
+
 /**
  * Provenance fields shared by the create and edit resource screens. A working
  * link is not the same as a checked source, so verification and link status are
@@ -48,6 +56,20 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
           />
         </div>
         <div>
+          <label htmlFor="resource-source-institution" className="field-label mb-2 block">
+            Source institution <span className="text-muted/60">(optional)</span>
+          </label>
+          <input
+            id="resource-source-institution"
+            name="sourceInstitution"
+            type="text"
+            maxLength={160}
+            defaultValue={resource?.sourceInstitution ?? ""}
+            placeholder="Department, college, or board (e.g. IPU, CBSE, MIT)"
+            className="field"
+          />
+        </div>
+        <div>
           <label htmlFor="resource-source-author" className="field-label mb-2 block">
             Source author <span className="text-muted/60">(optional)</span>
           </label>
@@ -74,6 +96,23 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
             placeholder="CC BY 4.0, public domain, all rights reserved"
             className="field"
           />
+        </div>
+        <div>
+          <label htmlFor="resource-copyright-status" className="field-label mb-2 block">
+            Copyright status
+          </label>
+          <select
+            id="resource-copyright-status"
+            name="copyrightStatus"
+            defaultValue={resource?.copyrightStatus ?? "unknown"}
+            className="field"
+          >
+            {COPYRIGHT_STATUSES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div>
           <label htmlFor="resource-verification" className="field-label mb-2 block">

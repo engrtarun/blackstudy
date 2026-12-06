@@ -94,7 +94,7 @@ export function ReviewRotator({ items }: { items: ReviewEntry[] }) {
             key={review.id}
             aria-hidden={!active}
             inert={!active}
-            className="col-start-1 row-start-1 border-b border-line"
+            className="col-start-1 row-start-1"
             style={{
               opacity: active ? 1 : 0,
               transform: active ? "translateY(0)" : "translateY(10px)",

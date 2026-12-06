@@ -15,6 +15,7 @@ import {
 } from "./schema";
 import { parseTags } from "@/lib/utils";
 import { likePattern } from "@/lib/sql-like";
+import { lookupExactSynonyms } from "@/lib/search-intelligence";
 import { pickRealisticSeedAvatar } from "@/lib/avatars";
 
 export type CatalogResource = Omit<Resource, "tags"> & {
@@ -40,7 +41,7 @@ export type ResourceFilters = {
 
 export const PAGE_SIZE = 12;
 
-function toCatalog(row: { resource: Resource; subject: Subject }): CatalogResource {
+export function toCatalog(row: { resource: Resource; subject: Subject }): CatalogResource {
   return {
     ...row.resource,
     tags: parseTags(row.resource.tags),
@@ -50,20 +51,21 @@ function toCatalog(row: { resource: Resource; subject: Subject }): CatalogResour
 
 function searchCondition(q: string | undefined): SQL | undefined {
   if (!q) return undefined;
-  const term = likePattern(q);
-  // Subject name is included: typing "DBMS" must return the subject's
-  // resources even when no single title contains the acronym. Callers all
-  // inner-join subjects (listResources, search dialog), so the column is
-  // always in scope.
-  return or(
-    like(resources.title, term),
-    like(resources.description, term),
-    like(resources.tags, term),
-    like(resources.chapter, term),
-    like(resources.topic, term),
-    like(subjects.name, term),
-    like(subjects.code, term),
-  );
+  const synonyms = lookupExactSynonyms(q);
+  const terms = [likePattern(q), ...synonyms.slice(0, 2).map((s) => likePattern(s))];
+  const clauses: SQL[] = [];
+  for (const term of terms) {
+    clauses.push(
+      like(resources.title, term),
+      like(resources.description, term),
+      like(resources.tags, term),
+      like(resources.chapter, term),
+      like(resources.topic, term),
+      like(subjects.name, term),
+      like(subjects.code, term),
+    );
+  }
+  return or(...clauses);
 }
 
 function resourceConditions(filters: ResourceFilters) {

@@ -25,6 +25,7 @@ import {
   type ActionState,
 } from "@/lib/validation";
 import { slugify, youtubeId } from "@/lib/utils";
+import { queueIndexNow } from "@/lib/indexnow";
 
 const LOGIN_PATH = "/admin/login";
 
@@ -182,11 +183,17 @@ export async function decideContribution(formData: FormData) {
     redirect("/admin/contributions?error=save");
   }
 
+  await queueIndexNow([`/library/${slug}`, `/subjects/${subject.slug}`], "published").catch(
+    () => undefined,
+  );
+
   revalidatePath("/");
   revalidatePath("/library");
+  revalidatePath("/sitemap.xml");
   revalidatePath("/admin/contributions");
   revalidatePath("/admin");
   revalidatePath(`/library/${slug}`);
+  revalidatePath(`/subjects/${subject.slug}`);
   redirect("/admin/contributions?done=approved");
 }
 

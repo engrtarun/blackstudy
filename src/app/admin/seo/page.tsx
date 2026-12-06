@@ -8,9 +8,16 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { getSeoHealth } from "@/db/seo-queries";
-import { checkResourceLinksAction, flushIndexNowAction } from "@/lib/actions/admin-seo";
+import {
+  checkResourceLinksAction,
+  flushIndexNowAction,
+  pruneTelemetryAction,
+  runCrawlerSelfAuditAction,
+} from "@/lib/actions/admin-seo";
+import { OFFICIAL_CRAWLER_FEEDS } from "@/lib/crawler-verification";
 import { indexNowKey } from "@/lib/indexnow";
 import { getAdminSession } from "@/lib/security";
+import { CRAWLER_REGISTRY } from "@/lib/seo/site";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/utils";
 
@@ -64,11 +71,11 @@ export default async function AdminSeoPage({
         </p>
       </div>
 
-      {done === "sent" || done === "links" ? (
+      {done === "sent" || done === "links" || done === "audit" || done === "pruned" ? (
         <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
           {message ??
-            (done === "links" ? "Link check finished." : "IndexNow accepted the batch.")}
+            (done === "links" ? "Link check finished." : "Operation completed.")}
         </div>
       ) : null}
       {error ? (
@@ -246,6 +253,178 @@ export default async function AdminSeoPage({
         )}
       </section>
 
+      <section className="rounded-lg border border-line bg-forest/40 p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="font-serif text-xl text-paper">Crawler access &amp; AI policy (#1, #2)</h2>
+            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
+              Search crawlers and user-triggered fetchers stay separated from model-training bots.
+              Run a live self-audit to verify HTTP 200 status and content-type across public routes.
+            </p>
+          </div>
+          <form action={runCrawlerSelfAuditAction}>
+            <Button type="submit" size="sm">
+              <RefreshCw className="size-3.5" aria-hidden />
+              Run self-audit
+            </Button>
+          </form>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-line text-muted">
+                <th className="py-2 pr-4 font-medium">Crawler</th>
+                <th className="py-2 pr-4 font-medium">Owner</th>
+                <th className="py-2 pr-4 font-medium">Purpose</th>
+                <th className="py-2 pr-4 font-medium">Robots policy</th>
+                <th className="py-2 font-medium">Official IP feed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CRAWLER_REGISTRY.map((c) => {
+                const feed = OFFICIAL_CRAWLER_FEEDS.find((f) => f.crawlerName === c.userAgent);
+                return (
+                  <tr key={c.userAgent} className="border-b border-line/60">
+                    <td className="py-2 pr-4 font-mono text-paper">{c.userAgent}</td>
+                    <td className="py-2 pr-4 text-muted">{c.owner}</td>
+                    <td className="py-2 pr-4 text-muted">{c.purpose}</td>
+                    <td className="py-2 pr-4">
+                      <span className={c.policy === "allow" ? "text-lime" : "text-[#e6b36a]"}>
+                        {c.policy === "env" ? "disallow (opt-in env)" : "allow"}
+                      </span>
+                    </td>
+                    <td className="py-2 text-muted">
+                      {feed ? (
+                        <a
+                          href={feed.ipFeedUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline hover:text-paper"
+                        >
+                          CIDR JSON ↗
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {health.crawlerStats.length > 0 ? (
+          <div className="border-t border-line pt-4">
+            <p className="label text-muted mb-2">Recent self-audit checks</p>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+              {health.crawlerStats.slice(0, 9).map((st) => (
+                <div key={`${st.day}-${st.crawlerName}-${st.route}`} className="flex items-center justify-between rounded border border-line bg-ink/50 px-3 py-2">
+                  <span className="truncate font-mono text-paper">{st.route}</span>
+                  <span className={st.statusCode === 200 ? "text-lime" : "text-[#e6b36a]"}>
+                    HTTP {st.statusCode}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="rounded-lg border border-line bg-forest/40 p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="font-serif text-xl text-paper">Search analytics &amp; content gaps (#29)</h2>
+            <p className="mt-1 text-sm text-muted">
+              Privacy-safe anonymous query counts (last 30 days):{" "}
+              <strong className="text-paper">{health.searchAnalytics.totalLogged}</strong> searches ·{" "}
+              <strong className="text-[#e6b36a]">{health.searchAnalytics.zeroResultCount}</strong> zero-result queries.
+            </p>
+          </div>
+          <form action={pruneTelemetryAction}>
+            <Button type="submit" variant="outline" size="sm">
+              Prune &gt;90d logs
+            </Button>
+          </form>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <div>
+            <p className="label text-muted mb-2">Top queries</p>
+            {health.searchAnalytics.topQueries.length > 0 ? (
+              <ul className="divide-y divide-line/60 border-y border-line/60 text-xs">
+                {health.searchAnalytics.topQueries.map((item) => (
+                  <li key={item.query} className="flex items-center justify-between py-2">
+                    <span className="font-mono text-paper">{item.query}</span>
+                    <span className="text-muted">
+                      {item.searches}× · avg {item.avgResults} results
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">No logged searches in the last 30 days.</p>
+            )}
+          </div>
+          <div>
+            <p className="label text-muted mb-2">Zero-result gaps (content to add)</p>
+            {health.searchAnalytics.zeroResultGaps.length > 0 ? (
+              <ul className="divide-y divide-line/60 border-y border-line/60 text-xs">
+                {health.searchAnalytics.zeroResultGaps.map((item) => (
+                  <li key={item.query} className="flex items-center justify-between py-2">
+                    <span className="font-mono text-[#e6b36a]">{item.query}</span>
+                    <span className="text-muted">{item.searches}× missed</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">No zero-result gaps logged.</p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="rounded-lg border border-line bg-forest/40 p-5 space-y-4">
+        <h2 className="font-serif text-xl text-paper">Freshness &amp; expiry alerts (#16)</h2>
+        <div className="grid gap-6 md:grid-cols-2 text-xs">
+          <div>
+            <p className="label text-muted mb-2">Expired syllabus windows</p>
+            {health.freshnessAlerts.expiredSyllabusUnits.length > 0 ? (
+              <ul className="space-y-1.5 text-[#e6b36a]">
+                {health.freshnessAlerts.expiredSyllabusUnits.map((u) => (
+                  <li key={`${u.subjectSlug}-${u.academicYear}`}>
+                    <Link href={`/subjects/${u.subjectSlug}`} className="underline">
+                      {u.subjectName}
+                    </Link>{" "}
+                    ({u.academicYear}, ended {u.effectiveUntil})
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">All syllabus effective windows are current.</p>
+            )}
+          </div>
+          <div>
+            <p className="label text-muted mb-2">Completed exam sessions to archive or update</p>
+            {health.freshnessAlerts.pastExamSessions.length > 0 ? (
+              <ul className="space-y-1.5 text-[#e6b36a]">
+                {health.freshnessAlerts.pastExamSessions.map((s) => (
+                  <li key={s.id}>
+                    <Link href="/admin/exams" className="underline">
+                      {s.programme} · {s.label}
+                    </Link>{" "}
+                    (last paper {s.lastDate})
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted">No past exam sessions pending update.</p>
+            )}
+          </div>
+        </div>
+      </section>
+
       <section className="rounded-lg border border-line bg-forest/40 p-5">
         <h2 className="font-serif text-xl text-paper">Machine-readable endpoints</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -256,6 +435,7 @@ export default async function AdminSeoPage({
             { href: "/openapi.json", label: "OpenAPI 3.1" },
             { href: "/api-docs", label: "API docs" },
             { href: "/feed.xml", label: "RSS feed" },
+            { href: "/atom.xml", label: "Atom feed" },
             { href: "/mcp", label: "MCP endpoint" },
           ].map((endpoint) => (
             <Link

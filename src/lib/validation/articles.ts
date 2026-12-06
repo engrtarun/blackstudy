@@ -133,13 +133,48 @@ export const signupSchema = z
       .min(8, "Password needs at least 8 characters.")
       .max(128, "Password must be under 128 characters."),
     confirmPassword: z.string().min(1, "Confirm your password."),
+    // Phone sign-ups use this Gmail for the verification code, article drop
+    // alerts, and as a second way to sign in later.
+    alertsEmail: z
+      .string()
+      .trim()
+      .max(120, "Email is too long.")
+      .optional()
+      .transform((v) => (v ? v.toLowerCase() : ""))
+      .refine(
+        (v) => !v || parseGmailOrPhone(v)?.kind === "email",
+        "Use a @gmail.com address or leave this blank.",
+      ),
     next: z.string().max(200).optional(),
   })
   .extend(spamFields)
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match.",
     path: ["confirmPassword"],
+  })
+  .superRefine((data, ctx) => {
+    // A phone number cannot receive a free OTP (SMS costs money), so the
+    // account is verified through this Gmail instead.
+    if (parseGmailOrPhone(data.contact)?.kind === "phone" && !data.alertsEmail) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["alertsEmail"],
+        message: "Add a Gmail address to verify your account.",
+      });
+    }
   });
+
+export const signupOtpSchema = z.object({
+  challengeId: uuid,
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit code from the email."),
+});
+
+export const signupChallengeSchema = z.object({
+  challengeId: uuid,
+});
 
 export const loginSchema = z.object({
   identifier: z
@@ -308,6 +343,17 @@ export const profileUpdateSchema = z.object({
     .max(50, "Display name must be under 50 characters.")
     .transform((v) => v.replace(controlCharacters, "")),
   username: usernameSchema.optional(),
+  // Private drop-alert address. Phone accounts start with no email.
+  email: z
+    .string()
+    .trim()
+    .max(120, "Email is too long.")
+    .optional()
+    .transform((v) => (v ? v.toLowerCase() : ""))
+    .refine(
+      (v) => !v || parseGmailOrPhone(v)?.kind === "email",
+      "Use a @gmail.com address or leave this blank.",
+    ),
   bio: z
     .string()
     .trim()

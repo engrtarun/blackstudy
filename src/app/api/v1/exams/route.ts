@@ -1,12 +1,11 @@
-import { cbseExamSession, examDocuments, examSessions } from "@/data/exams";
+import { getExamData } from "@/db/site-queries";
 import { apiJson, apiOptions, apiRateLimit, stringParam } from "@/lib/api/response";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Exam dates come from `src/data/exams.ts`, which records the official source
- * and the date each sheet was checked. The API never invents a date that is
- * not in that file.
+ * Exam dates read from D1 (`getExamData()`) combined with verified CBSE sheets.
+ * Only dates recorded from an official date sheet are returned.
  */
 export async function GET(request: Request) {
   const limited = await apiRateLimit("api:v1:exams");
@@ -14,16 +13,22 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const programme = stringParam(searchParams, "programme", 80)?.toLowerCase();
+  const { sessions: liveSessions, documents } = await getExamData();
 
-  const sessions = [...examSessions, cbseExamSession]
-    .filter((session) => !programme || session.programme.toLowerCase() === programme)
+  const sessions = liveSessions
+    .filter(
+      (session) =>
+        !programme ||
+        session.programme.toLowerCase() === programme ||
+        session.programme.toLowerCase().includes(programme),
+    )
     .map((session) => ({
       id: session.id,
       programme: session.programme,
       semester: session.semester,
       label: session.label,
       timeZone: session.timeZone,
-      documents: examDocuments.filter((document) => document.id === session.id),
+      documents: documents.filter((document) => document.id === session.id),
       papers: session.papers.map((paper) => ({
         code: paper.code,
         subject: paper.subject,

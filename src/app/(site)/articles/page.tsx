@@ -472,13 +472,7 @@ export default async function ArticlesPage({
             </nav>
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-forest/35 px-6 py-6">
-            <div>
-              <p className="eyebrow">Student publishing</p>
-              <p className="mt-1 font-serif text-xl text-paper">
-                Publish a clean diagram, solved sheet or concept guide under your own profile.
-              </p>
-            </div>
+          <div className="flex justify-end">
             <Link
               href={user ? "/write" : "/signup?next=/write"}
               className={buttonStyles({ variant: "primary", size: "sm" })}

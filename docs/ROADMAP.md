@@ -22,19 +22,19 @@ Live: <https://blackstudy.pages.dev>
 
 ## v0.2 — Library quality
 
-- [ ] Course/programme model, not only semester integers
-- [ ] Subject pages with chapter outlines
-- [ ] Better search ranking and keyboard command palette
-- [ ] Duplicate-link detection
-- [ ] Sitemap, structured data, and share cards
-- [ ] Accessibility audit at 390px and keyboard-only
+- [x] Course/programme model, not only semester integers
+- [x] Subject pages with chapter outlines & syllabus versioning
+- [x] Better search ranking and keyboard command palette
+- [x] Duplicate-link detection
+- [x] Sitemap, structured data, and dynamic `/api/og` share cards
+- [ ] Accessibility audit at 390px and keyboard-only (automated Playwright coverage added; manual VoiceOver/NVDA pass tracked in `docs/CONTINUATION-GUIDE.md`)
 
 ## v0.3 — Community
 
 - [ ] Public review queue with a moderation SLA
-- [ ] Contributor credit pages
+- [x] Contributor credit pages (`/u/[username]` DP, bio, articles, comments & reviews)
 - [ ] "Request this subject" workflow
-- [ ] Weekly catalog health check (broken links)
+- [x] Weekly catalog health check (broken links + Cron webhook `/api/internal/cron`)
 - [x] Turnstile enforced in production
 
 ## v1.0 — Launch

@@ -11,5 +11,11 @@ INDEXNOW_KEY=
 AI_TRAINING_CRAWLERS=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# Drop email transport. Use one provider; Brevo/SendGrid accept a verified
+# Gmail sender without owning a domain.
+EMAIL_PROVIDER=
 RESEND_API_KEY=
-EMAIL_FROM=
+BREVO_API_KEY=
+SENDGRID_API_KEY=
+SMTP2GO_API_KEY=
+EMAIL_FROM=BlackStudy <you@gmail.com>

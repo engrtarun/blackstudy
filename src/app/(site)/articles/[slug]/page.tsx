@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   Clock,
   Edit3,
   Layers,
@@ -31,7 +32,6 @@ import type { ThreadViewer } from "@/components/discussions/thread-tree";
 import { ArticleToc } from "@/components/article/article-toc";
 import { ReadingProgress } from "@/components/article/reading-progress";
 import { FollowButton } from "@/components/profile/follow-button";
-import { ShareProfileButton } from "@/components/profile/share-profile-button";
 import { TiptapRenderer } from "@/components/tiptap-renderer";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
@@ -215,9 +215,6 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {article.status === "published" ? (
-              <ShareProfileButton path={`/articles/${article.slug}`} label="Share" />
-            ) : null}
             {isAuthor ? (
               <Link
                 href={`/write?edit=${article.id}`}
@@ -276,7 +273,7 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
               </p>
             ) : null}
 
-            <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-y border-line py-4">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-y border-line py-3">
               <Link
                 href={`/u/${article.author.username}`}
                 className="group flex items-center gap-3.5"
@@ -324,86 +321,74 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
               </div>
             </div>
 
-            {article.status === "published" ? (
-              <ArticleActionPills
-                articleId={article.id}
-                slug={article.slug}
-                title={article.title}
-                subjectName={article.subject?.name ?? "Study Guide"}
-                subjectCode={article.subject?.code ?? "General"}
-                commentCount={commentThread.totalCount}
-                repostCount={article.repostCount}
-                viewerReposted={article.viewerReposted}
-                viewerSignedIn={Boolean(user)}
-                pathname={`/articles/${article.slug}`}
-                commentsHref="#discussion"
-                showLabels
-                className="mt-4"
-              />
-            ) : null}
           </header>
 
           {seriesParts.length > 0 && article.seriesTitle ? (
-            <section
-              aria-label="Article series navigation"
-              className="mx-auto mt-8 max-w-3xl rounded-lg border border-line bg-forest/45 p-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <div className="flex items-center gap-2">
-                  <Layers className="size-4 text-lime" aria-hidden />
-                  <p className="eyebrow text-lime">Series · {article.seriesTitle}</p>
-                </div>
-                <span className="label text-muted">
-                  Part {currentSeriesIndex >= 0 ? currentSeriesIndex + 1 : article.seriesOrder ?? 1} of {seriesParts.length}
-                </span>
-              </div>
-              <ol className="mt-3 space-y-1.5">
-                {seriesParts.map((part, idx) => {
-                  const current = part.id === article.id;
-                  return (
-                    <li key={part.id}>
-                      <Link
-                        href={`/articles/${part.slug}`}
-                        aria-current={current ? "page" : undefined}
-                        className={cn(
-                          "flex items-center justify-between gap-3 rounded-sm px-3 py-2 text-sm transition-colors",
-                          current
-                            ? "bg-card font-medium text-lime"
-                            : "text-paper/85 hover:bg-card/50 hover:text-paper",
-                        )}
-                      >
-                        <span className="truncate">
-                          <span className="label mr-2 text-muted">
-                            Part {part.seriesOrder ?? idx + 1}
+            <section aria-label="Article series navigation" className="mx-auto mt-5 max-w-3xl">
+              <details className="group rounded-sm border border-line bg-forest/45 px-4 py-3">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm marker:hidden">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Layers className="size-4 shrink-0 text-lime" aria-hidden />
+                    <span className="truncate text-paper">
+                      Series · {article.seriesTitle}
+                    </span>
+                  </span>
+                  <span className="label shrink-0 text-muted">
+                    Part {currentSeriesIndex >= 0 ? currentSeriesIndex + 1 : article.seriesOrder ?? 1} of {seriesParts.length}
+                  </span>
+                  <ChevronDown
+                    className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
+                <ol className="mt-3 space-y-1.5 border-t border-line pt-3">
+                  {seriesParts.map((part, idx) => {
+                    const current = part.id === article.id;
+                    return (
+                      <li key={part.id}>
+                        <Link
+                          href={`/articles/${part.slug}`}
+                          aria-current={current ? "page" : undefined}
+                          className={cn(
+                            "flex items-center justify-between gap-3 rounded-sm px-3 py-2 text-sm transition-colors",
+                            current
+                              ? "bg-card font-medium text-lime"
+                              : "text-paper/85 hover:bg-card/50 hover:text-paper",
+                          )}
+                        >
+                          <span className="truncate">
+                            <span className="label mr-2 text-muted">
+                              Part {part.seriesOrder ?? idx + 1}
+                            </span>
+                            {part.title}
                           </span>
-                          {part.title}
-                        </span>
-                        {current ? (
-                          <span className="label shrink-0 text-lime">Reading</span>
-                        ) : null}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ol>
+                          {current ? (
+                            <span className="label shrink-0 text-lime">Reading</span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </details>
             </section>
           ) : null}
 
           {coverSrc ? (
-            <figure className="mx-auto mt-9 max-w-4xl overflow-hidden rounded-lg border border-line bg-forest/45">
+            <figure className="mx-auto mt-6 max-w-3xl overflow-hidden rounded-lg border border-line bg-forest/45">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={coverSrc}
                 alt={article.title}
-                className="max-h-[520px] w-full bg-ink/40 object-contain"
+                className="max-h-72 w-full bg-ink/40 object-contain"
               />
             </figure>
           ) : null}
 
           <div
             className={cn(
-              "mx-auto mt-10",
-              hasToc
+              "mx-auto mt-8",
+              article.status === "published" || hasToc
                 ? "max-w-3xl xl:grid xl:max-w-5xl xl:grid-cols-[minmax(0,720px)_240px] xl:justify-between xl:gap-12"
                 : "max-w-3xl",
             )}
@@ -411,9 +396,35 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
             <div className="min-w-0">
               {hasToc ? <ArticleToc headings={headings} variant="mobile" /> : null}
               <TiptapRenderer contentJson={article.contentJson} fallbackMarkdown={article.content} />
+              {article.status === "published" ? (
+                <ArticleActionPills
+                  articleId={article.id}
+                  slug={article.slug}
+                  title={article.title}
+                  subjectName={article.subject?.name ?? "Study Guide"}
+                  subjectCode={article.subject?.code ?? "General"}
+                  commentCount={commentThread.totalCount}
+                  repostCount={article.repostCount}
+                  viewerReposted={article.viewerReposted}
+                  viewerSignedIn={Boolean(user)}
+                  pathname={`/articles/${article.slug}`}
+                  commentsHref="#discussion"
+                  showLabels
+                  className="mt-8 border-t border-line pt-5"
+                />
+              ) : null}
             </div>
 
-            {hasToc ? <ArticleToc headings={headings} variant="desktop" /> : null}
+            {article.status === "published" || hasToc ? (
+              <div className="mt-8 min-w-0 xl:mt-0 xl:self-start">
+                <div className="space-y-6 xl:sticky xl:top-24">
+                  {article.status === "published" ? (
+                    <ArticleShareBar path={`/articles/${article.slug}`} title={article.title} />
+                  ) : null}
+                  {hasToc ? <ArticleToc headings={headings} variant="desktop" /> : null}
+                </div>
+              </div>
+            ) : null}
           </div>
         </article>
 
@@ -451,10 +462,6 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
                 </Link>
               ) : null}
             </nav>
-          ) : null}
-
-          {article.status === "published" ? (
-            <ArticleShareBar path={`/articles/${article.slug}`} title={article.title} />
           ) : null}
 
           <section

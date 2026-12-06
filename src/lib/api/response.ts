@@ -130,8 +130,28 @@ export function stringParam(
   return raw.slice(0, maxLength);
 }
 
+export function decodeCursorPage(cursor: string | null): number | undefined {
+  if (!cursor) return undefined;
+  try {
+    const raw = Buffer.from(cursor, "base64url").toString("utf8");
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 10_000) {
+      return parsed;
+    }
+  } catch {
+    // Ignore malformed cursor and fall back to page=1.
+  }
+  return undefined;
+}
+
+export function nextCursorFor(page: number, pageCount: number): string | null {
+  return page < pageCount ? Buffer.from(String(page + 1)).toString("base64url") : null;
+}
+
 export function paginationParams(params: URLSearchParams) {
-  const page = Math.max(1, intParam(params, "page", { min: 1, max: 10_000 }) ?? 1);
+  const cursorPage = decodeCursorPage(params.get("cursor"));
+  const page =
+    cursorPage ?? Math.max(1, intParam(params, "page", { min: 1, max: 10_000 }) ?? 1);
   const pageSize = Math.min(
     100,
     Math.max(1, intParam(params, "pageSize", { min: 1, max: 100 }) ?? 20),

@@ -1,9 +1,23 @@
 import "server-only";
 import { and, asc, desc, eq, like, or, sql } from "drizzle-orm";
 import { getDb } from "./index";
-import { resources, subjects, syllabusUnits, type Subject } from "./schema";
+import {
+  articles,
+  paperSolutions,
+  resources,
+  solvedQuestions,
+  subjects,
+  syllabusUnits,
+  users,
+  type PaperSolutionRow,
+  type SolvedQuestionRow,
+  type Subject,
+  type SyllabusUnitRow,
+} from "./schema";
+import { toCatalog, type CatalogResource } from "./queries";
 import { programmeSlug } from "@/lib/courses";
 import { likePattern } from "@/lib/sql-like";
+import { parseTags } from "@/lib/utils";
 
 export type SubjectWithCount = Subject & { resourceCount: number };
 
@@ -316,12 +330,263 @@ export async function listPublicSubjects(filters: PublicSubjectFilters = {}) {
   };
 }
 
-/** Syllabus units for one subject, newest academic year first. */
+/** Syllabus units for one subject, active + newest academic year first. */
 export async function getSyllabusUnits(subjectId: string) {
   const db = await getDb();
   return db
     .select()
     .from(syllabusUnits)
     .where(eq(syllabusUnits.subjectId, subjectId))
-    .orderBy(desc(syllabusUnits.academicYear), asc(syllabusUnits.unitNumber));
+    .orderBy(
+      desc(syllabusUnits.isActive),
+      desc(syllabusUnits.academicYear),
+      asc(syllabusUnits.unitNumber),
+    );
+}
+
+export type HydratedSyllabusUnit = Omit<SyllabusUnitRow, "topics"> & {
+  topics: string[];
+};
+
+export async function getPaperSolutionsForResource(
+  resourceId: string,
+): Promise<PaperSolutionRow[]> {
+  const db = await getDb();
+  return db
+    .select()
+    .from(paperSolutions)
+    .where(eq(paperSolutions.resourceId, resourceId))
+    .orderBy(desc(paperSolutions.examYear), desc(paperSolutions.createdAt));
+}
+
+export async function getSubjectHubData(slug: string) {
+  const db = await getDb();
+  const [subject] = await db
+    .select()
+    .from(subjects)
+    .where(eq(subjects.slug, slug))
+    .limit(1);
+  if (!subject) return null;
+
+  const [
+    resourceRows,
+    unitRows,
+    questionRows,
+    solutionRows,
+    articleRows,
+    siblingRows,
+  ] = await Promise.all([
+    db
+      .select({ resource: resources, subject: subjects })
+      .from(resources)
+      .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+      .where(and(eq(resources.subjectId, subject.id), eq(resources.status, "published")))
+      .orderBy(desc(resources.featured), desc(resources.createdAt)),
+    getSyllabusUnits(subject.id),
+    db
+      .select()
+      .from(solvedQuestions)
+      .where(and(eq(solvedQuestions.subjectId, subject.id), eq(solvedQuestions.status, "published")))
+      .orderBy(desc(solvedQuestions.examYear), asc(solvedQuestions.marks), desc(solvedQuestions.createdAt)),
+    db
+      .select()
+      .from(paperSolutions)
+      .where(eq(paperSolutions.subjectId, subject.id))
+      .orderBy(desc(paperSolutions.examYear), desc(paperSolutions.createdAt)),
+    db
+      .select({
+        id: articles.id,
+        slug: articles.slug,
+        title: articles.title,
+        summary: articles.summary,
+        coverImageUrl: articles.coverImageUrl,
+        publishedAt: articles.publishedAt,
+        createdAt: articles.createdAt,
+        authorName: users.name,
+        authorUsername: users.username,
+        authorAvatarUrl: users.avatarUrl,
+        authorVerifiedBadge: users.verifiedBadge,
+      })
+      .from(articles)
+      .innerJoin(users, eq(articles.authorId, users.id))
+      .where(and(eq(articles.subjectId, subject.id), eq(articles.status, "published")))
+      .orderBy(desc(sql`coalesce(${articles.publishedAt}, ${articles.createdAt})`))
+      .limit(12),
+    db
+      .select({
+        slug: subjects.slug,
+        name: subjects.name,
+        code: subjects.code,
+        semester: subjects.semester,
+      })
+      .from(subjects)
+      .where(eq(subjects.programme, subject.programme))
+      .orderBy(asc(subjects.semester), asc(subjects.name)),
+  ]);
+
+  const idx = siblingRows.findIndex((s) => s.slug === subject.slug);
+  const adjacentSubjects = {
+    prev: idx > 0 ? siblingRows[idx - 1] : null,
+    next: idx >= 0 && idx < siblingRows.length - 1 ? siblingRows[idx + 1] : null,
+  };
+
+  const hydratedUnits: HydratedSyllabusUnit[] = unitRows.map((u) => ({
+    ...u,
+    topics: parseTags(u.topics),
+  }));
+
+  const solutionsByResource: Record<string, PaperSolutionRow[]> = {};
+  for (const sol of solutionRows) {
+    (solutionsByResource[sol.resourceId] ??= []).push(sol);
+  }
+
+  return {
+    subject,
+    resources: resourceRows.map(toCatalog) as CatalogResource[],
+    syllabusUnits: hydratedUnits,
+    solvedQuestions: questionRows as SolvedQuestionRow[],
+    solutionsByResource,
+    relatedArticles: articleRows.map((a) => ({
+      ...a,
+      authorVerifiedBadge: a.authorVerifiedBadge === 1,
+    })),
+    adjacentSubjects,
+  };
+}
+
+export async function listPublicPapersWithSolutions(filters: {
+  subject?: string;
+  programme?: string;
+  university?: string;
+  examYear?: number;
+  page?: number;
+  pageSize?: number;
+} = {}) {
+  const db = await getDb();
+  const pageSize = Math.min(Math.max(filters.pageSize ?? 20, 1), 100);
+  const page = Math.max(1, filters.page ?? 1);
+  const conditions = [eq(resources.kind, "paper"), eq(resources.status, "published")];
+  if (filters.subject) conditions.push(eq(subjects.slug, filters.subject));
+  if (filters.programme) conditions.push(eq(subjects.programme, filters.programme));
+  if (filters.university) {
+    const m = or(eq(resources.university, filters.university), eq(subjects.university, filters.university));
+    if (m) conditions.push(m);
+  }
+  if (filters.examYear) conditions.push(eq(resources.academicYear, filters.examYear));
+  const where = and(...conditions);
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(where);
+  const total = Number(countRow?.count ?? 0);
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, pageCount);
+
+  const paperRows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(where)
+    .orderBy(desc(resources.academicYear), desc(resources.createdAt))
+    .limit(pageSize)
+    .offset((safePage - 1) * pageSize);
+
+  const paperIds = paperRows.map((r) => r.resource.id);
+  const solRows =
+    paperIds.length > 0
+      ? await db
+          .select()
+          .from(paperSolutions)
+          .where(sql`${paperSolutions.resourceId} IN (${sql.join(paperIds.map((id) => sql`${id}`), sql`, `)})`)
+      : [];
+
+  const solMap = new Map<string, PaperSolutionRow[]>();
+  for (const s of solRows) {
+    const arr = solMap.get(s.resourceId) ?? [];
+    arr.push(s);
+    solMap.set(s.resourceId, arr);
+  }
+
+  return {
+    items: paperRows.map((r) => ({
+      paper: toCatalog(r),
+      solutions: solMap.get(r.resource.id) ?? [],
+    })),
+    total,
+    page: safePage,
+    pageCount,
+    pageSize,
+  };
+}
+
+export async function listPublicSolvedQuestions(filters: {
+  subject?: string;
+  programme?: string;
+  marks?: number;
+  examYear?: number;
+  unitId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+} = {}) {
+  const db = await getDb();
+  const pageSize = Math.min(Math.max(filters.pageSize ?? 20, 1), 100);
+  const page = Math.max(1, filters.page ?? 1);
+  const conditions = [eq(solvedQuestions.status, "published")];
+  if (filters.subject) conditions.push(eq(subjects.slug, filters.subject));
+  if (filters.programme) conditions.push(eq(subjects.programme, filters.programme));
+  if (filters.marks) conditions.push(eq(solvedQuestions.marks, filters.marks));
+  if (filters.examYear) conditions.push(eq(solvedQuestions.examYear, filters.examYear));
+  if (filters.unitId) conditions.push(eq(solvedQuestions.syllabusUnitId, filters.unitId));
+  if (filters.q) {
+    const term = likePattern(filters.q);
+    const m = or(like(solvedQuestions.question, term), like(solvedQuestions.answerMarkdown, term));
+    if (m) conditions.push(m);
+  }
+  const where = and(...conditions);
+
+  const [countRow] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(solvedQuestions)
+    .innerJoin(subjects, eq(solvedQuestions.subjectId, subjects.id))
+    .where(where);
+  const total = Number(countRow?.count ?? 0);
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, pageCount);
+
+  const rows = await db
+    .select({
+      question: solvedQuestions,
+      subject: subjects,
+      unit: syllabusUnits,
+    })
+    .from(solvedQuestions)
+    .innerJoin(subjects, eq(solvedQuestions.subjectId, subjects.id))
+    .leftJoin(syllabusUnits, eq(solvedQuestions.syllabusUnitId, syllabusUnits.id))
+    .where(where)
+    .orderBy(desc(solvedQuestions.examYear), asc(solvedQuestions.marks), desc(solvedQuestions.createdAt))
+    .limit(pageSize)
+    .offset((safePage - 1) * pageSize);
+
+  return {
+    items: rows.map((r) => ({
+      ...r.question,
+      subject: {
+        slug: r.subject.slug,
+        name: r.subject.name,
+        code: r.subject.code,
+        programme: r.subject.programme,
+        semester: r.subject.semester,
+      },
+      unit: r.unit
+        ? { id: r.unit.id, unitNumber: r.unit.unitNumber, title: r.unit.title }
+        : null,
+    })),
+    total,
+    page: safePage,
+    pageCount,
+    pageSize,
+  };
 }

@@ -101,6 +101,7 @@ export const AGENT_ENDPOINTS = {
   mcp: "/mcp",
   llms: "/llms.txt",
   rss: "/feed.xml",
+  atom: "/atom.xml",
   sitemap: "/sitemap.xml",
   robots: "/robots.txt",
   indexNowKey: "/indexnow-key.txt",

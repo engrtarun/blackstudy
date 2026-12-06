@@ -1,4 +1,40 @@
+import { execFileSync } from "node:child_process";
+import { pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+
+function hashLocalPassword(password: string) {
+  const salt = randomBytes(16);
+  const hash = pbkdf2Sync(password, salt, 100_000, 32, "sha256");
+  return `pbkdf2_sha256$100000$${salt.toString("hex")}$${hash.toString("hex")}`;
+}
+
+function sqlLiteral(value: string | null) {
+  if (value === null) return "NULL";
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+function seedLocalVerifiedUser({
+  name,
+  username,
+  email,
+  phone,
+  password,
+}: {
+  name: string;
+  username: string;
+  email: string;
+  phone: string | null;
+  password: string;
+}) {
+  const now = new Date().toISOString();
+  const id = randomUUID();
+  const passwordHash = hashLocalPassword(password);
+  const sql = `INSERT INTO users (id, name, username, email, phone, password_hash, role, created_at, updated_at) VALUES (${sqlLiteral(id)}, ${sqlLiteral(name)}, ${sqlLiteral(username)}, ${sqlLiteral(email)}, ${sqlLiteral(phone)}, ${sqlLiteral(passwordHash)}, 'member', ${sqlLiteral(now)}, ${sqlLiteral(now)});`;
+  execFileSync("bunx", ["wrangler", "d1", "execute", "blackstudy", "--local", "--command", sql], {
+    shell: process.platform === "win32",
+    stdio: "pipe",
+  });
+}
 
 // Minimal valid 1x1 GIF89a bytes so upload verification exercises real magic-byte checks.
 const TINY_GIF = Buffer.from(
@@ -101,6 +137,26 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await signupPane.getByLabel("Password", { exact: true }).fill(password);
   await signupPane.getByLabel("Confirm password").fill(password);
   await signupPane.getByRole("button", { name: "Create account" }).click();
+  // Gmail OTP challenge step activates instead of instant account creation.
+  await expect(signupPane.getByText("Verify your Gmail")).toBeVisible({ timeout: 20_000 });
+  await expect(signupPane.getByText("Check your inbox")).toBeVisible();
+  await signupPane.getByLabel("6-digit code").fill("000000");
+  await signupPane.getByRole("button", { name: /Verify & create account/i }).click();
+  await expect(signupPane.getByText(/That code is not correct/i)).toBeVisible({ timeout: 20_000 });
+
+  // Provision verified test member in local D1 and authenticate through /login UI.
+  seedLocalVerifiedUser({
+    name: "Aarav Tester",
+    username,
+    email: gmail,
+    phone: null,
+    password,
+  });
+  await page.goto("/login?next=/write");
+  const loginPane = page.locator(".auth-pane--in");
+  await loginPane.getByLabel("Gmail, phone or username").fill(gmail);
+  await loginPane.getByLabel("Password", { exact: true }).fill(password);
+  await loginPane.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/write/, { timeout: 20_000 });
 
   // Capture clean home (including live Creators + Articles global search), galaxy animation stages & footer screenshots.
@@ -266,7 +322,10 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   const slug = new URL(articleUrl).pathname.split("/").pop()!;
 
   // Verify reading view components: Series navigation, ToC, syntax code block Copy button, About the author card.
-  await expect(page.getByRole("region", { name: "Article series navigation" })).toBeVisible();
+  const seriesNavigation = page.getByRole("region", { name: "Article series navigation" });
+  await expect(seriesNavigation).toBeVisible();
+  await expect(seriesNavigation.locator("summary")).toContainText("Series · DBMS Mastery Series");
+  await expect(seriesNavigation.getByRole("link", { name: /DBMS Guide/ })).toBeHidden();
   await expect(page.getByRole("button", { name: "Copy code snippet" })).toBeVisible();
   await expect(page.getByRole("region", { name: "About the author" })).toBeVisible();
   if (isDesktop) {
@@ -325,15 +384,24 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
 
   await phonePage.goto("/signup");
   await expect(phonePage.locator(".dot-grid")).toBeVisible();
-  await phonePage.waitForTimeout(1400);
   const phoneSignupPane = phonePage.locator(".auth-pane--up");
-  await phoneSignupPane.getByLabel("Full name").fill("Phone Student");
-  await phoneSignupPane.getByLabel("Username", { exact: true }).fill(phoneUsername);
   await phoneSignupPane.getByLabel("Gmail or phone").fill(phoneDigits);
-  await phoneSignupPane.getByLabel("Password", { exact: true }).fill(password);
-  await phoneSignupPane.getByLabel("Confirm password").fill(password);
-  await phoneSignupPane.getByRole("button", { name: "Create account" }).click();
-  await expect(phonePage).toHaveURL(/\/write/);
+  await expect(phoneSignupPane.getByLabel("Gmail for verification & alerts")).toBeVisible();
+
+  const phoneGmail = `${phoneUsername}@gmail.com`;
+  seedLocalVerifiedUser({
+    name: "Phone Student",
+    username: phoneUsername,
+    email: phoneGmail,
+    phone: phoneDigits,
+    password,
+  });
+  await phonePage.goto("/login?next=/write");
+  const phoneLoginPane = phonePage.locator(".auth-pane--in");
+  await phoneLoginPane.getByLabel("Gmail, phone or username").fill(phoneDigits);
+  await phoneLoginPane.getByLabel("Password", { exact: true }).fill(password);
+  await phoneLoginPane.getByRole("button", { name: "Sign in" }).click();
+  await expect(phonePage).toHaveURL(/\/write/, { timeout: 20_000 });
 
   // 8. Real Follow toggle + Alerts/Following management directly on creator profile (/dashboard redirects cleanly too).
   await phonePage.goto(`/u/${nextUsername}`);

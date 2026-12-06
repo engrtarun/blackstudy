@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { listDueLinkChecks, recordLinkCheck } from "@/db/seo-queries";
+import { runCrawlerAccessSelfAudit } from "@/lib/crawler-verification";
 import { flushIndexNow, indexNowKey } from "@/lib/indexnow";
 import { checkExternalLink, safeLinkHost } from "@/lib/link-audit";
+import { pruneSearchTelemetry } from "@/lib/search-telemetry";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
+import { siteBase } from "@/lib/seo/site";
 
 /**
  * Admin-only IndexNow flush. The queue is filled by publish/update actions;
@@ -101,6 +104,38 @@ export async function checkResourceLinksAction(): Promise<void> {
       done: "links",
       count: String(results.length),
       message,
+    }).toString()}`,
+  );
+}
+
+/** Runs an internal HTTP 200 & content-type probe across search/AI discovery routes (#2). */
+export async function runCrawlerSelfAuditAction(): Promise<void> {
+  if (!(await assertSameOrigin())) redirect("/admin/seo?error=origin");
+  if (!(await getAdminSession())) redirect("/admin/login");
+
+  const audit = await runCrawlerAccessSelfAudit(siteBase());
+  revalidatePath("/admin/seo");
+
+  const passed = audit.results.filter((r) => r.ok).length;
+  const total = audit.results.length;
+  redirect(
+    `/admin/seo?${new URLSearchParams({
+      done: "audit",
+      message: `Crawler self-audit complete: ${passed}/${total} discovery endpoints returned HTTP 200 with valid content-type.`,
+    }).toString()}`,
+  );
+}
+
+export async function pruneTelemetryAction(): Promise<void> {
+  if (!(await assertSameOrigin())) redirect("/admin/seo?error=origin");
+  if (!(await getAdminSession())) redirect("/admin/login");
+
+  const removed = await pruneSearchTelemetry(90);
+  revalidatePath("/admin/seo");
+  redirect(
+    `/admin/seo?${new URLSearchParams({
+      done: "pruned",
+      message: `Pruned ${removed} search telemetry entries older than 90 days.`,
     }).toString()}`,
   );
 }

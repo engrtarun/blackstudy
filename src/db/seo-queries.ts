@@ -1,7 +1,18 @@
 import "server-only";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { getDb } from "./index";
-import { articles, indexnowQueue, resources, subjects } from "./schema";
+import {
+  articles,
+  examPapers,
+  examSessions,
+  indexnowQueue,
+  resources,
+  subjects,
+  syllabusUnits,
+} from "./schema";
+import { getSearchAnalytics, type SearchAnalyticsSummary } from "@/lib/search-telemetry";
+import { getCrawlerHealthSummary } from "@/lib/crawler-verification";
+import type { CrawlerDailyStatRow } from "./schema";
 
 /**
  * Operational numbers for /admin/seo, plus the two link-audit writes. Nothing
@@ -53,6 +64,12 @@ export type SeoHealth = {
     nextReviewAt: string | null;
     sourcePublisher: string | null;
   }[];
+  searchAnalytics: SearchAnalyticsSummary;
+  crawlerStats: CrawlerDailyStatRow[];
+  freshnessAlerts: {
+    expiredSyllabusUnits: { subjectSlug: string; subjectName: string; academicYear: string; effectiveUntil: string }[];
+    pastExamSessions: { id: string; label: string; programme: string; lastDate: string }[];
+  };
 };
 
 export async function getSeoHealth(): Promise<SeoHealth> {
@@ -71,6 +88,10 @@ export async function getSeoHealth(): Promise<SeoHealth> {
     queueStatusRows,
     queueRecent,
     reviewQueue,
+    searchAnalytics,
+    crawlerStats,
+    expiredUnitRows,
+    sessionMaxDateRows,
   ] = await Promise.all([
     db
       .select({
@@ -155,6 +176,34 @@ export async function getSeoHealth(): Promise<SeoHealth> {
       )
       .orderBy(asc(resources.nextReviewAt), asc(resources.createdAt))
       .limit(10),
+    getSearchAnalytics(30),
+    getCrawlerHealthSummary(14),
+    db
+      .select({
+        subjectSlug: subjects.slug,
+        subjectName: subjects.name,
+        academicYear: syllabusUnits.academicYear,
+        effectiveUntil: syllabusUnits.effectiveUntil,
+      })
+      .from(syllabusUnits)
+      .innerJoin(subjects, eq(syllabusUnits.subjectId, subjects.id))
+      .where(
+        and(
+          isNotNull(syllabusUnits.effectiveUntil),
+          lte(syllabusUnits.effectiveUntil, today),
+        ),
+      )
+      .limit(12),
+    db
+      .select({
+        id: examSessions.id,
+        label: examSessions.label,
+        programme: examSessions.programme,
+        lastDate: sql<string>`max(${examPapers.date})`,
+      })
+      .from(examSessions)
+      .innerJoin(examPapers, eq(examSessions.id, examPapers.sessionId))
+      .groupBy(examSessions.id),
   ]);
 
   const counts = new Map(queueStatusRows.map((row) => [row.status, Number(row.count ?? 0)]));
@@ -198,6 +247,24 @@ export async function getSeoHealth(): Promise<SeoHealth> {
       recent: queueRecent,
     },
     queue: reviewQueue,
+    searchAnalytics,
+    crawlerStats,
+    freshnessAlerts: {
+      expiredSyllabusUnits: expiredUnitRows.map((u) => ({
+        subjectSlug: u.subjectSlug,
+        subjectName: u.subjectName,
+        academicYear: u.academicYear,
+        effectiveUntil: u.effectiveUntil ?? "",
+      })),
+      pastExamSessions: sessionMaxDateRows
+        .filter((s) => Boolean(s.lastDate && s.lastDate < today))
+        .map((s) => ({
+          id: s.id,
+          label: s.label,
+          programme: s.programme,
+          lastDate: s.lastDate,
+        })),
+    },
   };
 }
 

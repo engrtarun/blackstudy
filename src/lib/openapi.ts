@@ -188,6 +188,13 @@ const pageParam = {
   schema: { type: "integer", minimum: 1, default: 1 },
 } as const;
 
+const cursorParam = {
+  name: "cursor",
+  in: "query",
+  description: "Opaque base64url pagination cursor returned as meta.nextCursor.",
+  schema: { type: "string" },
+} as const;
+
 const pageSizeParam = {
   name: "pageSize",
   in: "query",
@@ -274,6 +281,7 @@ export function buildOpenApi(base: string) {
             { name: "semester", in: "query", schema: { type: "integer", minimum: 1 } },
             { name: "q", in: "query", schema: { type: "string", maxLength: 80 } },
             pageParam,
+            cursorParam,
             pageSizeParam,
           ],
           responses: {
@@ -310,9 +318,11 @@ export function buildOpenApi(base: string) {
             { name: "programme", in: "query", schema: { type: "string" } },
             { name: "university", in: "query", schema: { type: "string" } },
             { name: "academicYear", in: "query", schema: { type: "integer" } },
+            { name: "unit", in: "query", schema: { type: "string", maxLength: 80 } },
             { name: "q", in: "query", schema: { type: "string", maxLength: 80 } },
             { name: "sort", in: "query", schema: { type: "string", enum: ["newest", "oldest", "title"] } },
             pageParam,
+            cursorParam,
             pageSizeParam,
           ],
           responses: {
@@ -352,6 +362,7 @@ export function buildOpenApi(base: string) {
             { name: "author", in: "query", schema: { type: "string" } },
             { name: "sort", in: "query", schema: { type: "string", enum: ["newest", "oldest"] } },
             pageParam,
+            cursorParam,
             pageSizeParam,
           ],
           responses: {
@@ -414,13 +425,90 @@ export function buildOpenApi(base: string) {
           },
         },
       },
+      "/api/v1/papers": {
+        get: {
+          tags: ["Library"],
+          operationId: "listPapersWithSolutions",
+          summary: "Previous-year question papers paired with mapped solutions & marking schemes",
+          parameters: [
+            { name: "subject", in: "query", schema: { type: "string" } },
+            { name: "programme", in: "query", schema: { type: "string" } },
+            { name: "university", in: "query", schema: { type: "string" } },
+            { name: "examYear", in: "query", schema: { type: "integer" } },
+            pageParam,
+            cursorParam,
+            pageSizeParam,
+          ],
+          responses: {
+            200: listResponse("#/components/schemas/Resource", "Question papers"),
+            429: errorResponse,
+          },
+        },
+      },
+      "/api/v1/questions": {
+        get: {
+          tags: ["Library"],
+          operationId: "listSolvedQuestions",
+          summary: "Solved exam questions filterable by subject, marks (2/5/10), year, or query",
+          parameters: [
+            { name: "subject", in: "query", schema: { type: "string" } },
+            { name: "programme", in: "query", schema: { type: "string" } },
+            { name: "marks", in: "query", schema: { type: "integer" } },
+            { name: "examYear", in: "query", schema: { type: "integer" } },
+            { name: "unitId", in: "query", schema: { type: "string" } },
+            { name: "q", in: "query", schema: { type: "string", maxLength: 80 } },
+            pageParam,
+            cursorParam,
+            pageSizeParam,
+          ],
+          responses: {
+            200: {
+              description: "Solved exam questions",
+              content: { "application/json": { schema: envelope({ type: "array", items: { type: "object", additionalProperties: true } }) } },
+            },
+            429: errorResponse,
+          },
+        },
+      },
+      "/api/v1/skills": {
+        get: {
+          tags: ["Directory"],
+          operationId: "listSkills",
+          summary: "Public BlackStudy agent skills index",
+          responses: {
+            200: {
+              description: "Skills index",
+              content: { "application/json": { schema: { type: "object", additionalProperties: true } } },
+            },
+          },
+        },
+      },
+      "/api/v1/skills/{slug}": {
+        get: {
+          tags: ["Directory"],
+          operationId: "getSkill",
+          summary: "Single skill definition or raw SKILL.md (`?raw=1`)",
+          parameters: [
+            { name: "slug", in: "path", required: true, schema: { type: "string" } },
+            { name: "raw", in: "query", schema: { type: "string", enum: ["1"] } },
+          ],
+          responses: {
+            200: { description: "Skill metadata or SKILL.md markdown" },
+            404: errorResponse,
+          },
+        },
+      },
       "/api/v1/search": {
         get: {
           tags: ["Search"],
           operationId: "search",
-          summary: "Grouped search across resources, articles and creators",
+          summary: "Structured multi-entity search across subjects, resources, articles and creators",
           parameters: [
-            { name: "q", in: "query", required: true, schema: { type: "string", minLength: 2, maxLength: 80 } },
+            { name: "q", in: "query", schema: { type: "string", minLength: 2, maxLength: 80 } },
+            { name: "programme", in: "query", schema: { type: "string", maxLength: 80 } },
+            { name: "university", in: "query", schema: { type: "string", maxLength: 120 } },
+            { name: "semester", in: "query", schema: { type: "integer", minimum: 1, maximum: 20 } },
+            { name: "subject", in: "query", schema: { type: "string", maxLength: 80 } },
           ],
           responses: {
             200: {
@@ -454,8 +542,16 @@ export function buildOpenApi(base: string) {
         get: {
           tags: ["Community"],
           operationId: "getFeed",
-          summary: "RSS feed of published articles",
+          summary: "RSS 2.0 feed of published articles, resources, and subjects",
           responses: { 200: { description: "application/rss+xml" } },
+        },
+      },
+      "/atom.xml": {
+        get: {
+          tags: ["Community"],
+          operationId: "getAtomFeed",
+          summary: "Atom 1.0 feed of published articles, resources, and subjects",
+          responses: { 200: { description: "application/atom+xml" } },
         },
       },
     },
@@ -506,6 +602,8 @@ export function buildOpenApi(base: string) {
             stats: { type: "object", additionalProperties: { type: "integer" } },
             articles: { type: "array", items: { $ref: "#/components/schemas/Article" } },
             repostedArticles: { type: "array", items: { $ref: "#/components/schemas/Article" } },
+            comments: { type: "array", items: { type: "object", additionalProperties: true } },
+            reviews: { type: "array", items: { type: "object", additionalProperties: true } },
             links: { type: "object", additionalProperties: { type: "string" } },
           },
         },

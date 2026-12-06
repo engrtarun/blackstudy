@@ -13,7 +13,11 @@ import {
   PenSquare,
   Settings,
 } from "lucide-react";
-import type { PublicArticle } from "@/db/article-queries";
+import type {
+  PublicArticle,
+  PublicProfileComment,
+  PublicProfileReview,
+} from "@/db/article-queries";
 import { FollowButton } from "@/components/profile/follow-button";
 import { ProfileEditorDialog } from "@/components/profile/profile-editor-dialog";
 import {
@@ -48,6 +52,8 @@ export function CreatorProfileShell({
   socialItems,
   articles,
   repostedArticles = [],
+  comments = [],
+  reviews = [],
   ownerStudio,
   initialTab,
   initialEditSection,
@@ -73,6 +79,8 @@ export function CreatorProfileShell({
   socialItems: CreatorSocialItem[];
   articles: PublicArticle[];
   repostedArticles?: PublicArticle[];
+  comments?: PublicProfileComment[];
+  reviews?: PublicProfileReview[];
   ownerStudio: OwnerStudioData | null;
   initialTab: ProfileTabKey;
   initialEditSection: "profile" | "account" | null;
@@ -373,6 +381,8 @@ export function CreatorProfileShell({
           socialItems={socialItems}
           articles={articles}
           repostedArticles={repostedArticles}
+          comments={comments}
+          reviews={reviews}
           ownerStudio={ownerStudio}
           activeTab={activeTab}
           onTabChange={selectTab}

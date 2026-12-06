@@ -38,8 +38,8 @@ const sourceSerif = Source_Serif_4({
   display: "swap",
 });
 
-// Separate Developer & Docs Studio typography (scoped exclusively inside
-// .portal-universe so the core BlackStudy library retains its editorial look).
+// Archivo serves the footer wordmark and Developer & Docs display type; Geist
+// and JetBrains Mono remain scoped to .portal-universe.
 const portalDisplay = Archivo({
   variable: "--font-portal-display",
   subsets: ["latin"],

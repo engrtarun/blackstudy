@@ -82,7 +82,7 @@ Then fill `change-review-template.md`. No merge with open Critical/High.
 | --- | --- | --- | --- |
 | SEC-6.1 | High | Public writes are rate-limited in D1 (survives restarts, shared across isolates). | 4th review within an hour → 429. |
 | SEC-6.2 | High | Client IP comes from `cf-connecting-ip` only; stored as salted SHA-256. | Inspect `getClientIp`/`hashIp`; DB has no raw IP. |
-| SEC-6.3 | Critical (prod) | Public forms use Cloudflare Turnstile and verify the token server-side. | Token missing/invalid → rejected; site key + secret set. |
+| SEC-6.3 | Critical (prod) | Public forms use Cloudflare Turnstile and verify the token server-side. | Invalid/forged token → rejected; a missing token (widget blocked or unsupported) falls back to honeypot + per-IP rate limit. Site key + secret set. |
 | SEC-6.4 | Medium | Honeypot + minimum fill time block naive bots. | Fill honeypot; rejected. |
 | SEC-6.5 | Medium | No CORS wildcard; API is same-origin only. | No `Access-Control-Allow-Origin: *`; route review. |
 | SEC-6.6 | Medium | Search/page size capped; no unbounded lists. | `limit`/`pageSize` constants. |

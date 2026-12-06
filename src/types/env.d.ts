@@ -19,7 +19,12 @@ interface CloudflareEnv {
   // Optional Google OAuth for "Continue with Google" sign-in.
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
-  // Optional Resend API email transport for Gmail drop alerts.
+  // Optional transactional email transport for Gmail drop alerts.
+  // Set one API key; EMAIL_PROVIDER picks a provider when more than one is set.
+  EMAIL_PROVIDER?: string;
   RESEND_API_KEY?: string;
+  BREVO_API_KEY?: string;
+  SENDGRID_API_KEY?: string;
+  SMTP2GO_API_KEY?: string;
   EMAIL_FROM?: string;
 }

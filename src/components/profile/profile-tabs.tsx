@@ -17,12 +17,18 @@ import {
   Info,
   Layers,
   MapPin,
+  MessageSquare,
   PenSquare,
   Repeat2,
   Settings,
+  Star,
   Trash2,
 } from "lucide-react";
-import type { PublicArticle } from "@/db/article-queries";
+import type {
+  PublicArticle,
+  PublicProfileComment,
+  PublicProfileReview,
+} from "@/db/article-queries";
 import { deleteUserArticle } from "@/lib/actions/articles";
 import { markNotificationsRead } from "@/lib/actions/follows";
 import { ArticleEditorialCard } from "@/components/article/article-card";
@@ -47,7 +53,7 @@ export type CreatorSocialItem = {
   host: string;
 };
 
-export type ProfileTabKey = "articles" | "reposts" | "archive" | "alerts" | "about";
+export type ProfileTabKey = "articles" | "reposts" | "comments" | "archive" | "alerts" | "about";
 
 export type OwnerNotificationItem = {
   id: string;
@@ -100,6 +106,8 @@ export function ProfileTabs({
   socialItems,
   articles,
   repostedArticles = [],
+  comments = [],
+  reviews = [],
   ownerStudio,
   activeTab,
   onTabChange,
@@ -118,6 +126,8 @@ export function ProfileTabs({
   socialItems: CreatorSocialItem[];
   articles: PublicArticle[];
   repostedArticles?: PublicArticle[];
+  comments?: PublicProfileComment[];
+  reviews?: PublicProfileReview[];
   ownerStudio: OwnerStudioData | null;
   activeTab: ProfileTabKey;
   onTabChange: (tab: ProfileTabKey) => void;
@@ -193,6 +203,25 @@ export function ProfileTabs({
           <Repeat2 className="size-3.5" aria-hidden />
           <span>Reposts</span>
           <span className="label text-current/80">({repostedArticles.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-comments"
+          aria-selected={activeTab === "comments"}
+          aria-controls="panel-comments"
+          onClick={() => onTabChange("comments")}
+          className={cn(
+            "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
+            activeTab === "comments"
+              ? "border-lime text-lime"
+              : "border-transparent text-muted hover:text-paper",
+          )}
+        >
+          <MessageSquare className="size-3.5" aria-hidden />
+          <span>Comments</span>
+          <span className="label text-current/80">({comments.length + reviews.length})</span>
         </button>
 
         {isOwner && ownerStudio ? (
@@ -628,6 +657,80 @@ export function ProfileTabs({
           </div>
         </div>
       ) : null}
+
+      {/* Creator Public Comments & Reviews */}
+      <div
+        id="panel-comments"
+        role="tabpanel"
+        aria-labelledby="tab-comments"
+        hidden={activeTab !== "comments"}
+        className="space-y-6 pt-6"
+      >
+        {comments.length > 0 || reviews.length > 0 ? (
+          <div className="space-y-6">
+            {comments.length > 0 ? (
+              <div className="space-y-3">
+                <p className="eyebrow text-lime">Discussion comments ({comments.length})</p>
+                <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
+                  {comments.map((comment) => (
+                    <li key={comment.id} className="space-y-2 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                        <span>{comment.targetTitle ?? "Discussion comment"}</span>
+                        <span className="label">{formatDate(comment.createdAt)}</span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-paper/90">{comment.body}</p>
+                      {comment.targetUrl ? (
+                        <Link
+                          href={comment.targetUrl}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
+                        >
+                          Open thread
+                          <ArrowUpRight className="size-3.5" aria-hidden />
+                        </Link>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {reviews.length > 0 ? (
+              <div className="space-y-3">
+                <p className="eyebrow text-lime">Study reviews ({reviews.length})</p>
+                <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
+                  {reviews.map((review) => (
+                    <li key={review.id} className="space-y-2 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                        <span className="inline-flex items-center gap-1.5 text-lime">
+                          <Star className="size-3.5 fill-lime" aria-hidden />
+                          <span>{review.rating}/5</span>
+                          {review.course ? <span className="text-muted">· {review.course}</span> : null}
+                        </span>
+                        <span className="label">{formatDate(review.createdAt)}</span>
+                      </div>
+                      <p className="text-sm leading-relaxed text-paper/90">{review.body}</p>
+                      {review.resourceSlug ? (
+                        <Link
+                          href={`/library/${review.resourceSlug}`}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
+                        >
+                          {review.resourceTitle ?? "Reviewed resource"}
+                          <ArrowUpRight className="size-3.5" aria-hidden />
+                        </Link>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <EmptyState
+            title="No public comments or reviews yet"
+            description={`Approved comments and reviews posted by ${profileName} appear here.`}
+          />
+        )}
+      </div>
 
       {/* Creator About */}
       <div

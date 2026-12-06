@@ -73,6 +73,21 @@ export const LIVE_MCP_TOOLS: { name: string; description: string; sampleArgs: Re
     sampleArgs: { programme: "BCA" },
   },
   {
+    name: "get_paper_solutions",
+    description: "Fetch previous-year question papers paired with official marking schemes and worked solutions.",
+    sampleArgs: { subject: "dbms", limit: 5 },
+  },
+  {
+    name: "get_solved_questions",
+    description: "Fetch exam-style solved questions with worked Markdown answers by subject, marks (2/5/10), or year.",
+    sampleArgs: { subject: "dbms", marks: 10 },
+  },
+  {
+    name: "get_profile",
+    description: "Fetch public creator DP, bio, social links, published articles, approved comments, and reviews (zero PII).",
+    sampleArgs: { username: "tarun" },
+  },
+  {
     name: "get_site_index",
     description: "Return machine-readable links for sitemap, RSS, llms.txt, OpenAPI, and API v1.",
     sampleArgs: {},
@@ -91,14 +106,14 @@ export const MCP_TIERS: McpTierSpec[] = [
     endpoint: "POST /mcp",
     rateLimit: "60 req/min per IP",
     summary:
-      "Existing read-only MCP endpoint supporting MCP 2026-07-28 server/discover plus legacy initialize & ping handshakes. Exposes 12 deterministic academic tools with strict input validation and zero private fields.",
+      "Existing read-only MCP endpoint supporting MCP 2026-07-28 server/discover plus legacy initialize & ping handshakes. Exposes 15 deterministic academic tools with strict input validation and zero private fields.",
     tools: LIVE_MCP_TOOLS.slice(0, 6).map((t) => ({
       name: t.name,
       scope: "read:public",
       description: t.description,
     })),
     guarantees: [
-      "Read-only annotations on all 12 tools (destructiveHint: false)",
+      "Read-only annotations on all 15 tools (destructiveHint: false)",
       "Zero emails, phone numbers, sessions, or admin data in responses",
       "Dual-era protocol negotiation (2026-07-28 + 2025-11-25 + 2025-06-18)",
     ],

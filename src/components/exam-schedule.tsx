@@ -314,8 +314,10 @@ export function ExamBanner({ sessions }: { sessions: ExamSession[] }) {
     course === "cbse-12"
       ? cbseExamSession
       : course === "cbse-10"
-        ? sessions.find((item) => item.programme === "Class 10 CBSE") ?? fallback
-        : fallback;
+        ? sessions.find((item) => item.programme === "Class 10 CBSE")
+        : course === "bca"
+          ? fallback
+          : undefined;
   const now = useNow(30_000);
 
   if (!activeSession) return null;
@@ -338,8 +340,7 @@ export function ExamBanner({ sessions }: { sessions: ExamSession[] }) {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 md:px-10">
         <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
           <div className="flex items-center gap-2">
-            <span className="label inline-flex shrink-0 items-center gap-1.5 rounded-full border border-lime/35 bg-lime/10 px-2.5 py-0.5 text-[0.6875rem] text-lime">
-              <span aria-hidden className="size-1.5 rounded-full bg-lime" />
+            <span className="inline-flex shrink-0 items-center rounded-full border border-red-400/30 bg-red-500/10 px-2.5 py-0.5 font-sans text-xs font-medium text-red-300">
               {phase === "live" ? "Live now" : "Next exam"}
             </span>
             <span className="font-mono text-[0.7rem] text-muted sm:hidden">

@@ -110,6 +110,7 @@ export function ProfileEditorDialog({
                 initial={{
                   name: account.name,
                   username: account.username,
+                  email: account.email,
                   bio: account.bio,
                   location: account.location,
                   website: account.website,

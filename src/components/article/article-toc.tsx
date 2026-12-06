@@ -70,29 +70,27 @@ export function ArticleToc({
   }
 
   return (
-    <aside aria-label="On this page" className="hidden xl:block">
-      <div className="sticky top-24 border-l border-line pl-5">
-        <p className="eyebrow mb-3">On this page</p>
-        <ul className="space-y-2 text-sm">
-          {headings.map((item) => {
-            const active = activeId === item.id;
-            return (
-              <li key={item.id}>
-                <a
-                  href={`#${item.id}`}
-                  className={cn(
-                    "block leading-snug transition-colors",
-                    item.level === 3 ? "pl-3 text-xs" : "",
-                    active ? "font-medium text-lime" : "text-muted hover:text-paper",
-                  )}
-                >
-                  {item.text}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+    <aside aria-label="On this page" className="hidden xl:block border-l border-line pl-5">
+      <p className="eyebrow mb-3">On this page</p>
+      <ul className="space-y-2 text-sm">
+        {headings.map((item) => {
+          const active = activeId === item.id;
+          return (
+            <li key={item.id}>
+              <a
+                href={`#${item.id}`}
+                className={cn(
+                  "block leading-snug transition-colors",
+                  item.level === 3 ? "pl-3 text-xs" : "",
+                  active ? "font-medium text-lime" : "text-muted hover:text-paper",
+                )}
+              >
+                {item.text}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </aside>
   );
 }

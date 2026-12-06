@@ -9,6 +9,7 @@ import {
 } from "@/db/queries";
 import { countPendingArticles, listAdminUsers } from "@/db/article-queries";
 import { getAdminSession } from "@/lib/security";
+import { getEmailConfigStatus } from "@/lib/email";
 import { getEnv } from "@/db";
 import { purgeHidden } from "@/lib/actions/admin";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,7 @@ export default async function AdminDashboard({
   ]);
 
   const turnstileConfigured = Boolean(env.TURNSTILE_SECRET_KEY && env.TURNSTILE_SITE_KEY);
+  const emailConfigured = getEmailConfigStatus().configured;
 
   const stats = [
     { label: "Total users", value: userSummary.stats.total, href: "/admin/users" },
@@ -74,14 +76,30 @@ export default async function AdminDashboard({
         </div>
       ) : null}
 
+      {!emailConfigured ? (
+        <div className="flex gap-3 rounded-sm border border-[#6d4a25] bg-[#2b1f12] px-4 py-3 text-sm text-[#e7b37a]">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <div>
+            <p className="font-medium text-paper">Drop emails are not configured.</p>
+            <p className="mt-1 text-muted">
+              Followers still get in-app notifications. To send Gmail alerts, set{" "}
+              <code>BREVO_API_KEY</code> (or <code>SMTP2GO_API_KEY</code>/
+              <code>SENDGRID_API_KEY</code>/<code>RESEND_API_KEY</code>) and{" "}
+              <code>EMAIL_FROM</code> to a verified sender on the Worker.
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       {!turnstileConfigured ? (
         <div className="flex gap-3 rounded-sm border border-[#6d4a25] bg-[#2b1f12] px-4 py-3 text-sm text-[#e7b37a]">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
           <div>
             <p className="font-medium text-paper">Turnstile is not configured.</p>
             <p className="mt-1 text-muted">
-              Public writing fails closed in production until <code>TURNSTILE_SITE_KEY</code> and{" "}
-              <code>TURNSTILE_SECRET_KEY</code> are set. This is a release blocker in{" "}
+              Public forms fall back to the honeypot and per-IP rate limit until{" "}
+              <code>TURNSTILE_SITE_KEY</code> and <code>TURNSTILE_SECRET_KEY</code> are set.
+              A token that is present but invalid is always rejected. See{" "}
               <code>docs/security/security-checklist.md</code>.
             </p>
           </div>

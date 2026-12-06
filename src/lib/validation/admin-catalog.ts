@@ -65,6 +65,19 @@ const optionalDate = z
     "Use a date in YYYY-MM-DD form.",
   );
 
+const optionalUuid = z
+  .string()
+  .trim()
+  .max(40)
+  .transform((value) => (value ? value : null))
+  .refine(
+    (value) =>
+      value === null ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
+    "Unknown linked record.",
+  )
+  .optional();
+
 /** Hidden `id` inputs on edit and delete forms. */
 export const recordIdSchema = z
   .string()
@@ -93,6 +106,9 @@ export const subjectFormSchema = z.object({
     .union([z.literal("on"), z.literal("true"), z.literal("yes")])
     .optional()
     .transform((value) => Boolean(value)),
+  indexingStatus: z
+    .enum(["indexable", "noindex", "temporarily_unavailable", "not_eligible"])
+    .optional(),
 });
 
 /**
@@ -104,6 +120,7 @@ export const resourceFormSchema = z.object({
   title: requiredText(120, "Title"),
   description: requiredText(2000, "Description"),
   subjectId: z.string().trim().min(1, "Choose a subject."),
+  syllabusUnitId: optionalUuid,
   chapter: optionalText(160),
   topic: optionalText(200),
   tags: z.string().max(800, "That is too much tag text.").default(""),
@@ -126,8 +143,12 @@ export const resourceFormSchema = z.object({
     .optional()
     .transform((value) => Boolean(value)),
   sourcePublisher: optionalText(160),
+  sourceInstitution: optionalText(160),
   sourceAuthor: optionalText(160),
   licence: optionalText(160),
+  copyrightStatus: z
+    .enum(["open_licence", "fair_reference", "official_link_only", "permission_granted", "unknown"])
+    .default("unknown"),
   verificationStatus: z
     .enum([
       "pending",
@@ -158,6 +179,7 @@ export const subjectFieldLabels: Record<string, string> = {
   syllabusUrl: "Syllabus URL",
   academicYear: "Academic year",
   indexable: "Indexable",
+  indexingStatus: "Indexing status",
 };
 
 export const resourceFieldLabels: Record<string, string> = {
@@ -165,6 +187,7 @@ export const resourceFieldLabels: Record<string, string> = {
   title: "Title",
   description: "Description",
   subjectId: "Subject",
+  syllabusUnitId: "Syllabus unit",
   chapter: "Chapter",
   topic: "Topic",
   tags: "Tags",
@@ -181,8 +204,10 @@ export const resourceFieldLabels: Record<string, string> = {
   status: "Status",
   featured: "Featured",
   sourcePublisher: "Source publisher",
+  sourceInstitution: "Source institution",
   sourceAuthor: "Source author",
   licence: "Licence",
+  copyrightStatus: "Copyright status",
   verificationStatus: "Verification status",
   lastVerifiedAt: "Last verified",
   nextReviewAt: "Next review",

@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { articles, users } from "@/db/schema";
+import { queueIndexNow } from "@/lib/indexnow";
 import { notifyFollowersOfArticle } from "@/lib/notifications";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
 import { articleModerationSchema } from "@/lib/validation/articles";
@@ -41,6 +43,7 @@ export async function moderateArticle(formData: FormData) {
 
   if (parsed.data.decision === "delete") {
     await db.delete(articles).where(eq(articles.id, existing.id));
+    await queueIndexNow([`/articles/${existing.slug}`], "deleted").catch(() => undefined);
   } else if (parsed.data.decision === "reject") {
     await db
       .update(articles)
@@ -50,6 +53,7 @@ export async function moderateArticle(formData: FormData) {
         updatedAt: now,
       })
       .where(eq(articles.id, existing.id));
+    await queueIndexNow([`/articles/${existing.slug}`], "deleted").catch(() => undefined);
   } else if (parsed.data.decision === "unpublish") {
     await db
       .update(articles)
@@ -58,6 +62,7 @@ export async function moderateArticle(formData: FormData) {
         updatedAt: now,
       })
       .where(eq(articles.id, existing.id));
+    await queueIndexNow([`/articles/${existing.slug}`], "deleted").catch(() => undefined);
   } else {
     await db
       .update(articles)
@@ -68,6 +73,10 @@ export async function moderateArticle(formData: FormData) {
         updatedAt: now,
       })
       .where(eq(articles.id, existing.id));
+    await queueIndexNow(
+      [`/articles/${existing.slug}`, `/articles/${existing.slug}/index.md`],
+      existing.publishedAt ? "updated" : "published",
+    ).catch(() => undefined);
 
     // Promote the author after their first approved article so subsequent edits
     // and new study guides do not bottleneck on manual approval.
@@ -77,17 +86,19 @@ export async function moderateArticle(formData: FormData) {
       .where(eq(users.id, existing.authorId));
 
     if (!existing.publishedAt) {
-      await notifyFollowersOfArticle({
-        articleId: existing.id,
-        slug: existing.slug,
-        title: existing.title,
-        summary: existing.summary,
-        seriesTitle: existing.seriesTitle,
-        seriesOrder: existing.seriesOrder,
-        authorId: existing.authorId,
-        authorName: existing.authorName,
-        authorUsername: existing.authorUsername,
-      }).catch(() => undefined);
+      after(() =>
+        notifyFollowersOfArticle({
+          articleId: existing.id,
+          slug: existing.slug,
+          title: existing.title,
+          summary: existing.summary,
+          seriesTitle: existing.seriesTitle,
+          seriesOrder: existing.seriesOrder,
+          authorId: existing.authorId,
+          authorName: existing.authorName,
+          authorUsername: existing.authorUsername,
+        }).catch(() => undefined),
+      );
     }
   }
 

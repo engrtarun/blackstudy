@@ -342,13 +342,15 @@ Manual checks after build:
   product adds follower lists or bookmarks, they must not be added here without
   a privacy review.
 
-### Deliberately deferred
+### Phase 2–4 Shipped Follow-Ups (2026-12-06)
 
-- Per-page Open Graph image generation.
-- A public write API.
-- OAuth for API consumers.
-- Full on-site search analytics/reporting.
-- Automatic IndexNow flush cron (manual admin flush is enough at this volume).
+All formerly deferred V2 capabilities are now implemented in code (`docs/CONTINUATION-GUIDE.md`):
+- Dynamic per-page PNG Open Graph card generator at `GET /api/og` (`next/og`, wired into `pageMetadata`).
+- Curated Class 10 CBSE course parity (`/courses/class-10-cbse`), dynamic homepage multi-course switching/cards/reviews (`src/lib/courses.ts`), dynamic library semester/year/unit filters.
+- Subject hub academic architecture (`0013`): syllabus session versioning (`effectiveFrom`/`effectiveUntil`/`changesFromPrevious`), unit filters, solved question library (`2/5/10` marks), paper-solution links (`paper_solutions`), community guides, `<SourceCitation />`, and prev/next navigation.
+- Public creator profiles (`/u/[username]`, `/api/v1/profiles/[username]`, MCP `get_profile`) exposing avatar DP, bio, articles, and approved public comments/reviews with zero PII.
+- Expanded API (`/api/v1/papers`, `/api/v1/questions`, cursor pagination), `/atom.xml`, Markdown `.md` rewrites, 15 MCP tools (`POST /mcp`), hybrid synonym/relevance search (`search-intelligence.ts`), privacy-safe `search_queries` analytics (`search-telemetry.ts`), duplicate detection, 7-point content quality gate, crawler CIDR verification + self-audit (`crawler-verification.ts`), scheduled cron webhook (`/api/internal/cron`), and monitoring docs (`docs/operations/*`).
+- Public writes & API OAuth remain deliberately out of scope.
 
 ## 8. File map
 

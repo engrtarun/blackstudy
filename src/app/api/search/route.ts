@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { listArticles, searchPublicCreators } from "@/db/article-queries";
 import { listResources } from "@/db/queries";
 import { optimizeImageUrl } from "@/lib/image-optimize";
+import { rankResourcesByRelevance } from "@/lib/search-intelligence";
+import { logSearchQuery } from "@/lib/search-telemetry";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +21,13 @@ export async function GET(request: Request) {
   const [creators, articlesData, resourcesData] = await Promise.all([
     searchPublicCreators(q, 5),
     listArticles({ q, pageSize: 5 }),
-    listResources({ q, pageSize: 5 }),
+    listResources({ q, pageSize: 15 }),
   ]);
+
+  const rankedResources = rankResourcesByRelevance(resourcesData.items, q).slice(0, 5);
+  const totalResults =
+    creators.length + articlesData.total + resourcesData.total;
+  void logSearchQuery({ query: q, resultCount: totalResults, scope: "catalog" });
 
   return NextResponse.json(
     {
@@ -41,7 +48,7 @@ export async function GET(request: Request) {
         authorUsername: a.author.username,
         authorVerified: a.author.verifiedBadge === 1,
       })),
-      resources: resourcesData.items.map((r) => ({
+      resources: rankedResources.map((r) => ({
         id: r.id,
         slug: r.slug,
         title: r.title,

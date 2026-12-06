@@ -3,7 +3,7 @@ import type { ActionState } from "@/lib/validation";
 
 export function FormMessage({ state }: { state: ActionState }) {
   if (state.status === "idle" || !state.message) return null;
-  const success = state.status === "success";
+  const success = state.status === "success" || state.status === "otp";
   return (
     <div
       role="status"

@@ -54,13 +54,13 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
 
       <SiteSidebar visible={railVisible} />
 
-      {/* pb-24 clears the floating Instagram-style bottom pill on phones */}
-      <div className="flex min-h-dvh min-w-0 flex-col pb-24 lg:pb-0">
+      {/* Keep the footer wordmark close to the dock while clearing its safe area. */}
+      <div className="flex min-h-dvh min-w-0 flex-col pb-[calc(4rem_+_max(1rem,_env(safe-area-inset-bottom)))] lg:pb-0">
         <Topbar railVisible={railVisible} />
         <main id="main" className="flex-1">
           {children}
         </main>
-        <SiteFooter />
+        {!isAuthPage ? <SiteFooter /> : null}
       </div>
 
       <BottomTabBar />

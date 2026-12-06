@@ -28,6 +28,7 @@ export function ProfileSettingsForm({
   initial: {
     name: string;
     username: string;
+    email: string | null;
     bio: string | null;
     location: string | null;
     website: string | null;
@@ -45,6 +46,7 @@ export function ProfileSettingsForm({
 
   const [nameInput, setNameInput] = useState(initial.name);
   const [usernameInput, setUsernameInput] = useState(initial.username);
+  const [emailInput, setEmailInput] = useState(initial.email ?? "");
   const [bioInput, setBioInput] = useState(initial.bio ?? "");
   const [locationInput, setLocationInput] = useState(initial.location ?? "");
   const [asyncCheck, setAsyncCheck] = useState<AsyncCheckResult | null>(null);
@@ -228,6 +230,28 @@ export function ProfileSettingsForm({
           </p>
           <FieldError errors={state.errors} name="username" id="prof-username-error" />
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="prof-email" className="field-label mb-2 block">
+          Gmail for drop alerts (private)
+        </label>
+        <input
+          id="prof-email"
+          name="email"
+          type="email"
+          maxLength={120}
+          value={emailInput}
+          onChange={(e) => setEmailInput(e.target.value)}
+          placeholder="you@gmail.com"
+          className="field"
+          aria-describedby="prof-email-hint"
+        />
+        <p id="prof-email-hint" className="mt-1.5 text-xs text-muted">
+          Used only for new-article emails and as a second sign-in option. Never shown
+          on your public profile.
+        </p>
+        <FieldError errors={state.errors} name="email" id="prof-email-error" />
       </div>
 
       <div>

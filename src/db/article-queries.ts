@@ -6,6 +6,8 @@ import {
   articles,
   comments,
   notifications,
+  resources,
+  reviews,
   subjects,
   userFollows,
   users,
@@ -41,6 +43,26 @@ const subjectSummarySelect = {
   semester: subjects.semester,
 };
 
+export type PublicProfileComment = {
+  id: string;
+  targetType: "article" | "review";
+  targetId: string;
+  body: string;
+  createdAt: string;
+  targetTitle: string | null;
+  targetUrl: string | null;
+};
+
+export type PublicProfileReview = {
+  id: string;
+  course: string | null;
+  rating: number;
+  body: string;
+  createdAt: string;
+  resourceTitle: string | null;
+  resourceSlug: string | null;
+};
+
 export type PublicProfile = {
   id: string;
   name: string;
@@ -60,6 +82,8 @@ export type PublicProfile = {
   viewerNotifyEmail: boolean;
   articles: PublicArticle[];
   repostedArticles: PublicArticle[];
+  comments: PublicProfileComment[];
+  reviews: PublicProfileReview[];
 };
 
 export type PublicArticle = Omit<ArticleRow, "tags"> & {
@@ -432,7 +456,15 @@ export async function getPublicProfileByUsername(
 
   if (!userRow || userRow.role === "banned") return null;
 
-  const [rows, repostRows, followerCountRow, followingCountRow, viewerFollowRow] = await Promise.all([
+  const [
+    rows,
+    repostRows,
+    commentRows,
+    reviewRows,
+    followerCountRow,
+    followingCountRow,
+    viewerFollowRow,
+  ] = await Promise.all([
     db
       .select({
         article: articles,
@@ -459,6 +491,39 @@ export async function getPublicProfileByUsername(
       .orderBy(desc(articleReposts.createdAt))
       .limit(40),
     db
+      .select({
+        id: comments.id,
+        targetType: comments.targetType,
+        targetId: comments.targetId,
+        body: comments.body,
+        createdAt: comments.createdAt,
+        articleSlug: articles.slug,
+        articleTitle: articles.title,
+      })
+      .from(comments)
+      .leftJoin(
+        articles,
+        and(eq(comments.targetType, "article"), eq(comments.targetId, articles.id)),
+      )
+      .where(and(eq(comments.userId, userRow.id), eq(comments.status, "approved")))
+      .orderBy(desc(comments.createdAt))
+      .limit(40),
+    db
+      .select({
+        id: reviews.id,
+        course: reviews.course,
+        rating: reviews.rating,
+        body: reviews.body,
+        createdAt: reviews.createdAt,
+        resourceTitle: resources.title,
+        resourceSlug: resources.slug,
+      })
+      .from(reviews)
+      .leftJoin(resources, eq(reviews.resourceId, resources.id))
+      .where(and(eq(reviews.userId, userRow.id), eq(reviews.status, "approved")))
+      .orderBy(desc(reviews.createdAt))
+      .limit(40),
+    db
       .select({ count: sql<number>`count(*)` })
       .from(userFollows)
       .where(eq(userFollows.followingId, userRow.id)),
@@ -480,6 +545,22 @@ export async function getPublicProfileByUsername(
     attachArticleEngagement(repostRows.map(mapArticleRow), viewerUserId),
   ]);
 
+  const publicComments: PublicProfileComment[] = commentRows.map((row) => ({
+    id: row.id,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    body: row.body,
+    createdAt: row.createdAt,
+    targetTitle:
+      row.targetType === "article"
+        ? (row.articleTitle ?? "Article comment")
+        : "Review discussion",
+    targetUrl:
+      row.targetType === "article" && row.articleSlug
+        ? `/articles/${row.articleSlug}#discussion`
+        : "/reviews",
+  }));
+
   return {
     id: userRow.id,
     name: userRow.name,
@@ -499,6 +580,8 @@ export async function getPublicProfileByUsername(
     viewerNotifyEmail: viewerFollowRow[0]?.notifyEmail === 1,
     articles: mapped,
     repostedArticles: mappedReposts,
+    comments: publicComments,
+    reviews: reviewRows,
   };
 }
 

@@ -35,6 +35,13 @@ const nextConfig: NextConfig = {
   // Thumbnails are already small YouTube images; skipping the optimizer keeps
   // the Worker request path lean and avoids an extra Cloudflare binding.
   images: { unoptimized: true },
+  async rewrites() {
+    return [
+      { source: "/articles/:slug.md", destination: "/articles/:slug/index.md" },
+      { source: "/subjects/:slug.md", destination: "/subjects/:slug/index.md" },
+      { source: "/library/:slug.md", destination: "/library/:slug/index.md" },
+    ];
+  },
   async headers() {
     return [
       {

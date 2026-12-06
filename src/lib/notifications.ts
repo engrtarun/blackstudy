@@ -4,6 +4,10 @@ import { getDb } from "@/db";
 import { notifications, userFollows, users } from "@/db/schema";
 import { sendArticleDropEmail } from "@/lib/email";
 
+type EmailStatus = "sent" | "queued" | "skipped" | "failed";
+
+const EMAIL_CONCURRENCY = 5;
+
 export async function notifyFollowersOfArticle(params: {
   articleId: string;
   slug: string;
@@ -34,30 +38,47 @@ export async function notifyFollowersOfArticle(params: {
   const articleUrl = `${siteBase}/articles/${params.slug}`;
   const now = new Date().toISOString();
 
-  for (const follower of followers) {
-    const canEmailGmail =
+  const statuses = new Map<string, EmailStatus>();
+  const emailable = followers.filter(
+    (follower) =>
       follower.notifyEmail === 1 &&
-      Boolean(follower.followerEmail?.toLowerCase().endsWith("@gmail.com"));
+      Boolean(follower.followerEmail?.toLowerCase().endsWith("@gmail.com")),
+  );
 
-    let emailStatus: "sent" | "queued" | "skipped" | "failed" = "skipped";
-    if (canEmailGmail && follower.followerEmail) {
-      emailStatus = await sendArticleDropEmail({
-        toEmail: follower.followerEmail,
-        recipientName: follower.followerName,
-        authorName: params.authorName,
-        authorUsername: params.authorUsername,
-        articleTitle: params.title,
-        articleSummary: params.summary,
-        articleUrl,
-        seriesTitle: params.seriesTitle,
-        seriesOrder: params.seriesOrder,
-      });
-    }
+  // Resend allows a handful of requests per second. Send in small parallel
+  // batches, not one at a time (a failing 8s request would otherwise stall the
+  // whole fan-out) and not all at once (free plans rate-limit hard).
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(EMAIL_CONCURRENCY, emailable.length) }, async () => {
+      for (;;) {
+        const index = cursor++;
+        if (index >= emailable.length) return;
+        const follower = emailable[index];
+        if (!follower?.followerEmail) continue;
+        statuses.set(
+          follower.followerId,
+          await sendArticleDropEmail({
+            toEmail: follower.followerEmail,
+            recipientName: follower.followerName,
+            authorName: params.authorName,
+            authorUsername: params.authorUsername,
+            articleTitle: params.title,
+            articleSummary: params.summary,
+            articleUrl,
+            seriesTitle: params.seriesTitle,
+            seriesOrder: params.seriesOrder,
+          }),
+        );
+      }
+    }),
+  );
 
-    const prefix = params.seriesTitle
-      ? `${params.authorName} dropped Part ${params.seriesOrder ?? 1} of ${params.seriesTitle}`
-      : `${params.authorName} (@${params.authorUsername}) dropped a new article`;
+  const prefix = params.seriesTitle
+    ? `${params.authorName} dropped Part ${params.seriesOrder ?? 1} of ${params.seriesTitle}`
+    : `${params.authorName} (@${params.authorUsername}) dropped a new article`;
 
+  for (const follower of followers) {
     await db
       .insert(notifications)
       .values({
@@ -68,7 +89,7 @@ export async function notifyFollowersOfArticle(params: {
         kind: "article_published",
         title: params.title,
         message: prefix,
-        emailStatus,
+        emailStatus: statuses.get(follower.followerId) ?? "skipped",
         createdAt: now,
       })
       .onConflictDoNothing()

@@ -31,7 +31,7 @@ import { markdownToTiptapDoc } from "@/lib/tiptap-doc";
 import { idleState } from "@/lib/validation";
 import { TiptapRenderer } from "@/components/tiptap-renderer";
 import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts";
-import { TurnstileField } from "@/components/forms/turnstile-field";
+import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { Button } from "@/components/ui/button";
 
 type SubjectOption = {
@@ -110,6 +110,7 @@ export function ArticleEditor({
   needsFirstApproval?: boolean;
 }) {
   const [state, action, pending] = useActionState(saveArticle, idleState);
+  const turnstileResetKey = useTurnstileResetKey(state);
   const [mode, setMode] = useState<"write" | "preview">("write");
   const [articleId, setArticleId] = useState(initial?.id ?? "");
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -1008,7 +1009,7 @@ export function ArticleEditor({
           </div>
         </details>
 
-        <TurnstileField siteKey={siteKey} />
+        <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
           <p className="text-sm text-muted">

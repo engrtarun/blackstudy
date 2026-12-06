@@ -1,5 +1,4 @@
-import { getSyllabusUnits } from "@/db/catalog-queries";
-import { getSubjectBySlug } from "@/db/queries";
+import { getSubjectHubData } from "@/db/catalog-queries";
 import { apiError, apiJson, apiOptions, apiRateLimit } from "@/lib/api/response";
 import { publicResource, publicSubject } from "@/lib/api/serialize";
 
@@ -12,34 +11,45 @@ export async function GET(_request: Request, context: { params: Params }) {
   if (limited) return limited;
 
   const { slug } = await context.params;
-  const data = await getSubjectBySlug(slug);
-  if (!data || !data.subject.indexable) {
+  const data = await getSubjectHubData(slug);
+  if (!data || !data.subject.indexable || data.subject.indexingStatus !== "indexable") {
     return apiError(404, "not_found", "No published subject with that slug.");
   }
 
-  const syllabus = await getSyllabusUnits(data.subject.id);
-
   return apiJson({
-    subject: publicSubject(data.subject, { resourceCount: data.resources.length }),
+    subject: {
+      ...publicSubject(data.subject, { resourceCount: data.resources.length }),
+      markdown: `/subjects/${data.subject.slug}/index.md`,
+    },
     resources: data.resources.map((resource) => publicResource(resource)),
-    syllabus: syllabus.map((unit) => ({
+    syllabus: data.syllabusUnits.map((unit) => ({
+      id: unit.id,
       academicYear: unit.academicYear,
       unitNumber: unit.unitNumber,
       title: unit.title,
-      topics: parseTopics(unit.topics),
+      topics: unit.topics,
       sourceUrl: unit.sourceUrl,
+      effectiveFrom: unit.effectiveFrom,
+      effectiveUntil: unit.effectiveUntil,
+      changesFromPrevious: unit.changesFromPrevious,
+      isActive: unit.isActive,
       lastVerifiedAt: unit.lastVerifiedAt,
     })),
+    solvedQuestions: data.solvedQuestions.map((q) => ({
+      id: q.id,
+      slug: q.slug,
+      marks: q.marks,
+      difficulty: q.difficulty,
+      examYear: q.examYear,
+      syllabusUnitId: q.syllabusUnitId,
+      question: q.question,
+      answerMarkdown: q.answerMarkdown,
+      verifiedStatus: q.verifiedStatus,
+      sourceLabel: q.sourceLabel,
+      sourceUrl: q.sourceUrl,
+    })),
+    solutionsByResource: data.solutionsByResource,
   });
-}
-
-function parseTopics(value: string): string[] {
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
-  } catch {
-    return [];
-  }
 }
 
 export const OPTIONS = apiOptions;

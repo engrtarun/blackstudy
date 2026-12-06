@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { articles, subjects } from "@/db/schema";
@@ -19,7 +20,7 @@ import {
   getClientIp,
   looksAutomated,
   rateLimit,
-  verifyTurnstile,
+  turnstileRejected,
 } from "@/lib/security";
 import { slugify } from "@/lib/utils";
 import { fieldErrors, type ActionState } from "@/lib/validation";
@@ -62,7 +63,7 @@ export async function saveArticle(
     };
   }
 
-  if (input.intent === "publish" && !(await verifyTurnstile(formData.get("cf-turnstile-response"), ip))) {
+  if (input.intent === "publish" && (await turnstileRejected(formData.get("cf-turnstile-response"), ip))) {
     return { status: "error", message: "The spam check did not pass. Please try again." };
   }
 
@@ -220,17 +221,21 @@ export async function saveArticle(
   }
 
   if (shouldNotifyFollowers && savedArticleId) {
-    await notifyFollowersOfArticle({
-      articleId: savedArticleId,
-      slug: targetSlug,
-      title: input.title,
-      summary,
-      seriesTitle,
-      seriesOrder,
-      authorId: user.id,
-      authorName: user.name,
-      authorUsername: user.username,
-    }).catch(() => undefined);
+    // Email fan-out must not delay the publish response or the redirect. On
+    // Workers, `after` maps to waitUntil so the work still runs to completion.
+    after(() =>
+      notifyFollowersOfArticle({
+        articleId: savedArticleId,
+        slug: targetSlug,
+        title: input.title,
+        summary,
+        seriesTitle,
+        seriesOrder,
+        authorId: user.id,
+        authorName: user.name,
+        authorUsername: user.username,
+      }).catch(() => undefined),
+    );
   }
 
   if (indexOnPublish) {

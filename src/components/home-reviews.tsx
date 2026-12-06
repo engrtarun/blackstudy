@@ -48,9 +48,15 @@ function shuffled(items: ReviewEntry[], course: LiveCourse) {
  * Real reviews always outrank starter copy; the starter set only fills the
  * gaps, so the same 30-slot shape works with 2 reviews or 500.
  */
-function orderReviews(items: ReviewEntry[], course: LiveCourse) {
+function orderReviews(items: ReviewEntry[], course: LiveCourse | null) {
   const rankVerified = (list: ReviewEntry[]) =>
     [...list].sort((a, b) => (b.verified ? 1 : 0) - (a.verified ? 1 : 0));
+
+  if (!course) {
+    const real = rankVerified(items.filter((review) => !review.sample));
+    const samples = items.filter((review) => review.sample);
+    return [...real, ...samples].slice(0, TOTAL_REVIEWS);
+  }
 
   const mine = items.filter((review) => isFromCourse(review, course));
   const others = items.filter((review) => !isFromCourse(review, course));
@@ -78,12 +84,9 @@ function orderReviews(items: ReviewEntry[], course: LiveCourse) {
 }
 
 export function HomeReviews({ items }: { items: ReviewEntry[] }) {
-  // Hydration uses the server snapshot (null), which matches the default BCA
-  // render; the stored course arrives on the first client subscription.
   const selected = useCourseSelection();
-  const course: LiveCourse = selected ?? "bca";
-  const ordered = orderReviews(items, course);
+  const ordered = orderReviews(items, selected);
 
   if (ordered.length === 0) return null;
-  return <ReviewRotator key={course} items={ordered} />;
+  return <ReviewRotator key={selected ?? "all-courses"} items={ordered} />;
 }

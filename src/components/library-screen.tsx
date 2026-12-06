@@ -5,6 +5,7 @@ import { getCatalogFilterOptions } from "@/db/catalog-queries";
 import { getSubjectsWithCounts, listResources, PAGE_SIZE, type ResourceFilters } from "@/db/queries";
 import type { Resource } from "@/db/schema";
 import { optimizeImageUrl } from "@/lib/image-optimize";
+import { logSearchQuery } from "@/lib/search-telemetry";
 import { ResourceRow } from "@/components/resource-row";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
@@ -83,6 +84,12 @@ export async function LibraryScreen({
     includeGlobalCommunity ? searchPublicCreators(q, 6) : Promise.resolve([]),
     includeGlobalCommunity ? listArticles({ q, pageSize: 6 }) : Promise.resolve(null),
   ]);
+
+  if (q) {
+    const totalFound =
+      results.total + matchedCreators.length + (matchedArticles?.total ?? 0);
+    void logSearchQuery({ query: q, resultCount: totalFound, scope: "library" });
+  }
 
   function hrefWith(overrides: Record<string, string | number | undefined>) {
     const params = new URLSearchParams();
@@ -170,7 +177,7 @@ export async function LibraryScreen({
               defaultValue={q}
               maxLength={80}
               placeholder="Search in this list"
-              className="field h-10 flex-1 py-0"
+              className="field h-10 min-w-0 flex-1 py-0"
             />
             <button type="submit" className={buttonStyles({ size: "sm", className: "min-h-10" })}>
               Search

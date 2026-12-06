@@ -1,13 +1,13 @@
 "use client";
 
 import { Download, ExternalLink } from "lucide-react";
+import { CourseSelect } from "@/components/course-select";
 import { ExamSchedule } from "@/components/exam-schedule";
 import { PdfViewerLazy } from "@/components/pdf-viewer-lazy";
 import { Eyebrow } from "@/components/ui/section";
 import {
   cbseExamDocument,
   cbseExamSession,
-  defaultExamSession,
   type ExamDocument,
   type ExamSession,
 } from "@/data/exams";
@@ -165,8 +165,29 @@ export function ExamsPageView({
     }
   }
 
+  if (course !== "bca") {
+    return (
+      <div className="px-5 py-12 md:px-10 md:py-16">
+        <div className="mx-auto max-w-6xl">
+          <Eyebrow>Exam dates</Eyebrow>
+          <h1 className="mt-4 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.02em] text-paper md:text-5xl">
+            {course ? "No schedule published for this course yet." : "Choose a course"}
+          </h1>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
+            {course
+              ? "Try another course to see its exam dates and official date sheet."
+              : "Choose your course to see the relevant exam dates and official date sheet."}
+          </p>
+          <div className="mt-6 max-w-sm">
+            <CourseSelect variant="row" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Do not use sessions[0]: the Class 10 session can sort first by semester.
-  const bca = defaultExamSession(sessions);
+  const bca = sessions.find((item) => item.programme === "BCA");
   const bcaDocument = bca
     ? documents.find((item) => item.id === bca.id) ?? documents[0]
     : undefined;

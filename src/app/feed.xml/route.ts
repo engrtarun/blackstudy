@@ -1,50 +1,86 @@
 import { listArticles } from "@/db/article-queries";
+import { listPublicSubjects } from "@/db/catalog-queries";
+import { listResources } from "@/db/queries";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo/site";
 
 export const dynamic = "force-dynamic";
 
 /**
- * /feed.xml — RSS 2.0 for published articles.
- *
- * The full article body is not duplicated in the feed: readers get the summary
- * and a canonical link, and the Markdown version is advertised through the
- * `alternate` relation in llms.txt and the API.
+ * /feed.xml — RSS 2.0 combining published articles, newly published study
+ * resources, and updated subject syllabi so subscribers see every catalog update.
  */
 export async function GET() {
-  const { items } = await listArticles({ pageSize: 50 });
+  const [articlesRes, resourcesRes, subjectsRes] = await Promise.all([
+    listArticles({ pageSize: 25 }),
+    listResources({ pageSize: 25, sort: "newest" }),
+    listPublicSubjects({ pageSize: 20 }),
+  ]);
+
   const feedUrl = absoluteUrl("/feed.xml");
   const siteUrl = absoluteUrl("/");
 
-  const lastBuild = items.reduce<string | null>((latest, article) => {
-    const stamp = article.updatedAt || article.publishedAt;
-    if (!stamp) return latest;
-    return !latest || stamp > latest ? stamp : latest;
-  }, null);
+  type RssItem = {
+    title: string;
+    url: string;
+    description: string;
+    date: string;
+    creator: string;
+    categories: string[];
+  };
 
-  const entries = items
-    .map((article) => {
-      const url = absoluteUrl(`/articles/${article.slug}`);
-      const published = article.publishedAt ?? article.createdAt;
-      return [
+  const combined: RssItem[] = [
+    ...articlesRes.items.map((article) => ({
+      title: article.title,
+      url: absoluteUrl(`/articles/${article.slug}`),
+      description: article.metaDescription || article.summary,
+      date: article.updatedAt || article.publishedAt || article.createdAt,
+      creator: article.author.name,
+      categories: ["article", ...article.tags],
+    })),
+    ...resourcesRes.items.map((resource) => ({
+      title: `${resource.title} (${resource.subject.code})`,
+      url: absoluteUrl(`/library/${resource.slug}`),
+      description: resource.description,
+      date: resource.updatedAt || resource.createdAt,
+      creator: resource.sourcePublisher || resource.contributorName,
+      categories: [resource.kind, resource.subject.programme, ...resource.tags],
+    })),
+    ...subjectsRes.items.map((subject) => ({
+      title: `${subject.name} (${subject.code}) — ${subject.programme}`,
+      url: absoluteUrl(`/subjects/${subject.slug}`),
+      description: subject.description,
+      date: subject.updatedAt || subject.createdAt,
+      creator: subject.university ?? subject.programme,
+      categories: ["subject", subject.programme],
+    })),
+  ]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 60);
+
+  const lastBuild = combined[0]?.date ?? null;
+
+  const entries = combined
+    .map((item) =>
+      [
         "    <item>",
-        `      <title>${escapeXml(article.title)}</title>`,
-        `      <link>${escapeXml(url)}</link>`,
-        `      <guid isPermaLink="true">${escapeXml(url)}</guid>`,
-        `      <description>${escapeXml(article.metaDescription || article.summary)}</description>`,
-        `      <pubDate>${new Date(published).toUTCString()}</pubDate>`,
+        `      <title>${escapeXml(item.title)}</title>`,
+        `      <link>${escapeXml(item.url)}</link>`,
+        `      <guid isPermaLink="true">${escapeXml(item.url)}</guid>`,
+        `      <description>${escapeXml(item.description)}</description>`,
+        `      <pubDate>${new Date(item.date).toUTCString()}</pubDate>`,
         "      <author>noreply@blackstudy.pages.dev</author>",
-        `      <dc:creator>${escapeXml(article.author.name)}</dc:creator>`,
-        ...article.tags.map((tag) => `      <category>${escapeXml(tag)}</category>`),
+        `      <dc:creator>${escapeXml(item.creator)}</dc:creator>`,
+        ...item.categories.slice(0, 8).map((tag) => `      <category>${escapeXml(tag)}</category>`),
         "    </item>",
-      ].join("\n");
-    })
+      ].join("\n"),
+    )
     .join("\n");
 
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">',
     "  <channel>",
-    `    <title>${escapeXml(SITE_NAME)} articles</title>`,
+    `    <title>${escapeXml(SITE_NAME)} catalog &amp; articles</title>`,
     `    <link>${escapeXml(siteUrl)}</link>`,
     `    <description>${escapeXml(SITE_DESCRIPTION)}</description>`,
     "    <language>en-in</language>",

@@ -3,6 +3,7 @@ import {
   apiJson,
   apiOptions,
   apiRateLimit,
+  nextCursorFor,
   paginationParams,
   stringParam,
 } from "@/lib/api/response";
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
     page: result.page,
     pageCount: result.pageCount,
     pageSize: result.pageSize,
+    nextCursor: nextCursorFor(result.page, result.pageCount),
   });
 }
 

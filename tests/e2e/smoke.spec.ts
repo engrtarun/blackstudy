@@ -5,14 +5,26 @@ test("home renders the catalog entry points", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "All your course subjects, in one place.",
   );
-  // The exam banner is visible near the exam and is the fastest route in.
-  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toBeVisible();
   // Primary nav: bottom tabs on mobile, sidebar on desktop.
   await expect(page.getByRole("link", { name: /^Exam/ }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Library", exact: true }).first()).toBeVisible();
+  // Select BCA to verify the course-aware ExamBanner Schedule entry point renders.
+  await page.locator("button[data-course-slot]").first().click();
+  await page.getByRole("option", { name: "BCA" }).click();
+  await expect(page.getByRole("link", { name: "Schedule", exact: true })).toBeVisible();
 });
 
-test("exam schedule lists every paper and links the official PDF", async ({ page }) => {
+test("exam schedule lists every paper and links the official PDF", async ({ page, context }) => {
+  await page.goto("/");
+  const origin = new URL(page.url()).origin;
+  await context.addCookies([
+    {
+      name: "blackstudy.course.v1",
+      value: "bca",
+      url: origin,
+      sameSite: "Lax",
+    },
+  ]);
   await page.goto("/exams");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "BCA Semester 3, December 2026",

@@ -279,16 +279,10 @@ form says so in plain language and the serializer exposes the nulls honestly.
    passes, and `smoke`/`seo`/`api` plus both creator journeys pass when run.
    The final full-suite result is recorded in docs/HANDOFF-2026-12-06.md; do not
    treat an unrecorded run as proof.
-2. **Migration snapshot gap (0006–0011).** The journal and SQL files are complete,
-   but the meta snapshots are missing. The next `drizzle-kit generate` after 0012
-   must rebuild the chain first.
-3. **Broken-link audit needs a scheduler.** The checker and admin action exist
-   (`src/lib/link-audit.ts`), but nothing calls it weekly yet. Add a Cloudflare
-   cron trigger or an external scheduler, and keep the 404/410-only rule. Do not
-   run the fetch loop inline from a page request.
-4. **`search_queries` is intentionally unused.** v1 does not log on-site
-   searches. Any future logging needs a privacy review and an anonymised shape
-   (truncated query, no IP, no user id, short retention).
+2. **Migration snapshot gap (0006–0011).** The journal and SQL files (including `0013_academic_intelligence_and_monitoring.sql`) are complete,
+   but the historical meta snapshots `0006`–`0011` remain ungenerated. Rebuild the snapshot chain before using `drizzle-kit generate`.
+3. **Broken-link audit & cron scheduler (implemented, awaiting secret in prod).** `POST /api/internal/cron` and `workers/cron-scheduler/` run weekly link checks, IndexNow retries, crawler self-audits, and 90-day search telemetry cleanup once `CRON_SECRET` is configured.
+4. **`search_queries` telemetry (implemented, privacy-reviewed).** `logSearchQuery()` writes only sanitized/redacted lowercase query strings (`<=80` chars, zero PII, zero IP/userId) with 90-day pruning and `/admin/seo` gap reporting.
 5. **Curated CBSE vs DB programmes.** If CBSE subjects become DB rows with
    programme `Class 12 · CBSE`, the curated and DB lists are deduplicated at the
    merge sites (sitemap, courses page, API, MCP, llms.txt). Keep filtering the

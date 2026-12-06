@@ -7,7 +7,7 @@ import { submitReview } from "@/lib/actions/reviews";
 import { idleState } from "@/lib/validation";
 import { FormMessage, FieldError, Honeypot } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
-import { TurnstileField } from "@/components/forms/turnstile-field";
+import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { AvatarCircle, type ThreadViewer } from "@/components/discussions/thread-tree";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 
@@ -25,6 +25,7 @@ export function ReviewForm({
   nextPath?: string;
 }) {
   const [state, action, pending] = useActionState(submitReview, idleState);
+  const turnstileResetKey = useTurnstileResetKey(state);
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
@@ -151,7 +152,7 @@ export function ReviewForm({
         <FieldError errors={state.errors} name="body" id="review-body-error" />
       </div>
 
-      <TurnstileField siteKey={siteKey} />
+      <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
       <div className="flex flex-wrap items-center gap-4">
         <SubmitButton pendingLabel="Publishing…">Publish review</SubmitButton>

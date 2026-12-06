@@ -25,7 +25,7 @@ function CompactSearch() {
       action="/library"
       role="search"
       aria-label="Search the library"
-      className="rise flex h-9 w-[82px] shrink-0 items-center gap-1 rounded-full border border-line bg-forest/60 px-2 transition-colors focus-within:border-lime/60 sm:w-60 sm:gap-2 sm:px-3"
+      className="rise flex h-9 w-[64px] shrink-0 items-center gap-1 rounded-full border border-line bg-forest/60 px-2 transition-colors focus-within:border-lime/60 sm:w-60 sm:gap-2 sm:px-3"
     >
       <Search className="size-3.5 shrink-0 text-muted" aria-hidden />
       <label htmlFor={inputId} className="sr-only">
@@ -127,8 +127,8 @@ export function Topbar({
   }, [pathname]);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-ink/85 backdrop-blur-md">
-      <div className="flex h-14 items-center gap-3 px-4 md:px-8">
+    <header className="sticky top-0 z-30 w-full max-w-full overflow-x-clip border-b border-line bg-ink/85 backdrop-blur-md">
+      <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 md:px-8">
         <p className="label flex items-center gap-2 text-paper">
           <Link
             href="/"

@@ -97,6 +97,7 @@ export type AgentSiteIndex = {
     resourceCount: number;
   }[];
   cbseSubjects: { slug: string; name: string; code: string }[];
+  cbse10Subjects?: { slug: string; name: string; code: string }[];
 };
 
 /**
@@ -124,6 +125,7 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     `- [OpenAPI 3.1](${root}/openapi.json)`,
     `- [MCP endpoint](${root}/mcp)`,
     `- [RSS feed](${root}/feed.xml)`,
+    `- [Atom feed](${root}/atom.xml)`,
     `- [Sitemap](${root}/sitemap.xml)`,
     `- [Robots](${root}/robots.txt)`,
     "",
@@ -149,11 +151,21 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     lines.push("");
   }
 
+  if (data.cbse10Subjects && data.cbse10Subjects.length > 0) {
+    lines.push("## Class 10 CBSE", "");
+    for (const subject of data.cbse10Subjects) {
+      lines.push(
+        `- [${escapeLinkLabel(subject.name)}](${root}/cbse/class-10/${subject.slug}): CBSE Class 10 ${subject.code}.`,
+      );
+    }
+    lines.push("");
+  }
+
   if (data.subjects.length > 0) {
     lines.push("## Subjects", "");
     for (const subject of data.subjects) {
       lines.push(
-        `- [${escapeLinkLabel(`${subject.name} (${subject.code})`)}](${root}/subjects/${subject.slug}): ${subject.programme}, semester ${subject.semester}, ${subject.resourceCount} published items.`,
+        `- [${escapeLinkLabel(`${subject.name} (${subject.code})`)}](${root}/subjects/${subject.slug}) ([Markdown](${root}/subjects/${subject.slug}.md)): ${subject.programme}, semester ${subject.semester}, ${subject.resourceCount} published items.`,
       );
     }
     lines.push("");
@@ -175,13 +187,18 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     "",
     "## For agents",
     "",
-    `- JSON API: ${root}/api/v1 (read-only, no key, 120 requests/minute per IP).`,
+    `- JSON API: ${root}/api/v1 (read-only, no key, 120 requests/minute per IP; includes /api/v1/papers & /api/v1/questions).`,
     `- OpenAPI 3.1: ${root}/openapi.json. A readable version is at ${root}/api-docs.`,
-    `- MCP: POST JSON-RPC 2.0 to ${root}/mcp. Tools: search_catalog, list_programmes, list_universities, list_subjects, get_subject, get_syllabus, get_question_papers, get_resource, list_articles, get_article, get_exam_schedule, get_site_index.`,
-    "- Article pages are server-rendered; the complete text is in the initial HTML response.",
-    "- Article Markdown starts with YAML front matter (title, description, author, dates, tags), followed by the full body.",
-    "- Append `/index.md` to any article URL to fetch its Markdown version.",
+    `- MCP: POST JSON-RPC 2.0 to ${root}/mcp. Tools: search_catalog, list_programmes, list_universities, list_subjects, get_subject, get_syllabus, get_question_papers, get_paper_solutions, get_solved_questions, get_resource, list_articles, get_article, get_profile, get_exam_schedule, get_site_index.`,
+    "- Public pages are server-rendered; clean Markdown is available via `/articles/<slug>.md`, `/subjects/<slug>.md`, `/library/<slug>.md` (or `/index.md`).",
     "- Provenance is explicit. A resource without a verified source says so; do not present it as official.",
+    "",
+    "## Content policy",
+    "",
+    `- [About BlackStudy](${root}/about)`,
+    `- [Terms of use](${root}/terms)`,
+    `- [Privacy policy](${root}/privacy)`,
+    `- [Security policy](${root}/security)`,
     "",
   );
 

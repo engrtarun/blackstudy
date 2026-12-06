@@ -1502,6 +1502,18 @@ html[data-error-screen="true"] [data-site-root] > nav[aria-label="Primary"] {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  filter: drop-shadow(0 12px 20px rgba(200, 241, 105, 0.18));
+}
+
+.footer-dock-wordmark {
+  font-family: var(--font-portal-display), "Helvetica Neue", sans-serif;
+  font-stretch: 125%;
+  transform-origin: center bottom;
+  transition: transform 560ms cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+.footer-dock-wordmark[data-dragging="true"] {
+  transition: none;
 }
 
 .bs-hatch {

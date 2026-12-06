@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { RiseCellGroup, RiseCellLink } from "@/components/ui/rise-cell";
+import { FooterDockWordmark } from "@/components/footer-dock-wordmark";
 
 const links: { href: string; label: string; external?: boolean }[] = [
   { href: "/about", label: "About" },
@@ -68,22 +69,13 @@ export function SiteFooter() {
   return (
     <footer className="relative overflow-hidden border-t border-line px-5 pt-12 pb-0 md:px-10">
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-7 text-center">
-        <Link
-          href="/"
-          className="wordmark font-serif text-3xl tracking-tight text-paper transition-opacity hover:opacity-70"
-        >
-          BlackStudy
-        </Link>
-
         <nav
           aria-label="Footer"
-          className="mx-auto grid w-full max-w-[300px] grid-cols-2 gap-x-6 gap-y-0.5 text-center sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-6 sm:gap-y-1"
+          className="mx-auto grid w-full max-w-[360px] grid-cols-3 gap-x-2 gap-y-0.5 text-center sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:justify-center sm:gap-x-6 sm:gap-y-1"
         >
-          {links.map((link, idx) => {
-            const isOddLast = idx === links.length - 1 && links.length % 2 === 1;
-            const itemClass = `inline-flex min-h-10 items-center justify-center gap-1 px-1 text-sm text-muted transition-colors hover:text-paper ${
-              isOddLast ? "col-span-2 sm:col-span-1" : ""
-            }`;
+          {links.map((link) => {
+            const itemClass =
+              "inline-flex min-h-10 items-center justify-center gap-1 px-1 text-xs text-muted transition-colors hover:text-paper sm:text-[13px]";
             if (link.external) {
               return (
                 <a
@@ -121,18 +113,11 @@ export function SiteFooter() {
         </RiseCellGroup>
       </div>
 
-      {/* Plexo-inspired full-width bottom edge wordmark */}
       <div
-        aria-hidden="true"
-        className="giant-wordmark mx-auto mt-7 w-[calc(100%-16px)] max-w-[1200px] select-none text-center font-sans font-extrabold uppercase tracking-[-0.04em]"
-        style={{
-          clipPath: "inset(0px 0px 0.126em)",
-          marginBottom: "-0.126em",
-          fontSize: "clamp(42px, 12.6vw, 198px)",
-          lineHeight: 0.92,
-        }}
+        className="mx-auto w-full max-w-[1248px]"
+        style={{ containerType: "inline-size" }}
       >
-        BLACKSTUDY
+        <FooterDockWordmark />
       </div>
     </footer>
   );

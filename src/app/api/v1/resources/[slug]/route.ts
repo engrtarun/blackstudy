@@ -1,4 +1,5 @@
-import { getResourceBySlug } from "@/db/queries";
+import { getPaperSolutionsForResource } from "@/db/catalog-queries";
+import { getResourceBySlug, getResourceRating, getResourceReviews } from "@/db/queries";
 import { apiError, apiJson, apiOptions, apiRateLimit } from "@/lib/api/response";
 import { publicResource } from "@/lib/api/serialize";
 
@@ -16,7 +17,45 @@ export async function GET(_request: Request, context: { params: Params }) {
     return apiError(404, "not_found", "No published resource with that slug.");
   }
 
-  return apiJson(publicResource(resource));
+  const [solutions, reviews, rating] = await Promise.all([
+    getPaperSolutionsForResource(resource.id),
+    getResourceReviews(resource.id),
+    getResourceRating(resource.id),
+  ]);
+
+  return apiJson({
+    ...publicResource(resource),
+    links: {
+      ...publicResource(resource).links,
+      markdown: `/library/${resource.slug}/index.md`,
+    },
+    solutions: solutions.map((s) => ({
+      id: s.id,
+      title: s.title,
+      solutionType: s.solutionType,
+      solutionUrl: s.solutionUrl,
+      youtubeId: s.youtubeId,
+      summary: s.summary,
+      examYear: s.examYear,
+      verifiedStatus: s.verifiedStatus,
+      updatedAt: s.updatedAt,
+    })),
+    reviews: {
+      average: rating.average,
+      count: rating.count,
+      items: reviews.map((rev) => ({
+        id: rev.id,
+        name: rev.name,
+        username: rev.authorUsername,
+        avatarUrl: rev.resolvedAvatarUrl,
+        verified: rev.authorVerified,
+        course: rev.course,
+        rating: rev.rating,
+        body: rev.body,
+        createdAt: rev.createdAt,
+      })),
+    },
+  });
 }
 
 export const OPTIONS = apiOptions;

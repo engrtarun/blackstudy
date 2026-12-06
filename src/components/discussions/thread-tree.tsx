@@ -15,7 +15,7 @@ import { idleState } from "@/lib/validation";
 import { REPORT_REASONS } from "@/lib/validation/discussions";
 import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
-import { TurnstileField } from "@/components/forms/turnstile-field";
+import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 
 export type ThreadViewer = {
@@ -215,6 +215,7 @@ export function DiscussionComposer({
     },
     idleState,
   );
+  const turnstileResetKey = useTurnstileResetKey(state);
   const [startedAt] = useState(() => Date.now());
 
   useEffect(() => {
@@ -306,7 +307,9 @@ export function DiscussionComposer({
         <FieldError errors={state.errors} name="body" id={`reply-err-${targetId}-${parentId ?? "root"}`} />
       </div>
 
-      {!compact ? <TurnstileField siteKey={siteKey ?? null} /> : null}
+      {!compact ? (
+        <TurnstileField siteKey={siteKey ?? null} resetKey={turnstileResetKey} />
+      ) : null}
 
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <span className="font-mono text-[11px] text-muted">{body.length}/1200</span>

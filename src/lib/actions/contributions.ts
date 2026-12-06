@@ -9,7 +9,7 @@ import {
   hashIp,
   looksAutomated,
   rateLimit,
-  verifyTurnstile,
+  turnstileRejected,
 } from "@/lib/security";
 import {
   contributionSubmissionSchema,
@@ -44,7 +44,7 @@ export async function submitContribution(
     };
   }
 
-  if (!(await verifyTurnstile(formData.get("cf-turnstile-response"), ip))) {
+  if (await turnstileRejected(formData.get("cf-turnstile-response"), ip)) {
     return { status: "error", message: "The spam check did not pass. Please try again." };
   }
 

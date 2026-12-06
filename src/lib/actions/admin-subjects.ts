@@ -50,6 +50,9 @@ export async function createSubject(formData: FormData): Promise<void> {
   const db = await getDb();
   const now = new Date().toISOString();
 
+  const indexingStatus = input.indexingStatus ?? (input.indexable ? "indexable" : "noindex");
+  const isIndexable = indexingStatus === "indexable";
+
   try {
     await db.insert(subjects).values({
       id: crypto.randomUUID(),
@@ -62,7 +65,8 @@ export async function createSubject(formData: FormData): Promise<void> {
       description: input.description,
       syllabusUrl: input.syllabusUrl,
       academicYear: input.academicYear,
-      indexable: input.indexable,
+      indexable: isIndexable,
+      indexingStatus,
       createdAt: now,
       updatedAt: now,
     });
@@ -70,7 +74,7 @@ export async function createSubject(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}/new?error=save`);
   }
 
-  if (input.indexable) {
+  if (isIndexable) {
     await queueIndexNow([`/subjects/${slug}`], "published").catch(() => undefined);
   }
 
@@ -92,6 +96,9 @@ export async function updateSubject(formData: FormData): Promise<void> {
   if (!parsed.success) redirectInvalid(`${LIST_PATH}/${id}`, parsed.error);
   const input = parsed.data;
 
+  const indexingStatus = input.indexingStatus ?? (input.indexable ? "indexable" : "noindex");
+  const isIndexable = indexingStatus === "indexable";
+
   const db = await getDb();
   try {
     // The slug is a public URL and is deliberately absent from this set.
@@ -106,7 +113,8 @@ export async function updateSubject(formData: FormData): Promise<void> {
         description: input.description,
         syllabusUrl: input.syllabusUrl,
         academicYear: input.academicYear,
-        indexable: input.indexable,
+        indexable: isIndexable,
+        indexingStatus,
         updatedAt: new Date().toISOString(),
       })
       .where(eq(subjects.id, existing.id));
@@ -114,8 +122,10 @@ export async function updateSubject(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}/${id}?error=save`);
   }
 
-  if (input.indexable) {
+  if (isIndexable) {
     await queueIndexNow([`/subjects/${existing.slug}`], "updated").catch(() => undefined);
+  } else if (existing.indexable) {
+    await queueIndexNow([`/subjects/${existing.slug}`], "deleted").catch(() => undefined);
   }
 
   revalidateSubjects();

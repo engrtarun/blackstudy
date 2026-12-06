@@ -6,6 +6,7 @@ import { listContributions } from "@/db/queries";
 import type { Contribution } from "@/db/schema";
 import { getAdminSession } from "@/lib/security";
 import { decideContribution } from "@/lib/actions/admin";
+import { findDuplicateResources } from "@/lib/duplicate-detection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn, formatDate, kindLabel } from "@/lib/utils";
@@ -39,6 +40,22 @@ export default async function AdminContributionsPage({
   const error = typeof sp.error === "string" ? sp.error : null;
 
   const items = await listContributions(status);
+  const duplicateMap = new Map<string, Awaited<ReturnType<typeof findDuplicateResources>>>();
+  if (status === "pending" && items.length > 0) {
+    const dupResults = await Promise.all(
+      items.slice(0, 20).map(async (item) => ({
+        id: item.id,
+        matches: await findDuplicateResources({
+          title: item.title,
+          externalUrl: item.url,
+          subjectId: item.subjectId ?? undefined,
+        }),
+      })),
+    );
+    for (const r of dupResults) {
+      if (r.matches.length > 0) duplicateMap.set(r.id, r.matches);
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -108,6 +125,20 @@ export default async function AdminContributionsPage({
                     From {item.contributorName} · {formatDate(item.createdAt)}
                     {item.reviewedAt ? ` · Reviewed ${formatDate(item.reviewedAt)}` : ""}
                   </p>
+                  {duplicateMap.has(item.id) ? (
+                    <div className="mt-3 rounded border border-[#e6b36a]/45 bg-[#2a2114] px-3 py-2 text-xs text-[#f5d59c]">
+                      <span className="font-medium">Duplicate check: </span>
+                      {(duplicateMap.get(item.id) ?? []).map((d, idx) => (
+                        <span key={d.id}>
+                          {idx > 0 ? ", " : ""}
+                          <Link href={`/admin/resources/${d.id}`} className="underline hover:text-lime">
+                            {d.title}
+                          </Link>{" "}
+                          ({d.reason.replace("_", " ")})
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
                 {item.publishedSlug ? (
                   <Link

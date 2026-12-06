@@ -92,9 +92,13 @@ export type ReviewInput = z.infer<typeof reviewSchema>;
 export type ContributionInput = z.infer<typeof contributionSchema>;
 
 export type ActionState = {
-  status: "idle" | "success" | "error";
+  status: "idle" | "success" | "error" | "otp";
   message?: string;
   errors?: Record<string, string[]>;
+  /** Step-one signup result: the pending email challenge to verify. */
+  challengeId?: string;
+  /** Masked address for display, e.g. `aa***@gmail.com`. */
+  maskedEmail?: string;
 };
 
 export const idleState: ActionState = { status: "idle" };

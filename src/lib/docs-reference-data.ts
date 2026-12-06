@@ -28,15 +28,15 @@ export const MDN_SIDEBAR_GROUPS: MdnNavGroup[] = [
   {
     group: "HTTP & REST APIs",
     items: [
-      { id: "rest-api-v1", title: "Public REST /api/v1 (12)" },
+      { id: "rest-api-v1", title: "Public REST /api/v1 (16)" },
       { id: "internal-apis", title: "App Operational APIs" },
-      { id: "markdown-feeds", title: "Markdown, RSS & llms.txt" },
+      { id: "markdown-feeds", title: "Markdown, RSS, Atom & llms.txt" },
     ],
   },
   {
     group: "MCP Protocol & Workflows",
     items: [
-      { id: "live-mcp", title: "Live POST /mcp (12 Tools)", badge: "LIVE" },
+      { id: "live-mcp", title: "Live POST /mcp (15 Tools)", badge: "LIVE" },
       { id: "mcp-tiers", title: "3-Tier MCP Roadmap" },
     ],
   },
@@ -68,7 +68,10 @@ export const D1_SCHEMA_GROUPS = [
     domain: "Academic Catalog",
     tables: [
       { name: "subjects", role: "Courses, semester index, programme code, syllabusUrl, indexable flag" },
-      { name: "syllabus_units", role: "Ordered verified unit numbers, titles, topics for each subject" },
+      { name: "syllabus_units", role: "Ordered verified unit numbers, topics, session effective dates, and diff changelog" },
+      { name: "solved_questions", role: "Exam-style 2/5/10 mark solved questions with Markdown worked solutions" },
+      { name: "paper_solutions", role: "Explicit links pairing past papers with marking schemes, PDFs, and walkthroughs" },
+      { name: "crawler_daily_stats", role: "Daily bot-family verification & self-audit aggregates (no raw IPs)" },
       { name: "resources", role: "Notes, papers, YouTube videos, links + provenance & verificationStatus" },
       { name: "contributions", role: "Public link submissions queued for admin approval" },
       { name: "exam_sessions", role: "Official programme exam session windows and date-sheet notes" },

@@ -1,9 +1,15 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { courseById, type CourseId } from "@/lib/courses";
+import type { CourseId } from "@/lib/courses";
+import { useInitialCourseSelection } from "@/lib/course-selection-context";
+import {
+  COURSE_SELECTION_COOKIE,
+  COURSE_SELECTION_MAX_AGE,
+  parseCourseId,
+} from "@/lib/course-selection-cookie";
 
-const KEY = "blackstudy.course.v1";
+const KEY = COURSE_SELECTION_COOKIE;
 const EVENT = "blackstudy:course";
 const PICKED_EVENT = "blackstudy:course-picked";
 
@@ -13,26 +19,28 @@ const PICKED_EVENT = "blackstudy:course-picked";
 let cache: CourseId | null = null;
 let primed = false;
 
-function isValidCourseId(raw: string | null): raw is CourseId {
-  if (!raw || !/^[a-z0-9-]{2,64}$/.test(raw)) return false;
-  const staticEntry = courseById.get(raw);
-  if (staticEntry) return staticEntry.status === "live";
-  return true;
+function readCookie(): CourseId | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${COURSE_SELECTION_COOKIE}=`;
+  const item = document.cookie
+    .split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  return parseCourseId(item?.slice(prefix.length));
 }
 
-function read(): CourseId | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    return isValidCourseId(raw) ? raw : null;
-  } catch {
-    return null;
+function writeCookie(value: CourseId | null) {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  const maxAge = value ? COURSE_SELECTION_MAX_AGE : 0;
+  document.cookie = `${COURSE_SELECTION_COOKIE}=${value ?? ""}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+  if (readCookie() !== value) {
+    throw new Error("Could not save the course selection cookie.");
   }
 }
 
 function prime() {
   if (primed || typeof window === "undefined") return;
-  cache = read();
+  cache = readCookie();
   primed = true;
 }
 
@@ -41,15 +49,13 @@ export function getCourseSnapshot(): CourseId | null {
   return cache;
 }
 
-/** Server snapshot: null, so hydration matches the server render. */
-export function getServerCourseSnapshot(): CourseId | null {
-  return null;
-}
-
 export function setCourse(next: CourseId | null) {
   if (typeof window === "undefined") return;
-  const value = isValidCourseId(next) ? next : null;
+  prime();
+  const value = parseCourseId(next);
   const changed = cache !== value;
+
+  writeCookie(value);
   try {
     if (value) window.localStorage.setItem(KEY, value);
     else window.localStorage.removeItem(KEY);
@@ -67,7 +73,7 @@ export function setCourse(next: CourseId | null) {
 export function subscribeToCourse(callback: () => void) {
   if (typeof window === "undefined") return () => {};
   const handler = () => {
-    cache = read();
+    cache = readCookie();
     callback();
   };
   const storage = (event: StorageEvent) => {
@@ -97,9 +103,10 @@ export function onCoursePicked(callback: (course: CourseId | null) => void) {
  * mount-effect setState that React now flags as a cascading render.
  */
 export function useCourseSelection(): CourseId | null {
+  const initialCourse = useInitialCourseSelection();
   return useSyncExternalStore(
     subscribeToCourse,
     getCourseSnapshot,
-    getServerCourseSnapshot,
+    () => initialCourse,
   );
 }

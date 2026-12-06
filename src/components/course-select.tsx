@@ -116,8 +116,8 @@ export function CourseSelect({
   }, [open, variant]);
 
   const choose = (id: CourseId | null) => {
-    // Clicking the course that is already on clears it: the headline goes back
-    // to its plain wording and the cards fall back to the default set.
+    // Clicking the course that is already on clears it and returns the cards
+    // to the neutral prompt.
     setCourse(id !== null && id === selected ? null : id);
     setOpen(false);
     triggerRef.current?.focus();

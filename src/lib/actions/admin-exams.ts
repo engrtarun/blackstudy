@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { examPapers, examSessions, subjects } from "@/db/schema";
+import { queueIndexNow } from "@/lib/indexnow";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
 import { examPaperInputSchema, examSessionInputSchema } from "@/lib/validation/admin-site";
 
@@ -37,6 +38,7 @@ export async function createSession(formData: FormData) {
   });
 
   revalidateExamPages();
+  await queueIndexNow(["/exams"], "updated").catch(() => undefined);
   redirect(`${EXAMS_PATH}?done=session`);
 }
 
@@ -62,6 +64,7 @@ export async function updateSession(formData: FormData) {
   if (updated.length === 0) redirect(`${EXAMS_PATH}?error=missing`);
 
   revalidateExamPages();
+  await queueIndexNow(["/exams"], "updated").catch(() => undefined);
   redirect(`${EXAMS_PATH}?done=session`);
 }
 
@@ -111,6 +114,7 @@ export async function createPaper(formData: FormData) {
   });
 
   revalidateExamPages();
+  await queueIndexNow(["/exams"], "updated").catch(() => undefined);
   redirect(`${EXAMS_PATH}?done=paper`);
 }
 
@@ -148,6 +152,7 @@ export async function updatePaper(formData: FormData) {
   if (updated.length === 0) redirect(`${EXAMS_PATH}?error=missing`);
 
   revalidateExamPages();
+  await queueIndexNow(["/exams"], "updated").catch(() => undefined);
   redirect(`${EXAMS_PATH}?done=paper`);
 }
 

@@ -71,14 +71,83 @@ test("sitemap lists courses, CBSE pages, subjects and resources", async ({
     "/courses",
     "/courses/bca",
     "/courses/class-12-cbse",
+    "/courses/class-10-cbse",
     "/cbse/class-12/maths",
+    "/cbse/class-12/biology",
+    "/cbse/class-12/chemistry",
     "/cbse/class-12/physics",
+    "/cbse/class-12/english",
     "/cbse/class-12/computer-science",
+    "/cbse/class-12/fine-arts",
+    "/cbse/class-10/maths",
+    "/cbse/class-10/hindi",
+    "/cbse/class-10/english",
     "/subjects/dbms",
     "/library/dbms-normalisation-cheatsheet",
     "/api-docs",
   ]) {
     expect(body, `sitemap contains ${path}`).toContain(path);
+  }
+  expect(body).toMatch(/<loc>https?:\/\//);
+  expect(body).not.toContain("undefined");
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  if (configuredSiteUrl && !configuredSiteUrl.includes("localhost")) {
+    expect(body).not.toContain("localhost");
+  }
+});
+
+test("class-10-cbse course page returns 200 with Class 10 CBSE board links", async ({ page }) => {
+  const response = await page.goto("/courses/class-10-cbse");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Class 10 CBSE");
+  await expect(page.getByRole("link", { name: /Mathematics/i }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Hindi/i }).first()).toBeVisible();
+});
+
+test("dynamic OG image endpoint renders PNG and pages declare og:image + twitter", async ({
+  request,
+  page,
+}) => {
+  const ogRes = await request.get("/api/og?title=DBMS%20Notes&code=BCA-301");
+  expect(ogRes.status()).toBe(200);
+  expect(ogRes.headers()["content-type"]).toContain("image/png");
+
+  await page.goto("/cbse/class-12/maths");
+  const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const twitterCard = await page.locator('meta[name="twitter:card"]').getAttribute("content");
+  expect(ogImage).toBeTruthy();
+  expect(twitterCard).toBe("summary_large_image");
+  const nodes = await jsonLdNodes(page);
+  const kinds = types(nodes);
+  expect(kinds).toContain("Course");
+  expect(kinds).toContain("VideoObject");
+});
+
+test("server-rendered HTML works with JavaScript disabled", async ({ browser, request }) => {
+  // Verify the raw SSR payload contains full academic content before opening a
+  // JS-disabled Chromium context (which also warms dev-mode route compilation).
+  const ssr = await request.get("/subjects/dbms");
+  expect(ssr.status()).toBe(200);
+  const ssrHtml = await ssr.text();
+  expect(ssrHtml).toContain("Database Management Systems");
+  expect(ssrHtml).toMatch(/Normalisation/i);
+  expect(ssrHtml).toContain('aria-label="Breadcrumb"');
+
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/subjects/dbms");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Database Management Systems");
+  await expect(page.getByText(/Normalisation/i).first()).toBeVisible();
+  await expect(page.locator('nav[aria-label="Breadcrumb"]')).toBeVisible();
+  await context.close();
+});
+
+test("filtered articles and reviews URLs stay noindex and followable", async ({ page }) => {
+  for (const path of ["/articles?q=DBMS", "/reviews?sort=oldest"]) {
+    await page.goto(path);
+    const robots = await page.locator('meta[name="robots"]').first().getAttribute("content");
+    expect(robots, path).toContain("noindex");
+    expect(robots, path).toContain("follow");
   }
 });
 

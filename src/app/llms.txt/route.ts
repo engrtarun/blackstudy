@@ -2,16 +2,13 @@ import { getPublishedArticleAgentEntries } from "@/db/article-queries";
 import { listProgrammeSummaries } from "@/db/catalog-queries";
 import { getSubjectsWithCounts } from "@/db/queries";
 import { buildLlmsTxt, resolveSiteBase } from "@/lib/agent-content";
-import { CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
-import { CBSE_PROGRAMME } from "@/lib/courses";
+import { CBSE_CLASS10_SUBJECT_ROUTES, CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
+import { CBSE_PROGRAMME, CLASS10_PROGRAMME } from "@/lib/courses";
 
 export const dynamic = "force-dynamic";
 
 /**
  * /llms.txt — the site index for AI agents.
- *
- * Links point at the Markdown version of each published article and at every
- * public course/subject page, so an agent can plan a crawl in one request.
  */
 export async function GET(request: Request) {
   const base = resolveSiteBase(request);
@@ -21,11 +18,13 @@ export async function GET(request: Request) {
     listProgrammeSummaries(),
   ]);
 
+  const class10Db = programmes.find((p) => p.slug === CLASS10_PROGRAMME.slug);
+
   const body = buildLlmsTxt(
     {
       articles,
       subjects: subjects
-        .filter((subject) => subject.indexable)
+        .filter((subject) => subject.indexable && subject.indexingStatus === "indexable")
         .map((subject) => ({
           slug: subject.slug,
           name: subject.name,
@@ -36,7 +35,11 @@ export async function GET(request: Request) {
         })),
       programmes: [
         ...programmes
-          .filter((programme) => programme.slug !== CBSE_PROGRAMME.slug)
+          .filter(
+            (programme) =>
+              programme.slug !== CBSE_PROGRAMME.slug &&
+              programme.slug !== CLASS10_PROGRAMME.slug,
+          )
           .map((programme) => ({
             slug: programme.slug,
             name: programme.name,
@@ -49,8 +52,19 @@ export async function GET(request: Request) {
           subjectCount: CBSE_SUBJECT_ROUTES.length,
           resourceCount: 0,
         },
+        {
+          slug: CLASS10_PROGRAMME.slug,
+          name: CLASS10_PROGRAMME.name,
+          subjectCount: Math.max(CBSE_CLASS10_SUBJECT_ROUTES.length, class10Db?.subjectCount ?? 0),
+          resourceCount: class10Db?.resourceCount ?? 0,
+        },
       ],
       cbseSubjects: CBSE_SUBJECT_ROUTES.map((subject) => ({
+        slug: subject.slug,
+        name: subject.name,
+        code: subject.code,
+      })),
+      cbse10Subjects: CBSE_CLASS10_SUBJECT_ROUTES.map((subject) => ({
         slug: subject.slug,
         name: subject.name,
         code: subject.code,

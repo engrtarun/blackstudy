@@ -6,7 +6,7 @@ import { submitContribution } from "@/lib/actions/contributions";
 import { idleState } from "@/lib/validation";
 import { FormMessage, FieldError, Honeypot } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
-import { TurnstileField } from "@/components/forms/turnstile-field";
+import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 
 type SubjectOption = {
   id: string;
@@ -26,6 +26,7 @@ export function ContributionForm({
   siteKey: string | null;
 }) {
   const [state, action, pending] = useActionState(submitContribution, idleState);
+  const turnstileResetKey = useTurnstileResetKey(state);
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
 
@@ -165,7 +166,7 @@ export function ContributionForm({
         <FieldError errors={state.errors} name="contributorName" id="contribution-name-error" />
       </div>
 
-      <TurnstileField siteKey={siteKey} />
+      <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
       <div className="flex flex-wrap items-center gap-4">
         <SubmitButton pendingLabel="Sending…">Send for review</SubmitButton>

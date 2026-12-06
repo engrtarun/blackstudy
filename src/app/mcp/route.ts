@@ -1,12 +1,26 @@
-import { getSyllabusUnits, listProgrammeSummaries, listPublicSubjects, listUniversitySummaries } from "@/db/catalog-queries";
-import { getArticleBySlug, listArticles } from "@/db/article-queries";
+import {
+  getSyllabusUnits,
+  listProgrammeSummaries,
+  listPublicPapersWithSolutions,
+  listPublicSolvedQuestions,
+  listPublicSubjects,
+  listUniversitySummaries,
+} from "@/db/catalog-queries";
+import { getArticleBySlug, getPublicProfileByUsername, listArticles } from "@/db/article-queries";
 import { getResourceBySlug, getSubjectBySlug, listResources } from "@/db/queries";
-import { cbseExamSession, examSessions } from "@/data/exams";
+import { getExamData } from "@/db/site-queries";
 import { apiRateLimit } from "@/lib/api/response";
-import { publicArticle, publicResource, publicSubject } from "@/lib/api/serialize";
-import { CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
-import { CBSE_PROGRAMME } from "@/lib/courses";
+import {
+  publicArticle,
+  publicProfile,
+  publicResource,
+  publicSubject,
+} from "@/lib/api/serialize";
+import { CBSE_CLASS10_SUBJECT_ROUTES, CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
+import { CBSE_PROGRAMME, CLASS10_PROGRAMME } from "@/lib/courses";
 import { siteBase } from "@/lib/seo/site";
+import { rankResourcesByRelevance, rankSubjectsByRelevance } from "@/lib/search-intelligence";
+import { logSearchQuery } from "@/lib/search-telemetry";
 
 export const dynamic = "force-dynamic";
 
@@ -70,11 +84,15 @@ const TOOLS = [
     name: "search_catalog",
     title: "Search the study catalog",
     description:
-      "Search published subjects, notes, papers, videos, reference links and community articles. Returns five matches per kind plus total counts.",
+      "Search published subjects, notes, papers, videos, links and community articles, optionally filtered by programme, university, semester or subject.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", minLength: 2, maxLength: 80, description: "Search text, e.g. \"DBMS\" or \"Class 12 physics\"." },
+        query: { type: "string", minLength: 2, maxLength: 80, description: "Search text, e.g. \"DBMS\" or \"Normalisation\"." },
+        programme: { type: "string", maxLength: 80 },
+        university: { type: "string", maxLength: 120 },
+        semester: { type: "integer", minimum: 1, maximum: 20 },
+        subject: { type: "string", maxLength: 80 },
       },
       required: ["query"],
       additionalProperties: false,
@@ -211,6 +229,55 @@ const TOOLS = [
     inputSchema: {
       type: "object",
       properties: { programme: { type: "string", maxLength: 80 } },
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_paper_solutions",
+    title: "Get previous-year papers and mapped solutions",
+    description: "Published question papers paired with official marking schemes, worked PDFs, or walkthrough links.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        subject: { type: "string", maxLength: 80 },
+        programme: { type: "string", maxLength: 80 },
+        examYear: { type: "integer", minimum: 1990, maximum: 2100 },
+        limit: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_solved_questions",
+    title: "Get exam-style solved questions",
+    description: "Solved university questions with step-by-step Markdown answers filterable by subject slug, marks (2/5/10), year, or query.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        subject: { type: "string", maxLength: 80 },
+        programme: { type: "string", maxLength: 80 },
+        marks: { type: "integer", minimum: 1, maximum: 100 },
+        examYear: { type: "integer", minimum: 1990, maximum: 2100 },
+        query: { type: "string", maxLength: 80 },
+        limit: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_profile",
+    title: "Get public creator profile",
+    description: "Read-only public creator profile: avatar DP, bio, social links, published articles, approved comments, and reviews (zero private/personal fields).",
+    inputSchema: {
+      type: "object",
+      properties: { username: { type: "string", maxLength: 30 } },
+      required: ["username"],
       additionalProperties: false,
     },
     outputSchema: { type: "object", additionalProperties: true },
@@ -481,15 +548,27 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case "search_catalog": {
       const query = requiredString(args, "query", 80);
       if (query.length < 2) throw new ToolInputError("query must be at least 2 characters.");
+      const programme = optionalString(args, "programme", 80);
+      const university = optionalString(args, "university", 120);
+      const semester = optionalInt(args, "semester", 1, 20);
+      const subject = optionalString(args, "subject", 80);
       const [resources, articles, subjects] = await Promise.all([
-        listResources({ q: query, pageSize: 5 }),
-        listArticles({ q: query, pageSize: 5 }),
-        listPublicSubjects({ q: query, pageSize: 5 }),
+        listResources({ q: query, programme, university, semester, subject, pageSize: 15 }),
+        listArticles({ q: query, subject, pageSize: 5 }),
+        listPublicSubjects({ q: query, programme, university, semester, pageSize: 15 }),
       ]);
+      const rankedSubjects = rankSubjectsByRelevance(subjects.items, query).slice(0, 5);
+      const rankedResources = rankResourcesByRelevance(resources.items, query).slice(0, 5);
+      void logSearchQuery({
+        query,
+        resultCount: subjects.total + resources.total + articles.total,
+        scope: "mcp",
+      });
       return {
         query,
-        subjects: subjects.items.map((subject) => publicSubject(subject, subject)),
-        resources: resources.items.map((resource) => publicResource(resource)),
+        filters: { programme: programme ?? null, university: university ?? null, semester: semester ?? null, subject: subject ?? null },
+        subjects: rankedSubjects.map((item) => publicSubject(item, item)),
+        resources: rankedResources.map((resource) => publicResource(resource)),
         articles: articles.items.map((article) => publicArticle(article)),
         totals: {
           subjects: subjects.total,
@@ -500,10 +579,15 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     }
     case "list_programmes": {
       const programmes = await listProgrammeSummaries();
+      const class10Db = programmes.find((p) => p.slug === CLASS10_PROGRAMME.slug);
       return {
         programmes: [
           ...programmes
-            .filter((programme) => programme.slug !== CBSE_PROGRAMME.slug)
+            .filter(
+              (programme) =>
+                programme.slug !== CBSE_PROGRAMME.slug &&
+                programme.slug !== CLASS10_PROGRAMME.slug,
+            )
             .map((programme) => ({
               slug: programme.slug,
               name: programme.name,
@@ -523,6 +607,17 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
             universities: ["CBSE"],
             semesters: [12],
             html: `/courses/${CBSE_PROGRAMME.slug}`,
+          },
+          {
+            slug: CLASS10_PROGRAMME.slug,
+            name: CLASS10_PROGRAMME.name,
+            source: class10Db ? "curated+catalog" : "curated",
+            subjectCount: Math.max(CBSE_CLASS10_SUBJECT_ROUTES.length, class10Db?.subjectCount ?? 0),
+            resourceCount: class10Db?.resourceCount ?? 0,
+            universities:
+              class10Db && class10Db.universities.length > 0 ? class10Db.universities : ["CBSE"],
+            semesters: [10],
+            html: `/courses/${CLASS10_PROGRAMME.slug}`,
           },
         ],
       };
@@ -610,10 +705,16 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     }
     case "get_exam_schedule": {
       const programme = optionalString(args, "programme", 80)?.toLowerCase();
+      const { sessions } = await getExamData();
       return {
         timeZone: "Asia/Kolkata",
-        sessions: [...examSessions, cbseExamSession]
-          .filter((session) => !programme || session.programme.toLowerCase() === programme)
+        sessions: sessions
+          .filter(
+            (session) =>
+              !programme ||
+              session.programme.toLowerCase() === programme ||
+              session.programme.toLowerCase().includes(programme),
+          )
           .map((session) => ({
             id: session.id,
             programme: session.programme,
@@ -623,6 +724,53 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
           })),
       };
     }
+    case "get_paper_solutions": {
+      const result = await listPublicPapersWithSolutions({
+        subject: optionalString(args, "subject", 80),
+        programme: optionalString(args, "programme", 80),
+        examYear: optionalInt(args, "examYear", 1990, 2100),
+        pageSize: optionalInt(args, "limit", 1, 50) ?? 10,
+      });
+      return {
+        papers: result.items.map(({ paper, solutions }) => ({
+          ...publicResource(paper),
+          solutions: solutions.map((s) => ({
+            title: s.title,
+            solutionType: s.solutionType,
+            solutionUrl: s.solutionUrl,
+            summary: s.summary,
+            examYear: s.examYear,
+            verifiedStatus: s.verifiedStatus,
+          })),
+        })),
+        total: result.total,
+      };
+    }
+    case "get_solved_questions": {
+      const result = await listPublicSolvedQuestions({
+        subject: optionalString(args, "subject", 80),
+        programme: optionalString(args, "programme", 80),
+        marks: optionalInt(args, "marks", 1, 100),
+        examYear: optionalInt(args, "examYear", 1990, 2100),
+        q: optionalString(args, "query", 80),
+        pageSize: optionalInt(args, "limit", 1, 50) ?? 10,
+      });
+      return {
+        questions: result.items,
+        total: result.total,
+      };
+    }
+    case "get_profile": {
+      const username = requiredString(args, "username", 30);
+      if (!/^[a-z0-9_.]{3,30}$/i.test(username)) {
+        throw new ToolInputError("username must be 3-30 characters of letters, numbers, dots or underscores.");
+      }
+      const profile = await getPublicProfileByUsername(username);
+      if (!profile) {
+        throw new ToolInputError(`No public profile found for "@${username}".`);
+      }
+      return publicProfile(profile);
+    }
     case "get_site_index": {
       const base = siteBase();
       return {
@@ -631,6 +779,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
         robots: `${base}/robots.txt`,
         llms: `${base}/llms.txt`,
         rss: `${base}/feed.xml`,
+        atom: `${base}/atom.xml`,
         openapi: `${base}/openapi.json`,
         api: `${base}/api/v1`,
         mcp: `${base}/mcp`,

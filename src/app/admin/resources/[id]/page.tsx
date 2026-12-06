@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
 import { getAdminResourceById } from "@/db/admin-queries";
+import { getPaperSolutionsForResource, getSyllabusUnits } from "@/db/catalog-queries";
 import { getSubjectsForSelect } from "@/db/queries";
 import { getAdminSession } from "@/lib/security";
 import { deleteResource, updateResource } from "@/lib/actions/admin-resources";
+import { createPaperSolution, deletePaperSolution } from "@/lib/actions/admin-academic";
+import { evaluateResourceQuality } from "@/lib/content-quality";
+import { findDuplicateResources } from "@/lib/duplicate-detection";
+import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { ProvenanceFields } from "@/components/admin/provenance-fields";
 import { invalidFieldsMessage, resourceFieldLabels } from "@/lib/validation/admin-catalog";
@@ -67,7 +72,19 @@ export default async function EditResourcePage({
   const detail = await getAdminResourceById(id);
   if (!detail) redirect("/admin/resources?error=missing");
   const resource = detail.resource;
-  const subjects = await getSubjectsForSelect();
+  const [subjects, units, solutions, duplicates] = await Promise.all([
+    getSubjectsForSelect(),
+    getSyllabusUnits(resource.subjectId),
+    getPaperSolutionsForResource(resource.id),
+    findDuplicateResources({
+      excludeId: resource.id,
+      title: resource.title,
+      externalUrl: resource.externalUrl,
+      youtubeId: resource.youtubeId,
+      subjectId: resource.subjectId,
+    }),
+  ]);
+  const quality = evaluateResourceQuality(resource);
 
   return (
     <div className="space-y-8">
@@ -102,6 +119,44 @@ export default async function EditResourcePage({
           {errorCopy(error, count, fields)}
         </div>
       ) : null}
+
+      {duplicates.length > 0 ? (
+        <div className="rounded-lg border border-[#e6b36a]/40 bg-[#2a2114] p-4 text-sm text-[#f5d59c]">
+          <p className="font-medium">Possible duplicate resources detected ({duplicates.length})</p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {duplicates.map((dup) => (
+              <li key={dup.id}>
+                <Link href={`/admin/resources/${dup.id}`} className="underline hover:text-lime">
+                  {dup.title}
+                </Link>{" "}
+                ({dup.reason.replace("_", " ")} · {dup.status})
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      <div className="rounded-lg border border-line bg-forest/35 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="field-label">Content Quality Gate (#31)</p>
+            <p className="text-xs text-muted">
+              {quality.passedCount} / {quality.total} checks passed ({quality.scorePct}%)
+            </p>
+          </div>
+          <Badge tone={quality.passedCount >= 6 ? "lime" : "neutral"}>{quality.grade}</Badge>
+        </div>
+        <ul className="grid gap-1.5 text-xs sm:grid-cols-2">
+          {quality.checks.map((chk) => (
+            <li key={chk.key} className="flex items-center gap-2 text-muted">
+              <span className={chk.passed ? "text-lime" : "text-[#e6b36a]"}>
+                {chk.passed ? "✓" : "•"}
+              </span>
+              <span className={chk.passed ? "text-paper/90" : "text-muted"}>{chk.label}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <form
         action={updateResource}
@@ -186,20 +241,38 @@ export default async function EditResourcePage({
               className="field"
             />
           </div>
-          <div>
-            <label htmlFor="resource-topic" className="field-label mb-2 block">
-              Topic <span className="text-muted/60">(optional)</span>
-            </label>
-            <input
-              id="resource-topic"
-              name="topic"
-              type="text"
-              maxLength={200}
-              defaultValue={resource.topic ?? ""}
-              className="field"
-            />
+            <div>
+              <label htmlFor="resource-topic" className="field-label mb-2 block">
+                Topic <span className="text-muted/60">(optional)</span>
+              </label>
+              <input
+                id="resource-topic"
+                name="topic"
+                type="text"
+                maxLength={200}
+                defaultValue={resource.topic ?? ""}
+                className="field"
+              />
+            </div>
+            <div>
+              <label htmlFor="resource-syllabus-unit" className="field-label mb-2 block">
+                Syllabus unit <span className="text-muted/60">(optional)</span>
+              </label>
+              <select
+                id="resource-syllabus-unit"
+                name="syllabusUnitId"
+                defaultValue={resource.syllabusUnitId ?? ""}
+                className="field"
+              >
+                <option value="">Whole subject / unmapped</option>
+                {units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.academicYear} · Unit {u.unitNumber}: {u.title}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        </div>
 
         <div>
           <label htmlFor="resource-tags" className="field-label mb-2 block">
@@ -390,6 +463,71 @@ export default async function EditResourcePage({
           </Link>
         </div>
       </form>
+
+      <section className="rounded-lg border border-line bg-forest/30 p-5 space-y-5">
+        <div>
+          <p className="label text-muted/60">Paper-Solution Mapping (#14)</p>
+          <h2 className="mt-1 font-serif text-xl text-paper">
+            Worked solutions &amp; marking schemes ({solutions.length})
+          </h2>
+        </div>
+
+        {solutions.length > 0 ? (
+          <ul className="divide-y divide-line rounded border border-line bg-ink/40">
+            {solutions.map((sol) => (
+              <li key={sol.id} className="flex items-start justify-between gap-4 p-4">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <Badge tone="lime">{sol.solutionType.replace("_", " ")}</Badge>
+                    {sol.examYear ? <Badge>{sol.examYear}</Badge> : null}
+                  </div>
+                  <p className="font-serif text-base text-paper">{sol.title}</p>
+                  <p className="truncate text-xs text-muted">{sol.solutionUrl}</p>
+                </div>
+                <form action={deletePaperSolution}>
+                  <input type="hidden" name="resourceId" value={resource.id} />
+                  <input type="hidden" name="solutionId" value={sol.id} />
+                  <Button type="submit" variant="ghost" size="sm" aria-label="Delete paper solution">
+                    <Trash2 className="size-4 text-muted" aria-hidden />
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <form action={createPaperSolution} className="space-y-4 border-t border-line pt-4">
+          <input type="hidden" name="resourceId" value={resource.id} />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="ps-title" className="field-label mb-1 block">Solution title</label>
+              <input id="ps-title" name="title" type="text" required placeholder="Official Marking Scheme 2024" className="field" />
+            </div>
+            <div>
+              <label htmlFor="ps-type" className="field-label mb-1 block">Type</label>
+              <select id="ps-type" name="solutionType" defaultValue="marking_scheme" className="field">
+                <option value="marking_scheme">Marking scheme</option>
+                <option value="worked_pdf">Worked PDF</option>
+                <option value="video_walkthrough">Video walkthrough</option>
+                <option value="community_notes">Community notes</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ps-year" className="field-label mb-1 block">Exam year</label>
+              <input id="ps-year" name="examYear" type="number" min={1990} max={2100} defaultValue={resource.academicYear ?? 2024} className="field" />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="ps-url" className="field-label mb-1 block">Solution URL</label>
+            <input id="ps-url" name="solutionUrl" type="url" required placeholder="https://..." className="field" />
+          </div>
+          <div>
+            <label htmlFor="ps-summary" className="field-label mb-1 block">Summary (optional)</label>
+            <input id="ps-summary" name="summary" type="text" className="field" />
+          </div>
+          <Button type="submit" size="sm">Attach solution</Button>
+        </form>
+      </section>
 
       <section className="rounded-lg border border-line bg-forest/30 p-5">
         <h2 className="font-serif text-xl text-paper">Delete this resource</h2>

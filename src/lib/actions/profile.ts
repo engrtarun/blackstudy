@@ -98,6 +98,22 @@ export async function updateProfile(
     }
   }
 
+  const nextEmail = input.email || "";
+  if (nextEmail && nextEmail !== (user.email ?? "").toLowerCase()) {
+    const [existingEmail] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.email, nextEmail), ne(users.id, user.id)))
+      .limit(1);
+    if (existingEmail) {
+      return {
+        status: "error",
+        message: "That Gmail is already linked to another account.",
+        errors: { email: ["This Gmail is already registered."] },
+      };
+    }
+  }
+
   const customParsed = parseSubmittedCustomLinks(
     input.customLinksJson,
     input.customLabel1,
@@ -128,6 +144,7 @@ export async function updateProfile(
       .set({
         name: input.name,
         username: nextUsername,
+        email: nextEmail || null,
         bio: input.bio || null,
         location: input.location || null,
         website: input.website || null,

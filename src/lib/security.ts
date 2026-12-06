@@ -238,18 +238,33 @@ export function looksAutomated(website: FormDataEntryValue | null, startedAt: Fo
   return elapsed < 1200 || elapsed > 7_200_000;
 }
 
+export type TurnstileResult = "passed" | "failed" | "unavailable";
+
 /**
  * The only outbound fetch in the application, to a fixed Cloudflare endpoint.
- * In production a missing secret fails closed: public writing is disabled
- * rather than silently unprotected.
+ *
+ * "unavailable" means the browser never produced a token: the widget could not
+ * load (adblocker, VPN, in-app browser, Cloudflare challenge outage) or the
+ * keys are not configured. That is not the same as a forged/expired token, so
+ * callers fall back to the honeypot and per-IP rate limit instead of locking
+ * every real user out. A token that is present but rejected is "failed" and is
+ * always refused.
  */
-export async function verifyTurnstile(token: FormDataEntryValue | null, ip: string) {
+export async function verifyTurnstile(
+  token: FormDataEntryValue | null,
+  ip: string,
+): Promise<TurnstileResult> {
   const env = await getEnv();
   const secret = env.TURNSTILE_SECRET_KEY;
   if (!secret) {
-    return process.env.NODE_ENV !== "production";
+    // A missing secret is a deployment error, not a broken browser. Keep the
+    // original fail-closed behaviour in production so a misconfigured release
+    // cannot silently open every public form.
+    return process.env.NODE_ENV === "production" ? "failed" : "unavailable";
   }
-  if (typeof token !== "string" || token.length < 10 || token.length > 2048) return false;
+  if (typeof token !== "string" || token.length < 10 || token.length > 2048) {
+    return "unavailable";
+  }
   try {
     const body = new URLSearchParams({ secret, response: token });
     if (ip !== "unknown") body.set("remoteip", ip);
@@ -258,12 +273,16 @@ export async function verifyTurnstile(token: FormDataEntryValue | null, ip: stri
       body,
       signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok) return false;
+    if (!response.ok) return "unavailable";
     const result = (await response.json()) as { success?: unknown };
-    return result.success === true;
+    return result.success === true ? "passed" : "failed";
   } catch {
-    return false;
+    return "unavailable";
   }
+}
+
+export async function turnstileRejected(token: FormDataEntryValue | null, ip: string) {
+  return (await verifyTurnstile(token, ip)) === "failed";
 }
 
 export async function getTurnstileSiteKey() {

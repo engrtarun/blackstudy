@@ -148,7 +148,11 @@ export default async function PublicProfilePage({
 
   const rawTab = typeof sp.tab === "string" ? sp.tab : "articles";
   const initialTab: ProfileTabKey =
-    rawTab === "reposts" || rawTab === "archive" || rawTab === "alerts" || rawTab === "about"
+    rawTab === "reposts" ||
+    rawTab === "comments" ||
+    rawTab === "archive" ||
+    rawTab === "alerts" ||
+    rawTab === "about"
       ? rawTab
       : "articles";
   const rawEdit = typeof sp.edit === "string" ? sp.edit : "";
@@ -203,6 +207,8 @@ export default async function PublicProfilePage({
         socialItems={socialItems}
         articles={profile.articles}
         repostedArticles={profile.repostedArticles}
+        comments={profile.comments}
+        reviews={profile.reviews}
         ownerStudio={ownerStudio}
         initialTab={initialTab}
         initialEditSection={initialEditSection}
