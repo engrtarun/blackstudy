@@ -77,7 +77,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     await expect(rail).toBeVisible();
     const collapsedBox = await rail.boundingBox();
     expect(collapsedBox?.width).toBeLessThanOrEqual(80);
-    await rail.getByRole("link", { name: "Home" }).hover();
+    await rail.getByRole("link", { name: "Home", exact: true }).hover();
     await expect
       .poll(async () => (await rail.boundingBox())?.width ?? 0, { timeout: 5_000 })
       .toBeGreaterThanOrEqual(220);
@@ -127,7 +127,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await signupPane.getByLabel("Gmail or phone").fill("aarav@yahoo.com");
   await signupPane.getByLabel("Password", { exact: true }).fill(password);
   await signupPane.getByLabel("Confirm password").fill(password);
-  await signupPane.getByRole("button", { name: "Create account" }).click();
+  await signupPane.getByRole("button", { name: "Send verification code" }).click();
   await expect(page.locator("#signup-contact-error")).toContainText(
     "Only @gmail.com addresses or valid phone numbers are allowed.",
     { timeout: 20_000 },
@@ -136,7 +136,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await signupPane.getByLabel("Gmail or phone").fill(gmail);
   await signupPane.getByLabel("Password", { exact: true }).fill(password);
   await signupPane.getByLabel("Confirm password").fill(password);
-  await signupPane.getByRole("button", { name: "Create account" }).click();
+  await signupPane.getByRole("button", { name: "Send verification code" }).click();
   // Gmail OTP challenge step activates instead of instant account creation.
   await expect(signupPane.getByText("Verify your Gmail")).toBeVisible({ timeout: 20_000 });
   await expect(signupPane.getByText("Check your inbox")).toBeVisible();
