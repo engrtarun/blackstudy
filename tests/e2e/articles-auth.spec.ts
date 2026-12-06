@@ -43,19 +43,27 @@ function solidPngBase64(width: number, height: number) {
 }
 
 function runLocalD1(sql: string) {
-  execFileSync("bunx", ["wrangler", "d1", "execute", "blackstudy", "--local", "--command", sql], {
-    shell: process.platform === "win32",
-    stdio: "pipe",
-  });
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      execFileSync("bunx", ["wrangler", "d1", "execute", "blackstudy", "--local", "--command", sql], {
+        shell: process.platform === "win32",
+        stdio: "pipe",
+      });
+      return;
+    } catch (err) {
+      if (attempt === 2) throw err;
+    }
+  }
 }
 
 function ensureE2EFixtures() {
   const pngBytes = Buffer.from(solidPngBase64(1080, 1080), "base64");
   const pngB64 = pngBytes.toString("base64");
+  // Insert parent users before child media_uploads and articles to satisfy foreign keys.
   const sql = [
-    `INSERT OR IGNORE INTO media_uploads (id, uploader_id, mime_type, filename, size_bytes, data_base64, created_at, purpose, provider, url) VALUES ('f2222222-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 'image/png', 'founder-dp.png', ${pngBytes.byteLength}, ${sqlLiteral(pngB64)}, '2026-12-05T00:00:00.000Z', 'avatar', 'd1', NULL);`,
     `INSERT OR IGNORE INTO users (id, name, username, email, phone, password_hash, google_id, avatar_url, bio, social_links, verified_badge, follower_offset, role, created_at, updated_at) VALUES ('f0000000-0000-4000-8000-000000000001', 'Tarun Dilwal | AgenticEngr', 'engrtarundilwal', NULL, NULL, NULL, NULL, '/api/media/f2222222-0000-4000-8000-000000000002', 'Web Designer & Full Stack AI Developer', '{}', 1, 12200, 'trusted', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z');`,
     `INSERT OR IGNORE INTO users (id, name, username, email, phone, password_hash, google_id, avatar_url, bio, social_links, verified_badge, follower_offset, role, created_at, updated_at) VALUES ('d0000000-0000-4000-8000-000000000001', 'Tarun Demo', 'testdemo', NULL, NULL, NULL, NULL, NULL, 'BCA student testing BlackStudy profiles and community articles.', '{}', 0, 0, 'member', '2026-12-05T00:00:00.000Z', '2026-12-05T00:00:00.000Z');`,
+    `INSERT OR IGNORE INTO media_uploads (id, uploader_id, mime_type, filename, size_bytes, data_base64, created_at, purpose, provider, url) VALUES ('f2222222-0000-4000-8000-000000000002', 'f0000000-0000-4000-8000-000000000001', 'image/png', 'founder-dp.png', ${pngBytes.byteLength}, ${sqlLiteral(pngB64)}, '2026-12-05T00:00:00.000Z', 'avatar', 'd1', NULL);`,
     `INSERT OR IGNORE INTO articles (id, slug, author_id, subject_id, title, summary, content, tags, view_count, status, published_at, created_at, updated_at) VALUES ('d0000000-0000-4000-8000-000000000201', 'c-pointers-and-memory-layout-guide', 'd0000000-0000-4000-8000-000000000001', NULL, 'Pointers & Memory Layout in C: Visual Cheat Sheet', 'Visual guide to stack frames, heap allocation, and pointer arithmetic.', '## Memory Segments\nStack, heap, data, and text segments.\n\n## Pointer Arithmetic\nDereferencing addresses cleanly.', '["c","pointers","memory"]', 0, 'published', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z', '2026-12-05T10:00:00.000Z');`,
   ].join(" ");
   runLocalD1(sql);
