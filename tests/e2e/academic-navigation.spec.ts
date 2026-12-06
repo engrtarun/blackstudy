@@ -64,6 +64,7 @@ test.describe("Academic Hub, All Courses & Mobile Filter Navigation", () => {
     await page.locator("#filter-unit-m").fill("Unit 3");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/unit=Unit(\+|%20)3/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     const postOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

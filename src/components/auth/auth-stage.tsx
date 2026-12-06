@@ -422,7 +422,7 @@ export function AuthStage({
         </div>
       </div>
 
-      <div className="auth-stage-wrap relative z-10">
+      <div className="auth-stage-wrap relative z-10 pb-10 lg:pb-0">
         <div
           className="auth-portal"
           data-mode={mode}

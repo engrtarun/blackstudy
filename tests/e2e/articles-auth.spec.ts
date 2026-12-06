@@ -77,19 +77,19 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     await expect(rail).toBeVisible();
     const collapsedBox = await rail.boundingBox();
     expect(collapsedBox?.width).toBeLessThanOrEqual(80);
-    await rail.hover();
-    await page.waitForTimeout(250);
-    const expandedBox = await rail.boundingBox();
-    expect(expandedBox?.width).toBeGreaterThanOrEqual(220);
+    await rail.getByRole("link", { name: "Home" }).hover();
+    await expect
+      .poll(async () => (await rail.boundingBox())?.width ?? 0, { timeout: 5_000 })
+      .toBeGreaterThanOrEqual(220);
     await expect(rail.getByRole("button", { name: "Course" })).toBeVisible();
     await expect(rail.getByRole("link", { name: "Saved" })).toBeVisible();
     await rail.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("menu", { name: "More options" })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.mouse.move(720, 120);
-    await page.waitForTimeout(260);
-    const recalcBox = await rail.boundingBox();
-    expect(recalcBox?.width).toBeLessThanOrEqual(80);
+    await expect
+      .poll(async () => (await rail.boundingBox())?.width ?? 999, { timeout: 5_000 })
+      .toBeLessThanOrEqual(80);
   }
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

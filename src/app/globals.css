@@ -31,6 +31,20 @@
     background-color: var(--color-ink);
   }
 
+  @media (max-width: 1023px) {
+    html {
+      scroll-padding-bottom: 6.5rem;
+    }
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    [role="button"] {
+      scroll-margin-bottom: 6.5rem;
+    }
+  }
+
   body {
     background-color: var(--color-ink);
     color: var(--color-paper);
