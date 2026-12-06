@@ -32,6 +32,9 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Ensure search & AI fetch bots receive full blocking <head> metadata instead of streaming chunks.
+  htmlLimitedBots:
+    /[\w-]+-Google|Google-[\w-]+|Googlebot|Bingbot|BingPreview|DuckDuckBot|Slurp|baiduspider|yandex|sogou|applebot|Applebot-Extended|PerplexityBot|Perplexity-User|OAI-SearchBot|ChatGPT-User|GPTBot|Claude-SearchBot|Claude-User|ClaudeBot|meta-externalagent|Brave|Chrome-Lighthouse|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|redditbot|quora link preview|tumblr|vkShare|bitlybot|ia_archiver|Yeti|googleweblight/i,
   // Thumbnails are already small YouTube images; skipping the optimizer keeps
   // the Worker request path lean and avoids an extra Cloudflare binding.
   images: { unoptimized: true },

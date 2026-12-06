@@ -477,7 +477,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     name: "Phone Student",
     username: phoneUsername,
     email: phoneGmail,
-    phone: phoneDigits,
+    phone: `+91${phoneDigits}`,
     password,
   });
   await phonePage.goto("/login?next=/write");
