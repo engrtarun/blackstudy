@@ -32,6 +32,10 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The dev indicator defaults to bottom-left, where it sits on top of the
+  // sidebar's "More" button and swallows clicks. Compile/runtime errors still
+  // surface; only the route badge is hidden.
+  devIndicators: false,
   // Ensure search & AI fetch bots receive full blocking <head> metadata instead of streaming chunks.
   htmlLimitedBots:
     /[\w-]+-Google|Google-[\w-]+|Googlebot|Bingbot|BingPreview|DuckDuckBot|Slurp|baiduspider|yandex|sogou|applebot|Applebot-Extended|PerplexityBot|Perplexity-User|OAI-SearchBot|ChatGPT-User|GPTBot|Claude-SearchBot|Claude-User|ClaudeBot|meta-externalagent|Brave|Chrome-Lighthouse|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|redditbot|quora link preview|tumblr|vkShare|bitlybot|ia_archiver|Yeti|googleweblight/i,
