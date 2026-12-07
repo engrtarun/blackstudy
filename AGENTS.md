@@ -8,6 +8,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Tooling
+
+- **Python is allowed in this project.** Use it for scripts, data work and the
+  `logo-lab/` design tools. The no-Python rule belongs to T9EditorLIT, not
+  BlackStudy.
+- Keep generated scratch out of git (`__pycache__/`, `*.pyc` are ignored).
+
 ## Production constraints
 
 - **Production budget: ₹0.** Do not add paid services, paid plans, paid SMS/email
@@ -19,9 +26,19 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   silently pick a paid provider or assume a trial credit is a budget.
 - Current decision record: `docs/security/phone-verification.md`.
 
+## Cloudflare Deploys Need Permission
+
+- **Never deploy to Cloudflare without explicit user permission.** This covers
+  `bun run deploy`, `bun run pages:deploy`, `wrangler deploy`,
+  `wrangler pages deploy`, `opennextjs-cloudflare deploy`, and
+  `wrangler d1 migrations apply --remote`.
+- Ask first and say exactly what will change (Worker, Pages proxy, or remote D1
+  schema). A previous "deploy it" does not carry over to later deploys.
+
 ## E2E Testing Policy (GitHub Actions Only)
 
 - **Do NOT run E2E tests locally** (`bun run test:e2e`, `bunx playwright test`)
+  make sure also ask to user before e2e
   on this device unless the user explicitly asks for a local browser test run.
 - Heavy browser/dev-server E2E suites must run in **GitHub Actions**
   (`.github/workflows/ci.yml` -> `e2e` job on `ubuntu-latest`) via pull requests,

@@ -29,6 +29,14 @@ cloudflare-env.d.ts
 # production
 /build
 
+# research cache (fetched page text, regenerable)
+/.cache/
+**/.cache/
+
+# Python scratch (logo-lab font/path tooling)
+__pycache__/
+*.pyc
+
 # misc
 .DS_Store
 *.pem
