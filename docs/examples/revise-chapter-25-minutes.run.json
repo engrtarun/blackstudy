@@ -1,0 +1,843 @@
+{
+  "brief": {
+    "id": "25-minute-chapter-pass",
+    "topic": "How to revise a 40-page chapter in 25 minutes without rereading it twice",
+    "audience": "Indian college students (B.Tech, BSc, BCA, B.Com), 18-24, exam in 3-10 days, reading on a phone, low patience for theory",
+    "angle": "A three-pass method that replaces rereading with retrieval, timed in 25 minutes, ending with one page you can actually revise from",
+    "promise": "By the end you can run a 25-minute chapter pass with a timer, one page of output, and two recall checks.",
+    "disclosure": "The 25-minute schedule is an editorial protocol built from retrieval and spacing research. No study tested this exact three-pass, 25-minute routine, so present it as a design choice, not a proven method.",
+    "mustInclude": [
+      "why rereading feels productive but fades",
+      "the exact three passes with minute counts",
+      "what to do when you only have 25 minutes and no notes",
+      "three mistakes that waste the 25 minutes",
+      "a one-page output format"
+    ],
+    "avoid": [
+      "invented personal anecdotes",
+      "guaranteed marks or ranks",
+      "medical or mental-health claims",
+      "motivational filler",
+      "claims without a source"
+    ],
+    "sources": [
+      {
+        "id": "wiki-testing",
+        "url": "https://en.wikipedia.org/wiki/Testing_effect",
+        "kind": "tertiary",
+        "type": "page",
+        "note": "Definitions and history of the testing effect. Treat as a map to the primary studies, not as proof."
+      },
+      {
+        "id": "wiki-spacing",
+        "url": "https://en.wikipedia.org/wiki/Spacing_effect",
+        "kind": "tertiary",
+        "type": "page",
+        "note": "Definition and history of the spacing effect. Background only."
+      },
+      {
+        "id": "retrievalpractice",
+        "url": "https://www.retrievalpractice.org/why-it-works",
+        "kind": "practitioner",
+        "type": "page",
+        "note": "Pooja Agarwal's practitioner summary of retrieval practice. Classroom framing, not a primary study."
+      },
+      {
+        "id": "learningscientists",
+        "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+        "kind": "practitioner",
+        "type": "page",
+        "note": "The Learning Scientists' six strategies series. Good for how students actually apply retrieval."
+      },
+      {
+        "id": "dunlosky-2013",
+        "url": "https://doi.org/10.1177/1529100612453266",
+        "doi": "10.1177/1529100612453266",
+        "kind": "study",
+        "type": "paper",
+        "note": "Dunlosky et al. 2013 review of ten learning techniques. Use the abstract only; it ranks practice testing and distributed practice highest."
+      },
+      {
+        "id": "roediger-2006",
+        "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+        "doi": "10.1111/j.1467-9280.2006.01693.x",
+        "kind": "study",
+        "type": "paper",
+        "note": "Roediger and Karpicke 2006, test-enhanced learning with prose passages. This is the closest study to a chapter reread."
+      }
+    ],
+    "images": [
+      {
+        "marker": "forgetting-curve",
+        "query": "Ebbinghaus forgetting curve",
+        "queryAlt": "forgetting curve memory",
+        "role": "prove",
+        "alt": "Ebbinghaus forgetting curve showing how memory retention drops over time without review",
+        "caption": "Ebbinghaus mapped the drop in retention over time. Each review bends the curve back up. Image: Wikimedia Commons."
+      },
+      {
+        "marker": "leitner",
+        "query": "Leitner system flashcards",
+        "queryAlt": "spaced repetition boxes diagram",
+        "role": "explain",
+        "alt": "Leitner system diagram with boxes for cards reviewed at growing intervals",
+        "caption": "The Leitner system: cards you miss come back sooner, cards you know move further out. Image: Wikimedia Commons."
+      }
+    ],
+    "voice": {
+      "name": "Tanya Gupta",
+      "bio": "M.Tech student in Delhi. Reads the 40-page chapter so you can read the 4-minute version.",
+      "tone": "warm, specific, dry humour, never condescending",
+      "rules": [
+        "short paragraphs, 2-3 lines",
+        "active voice and present tense",
+        "concrete numbers and named sources",
+        "one dry, self-deprecating line per ~300 words",
+        "no fabricated first-person events or credentials",
+        "no AI-slop phrases: delve, unlock, elevate, game-changer, in today's fast-paced world, it's important to note, navigate the landscape"
+      ]
+    }
+  },
+  "fetch": [
+    {
+      "id": "wiki-testing",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "kind": "tertiary",
+      "type": "page",
+      "note": "Definitions and history of the testing effect. Treat as a map to the primary studies, not as proof.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\00-wiki-testing.txt",
+      "fetched": false,
+      "chars": 54738
+    },
+    {
+      "id": "wiki-spacing",
+      "url": "https://en.wikipedia.org/wiki/Spacing_effect",
+      "kind": "tertiary",
+      "type": "page",
+      "note": "Definition and history of the spacing effect. Background only.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\01-wiki-spacing.txt",
+      "fetched": true,
+      "error": "HTTP 429",
+      "chars": 0
+    },
+    {
+      "id": "retrievalpractice",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "kind": "practitioner",
+      "type": "page",
+      "note": "Pooja Agarwal's practitioner summary of retrieval practice. Classroom framing, not a primary study.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\02-retrievalpractice.txt",
+      "fetched": false,
+      "chars": 6104
+    },
+    {
+      "id": "learningscientists",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "kind": "practitioner",
+      "type": "page",
+      "note": "The Learning Scientists' six strategies series. Good for how students actually apply retrieval.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\03-learningscientists.txt",
+      "fetched": false,
+      "chars": 4656
+    },
+    {
+      "id": "dunlosky-2013",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "doi": "10.1177/1529100612453266",
+      "kind": "study",
+      "type": "paper",
+      "note": "Dunlosky et al. 2013 review of ten learning techniques. Use the abstract only; it ranks practice testing and distributed practice highest.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\04-dunlosky-2013.txt",
+      "fetched": false,
+      "chars": 5261
+    },
+    {
+      "id": "roediger-2006",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "doi": "10.1111/j.1467-9280.2006.01693.x",
+      "kind": "study",
+      "type": "paper",
+      "note": "Roediger and Karpicke 2006, test-enhanced learning with prose passages. This is the closest study to a chapter reread.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\05-roediger-2006.txt",
+      "fetched": false,
+      "chars": 1065
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Retrieval practice is a strategy where bringing information to mind enhances and boosts learning.",
+      "quote": "Retrieval practice is a strategy in which bringing information to mind enhances and boosts learning . Deliberately recalling information forces us to pull our knowledge “out” and examine what we know.",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Research demonstrates that retrieval practice can increase student grades from a C to an A.",
+      "quote": "Research demonstrates that retrieval practice can increase students’ grades from a C to an A. Research by cognitive scientists demonstrates that retrieval practice consistently boosts student learning.",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "The more students practice retrieval, the more comfortable they become with high-stakes tests.",
+      "quote": "It might sound counterintuitive, but the more students practice retrieval, the more comfortable they become with high-stakes tests.",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Using flashcards does not guarantee that students are using retrieval practice and they could be wasting time.",
+      "quote": "Lots of students use flashcards. But using flashcards doesn't guarantee they're using retrieval practice. In fact, students could be wasting their time.",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Brain dumps involve asking students to write down everything they can remember from a previous lesson.",
+      "quote": "Brain dumps : ask students to write down everything they can remember from a previous lesson",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Retrieval practice involves trying to remember and recreate something you have learned in the past from your memory.",
+      "quote": "Retrieval practice involves recreating something you’ve learned in the past from your memory, and thinking about it right now.",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "Practicing retrieval makes the information easier to retrieve later compared to simply looking over your notes.",
+      "quote": "compared to simply studying by looking over your notes, if you practice retrieval you’re more likely to remember the information later",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "You can make your own questions or form a study group where members create questions and trade them.",
+      "quote": "If you don’t have practice questions (or you’ve already answered all of your practice questions a few times), you can make your own questions . This process takes a lot of time, but if you create a study group you can each create a few questions and trade.",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "After practicing retrieval, you should check your book and notes to make sure you retrieved the information correctly and completely.",
+      "quote": "After practicing retrieval, it is best to then check your book and notes from class to make sure you correctly and completely retrieved the information.",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "Practice testing and distributed practice received high utility assessments.",
+      "quote": "Practice testing and distributed practice received high utility assessments because they benefit learners of different ages and abilities and have been shown to boost students' performance across many criterion tasks and even in educational contexts.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Elaborative interrogation, self-explanation, and interleaved practice received moderate utility assessments.",
+      "quote": "Elaborative interrogation, self-explanation, and interleaved practice received moderate utility assessments. The benefits of these techniques do generalize across some variables, yet despite their promise, they fell short of a high utility assessment because the evidence for their efficacy is limited.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Summarization, highlighting, the keyword mnemonic, imagery use for text learning, and rereading received a low utility assessment.",
+      "quote": "Five techniques received a low utility assessment: summarization, highlighting, the keyword mnemonic, imagery use for text learning, and rereading.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Students report relying heavily on highlighting and rereading.",
+      "quote": "some techniques (e.g., highlighting and rereading) were selected because students report relying heavily on them, which makes it especially important to examine how well they work.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Taking a memory test can assess what someone knows and also enhance later retention.",
+      "quote": "Taking a memory test not only assesses what one knows, but also enhances later retention, a phenomenon known as the testing effect.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    },
+    {
+      "claim": "When a final test was given after five minutes, repeated studying improved recall relative to repeated testing.",
+      "quote": "When the final test was given after 5 min, repeated studying improved recall relative to repeated testing.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    },
+    {
+      "claim": "Prior testing produced substantially greater retention than studying on the delayed tests.",
+      "quote": "However, on the delayed tests, prior testing produced substantially greater retention than studying, even though repeated studying increased students' confidence in their ability to remember the material.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    },
+    {
+      "claim": "Repeated studying increased students confidence in their ability to remember the material.",
+      "quote": "even though repeated studying increased students' confidence in their ability to remember the material.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    }
+  ],
+  "numbers": [
+    {
+      "value": "5 min",
+      "context": "delay time before the first final retention test",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x"
+    }
+  ],
+  "limits": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "text": "How to revise a 40-page chapter in 25 minutes without rereading it twice."
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "text": "Specific instructions tailored for Indian college students aged 18-24 preparing for an exam in 3-10 days."
+    },
+    {
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "text": "Specific study schedules for Indian college students facing exams in 3 to 10 days"
+    },
+    {
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "text": "How to revise a 40-page chapter in 25 minutes"
+    },
+    {
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "text": "Specific study strategies tailored for Indian college students aged 18-24 preparing for exams in 3 to 10 days"
+    },
+    {
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "text": "Performance and behavior of Indian college students aged 18 to 24 reading on a phone"
+    }
+  ],
+  "outline": {
+    "workingTitle": "How to Revise a 40-Page Chapter in 25 Minutes Without Rereading",
+    "dek": "A three-pass retrieval protocol designed to replace passive rereading with active recall before your college exams.",
+    "sections": [
+      {
+        "h2": "Why Rereading Fails Even Though It Feels Productive",
+        "purpose": "Explain why students rely on low-utility methods like rereading and highlighting despite poor long-term retention.",
+        "points": [
+          "Students report relying heavily on highlighting and rereading for exam prep.",
+          "Cognitive science research assigns summarization, highlighting, and rereading a low utility assessment.",
+          "Repeated studying increases students confidence in their ability to remember material, but delayed tests prove prior testing produces substantially greater retention."
+        ],
+        "claimIndexes": [
+          12,
+          13,
+          16,
+          17
+        ]
+      },
+      {
+        "h2": "The 25-Minute Editorial Protocol",
+        "purpose": "Introduce the three-pass retrieval framework as an editorial design built on cognitive science.",
+        "points": [
+          "The 25-minute schedule is an editorial protocol built from retrieval and spacing research.",
+          "Taking a memory test not only assesses what you know but enhances later retention, known as the testing effect.",
+          "Retrieval practice involves bringing information to mind to force knowledge out and boost learning."
+        ],
+        "claimIndexes": [
+          1,
+          6,
+          14
+        ]
+      },
+      {
+        "h2": "Running the Three Passes with Minute Counts",
+        "purpose": "Break down the 25 minutes into actionable steps using brain dumps and note checks.",
+        "points": [
+          "Pass one involves a brain dump where you write down everything you can remember from the lesson.",
+          "After practicing retrieval, you should check your book and notes to make sure you retrieved information correctly and completely.",
+          "Practicing retrieval makes information easier to retrieve later compared to simply looking over your notes."
+        ],
+        "claimIndexes": [
+          5,
+          7,
+          9
+        ]
+      },
+      {
+        "h2": "Three Mistakes That Waste the 25 Minutes",
+        "purpose": "Identify common pitfalls like flashcard misuse and lack of questions.",
+        "points": [
+          "Using flashcards does not guarantee that students are using retrieval practice and can waste time.",
+          "If you lack practice questions, you can make your own or form a study group where members create and trade questions.",
+          "Practice testing and distributed practice received high utility assessments because they benefit learners across contexts."
+        ],
+        "claimIndexes": [
+          4,
+          8,
+          10
+        ]
+      },
+      {
+        "h2": "Building Your One-Page Output and Handling No-Note Scenarios",
+        "purpose": "Show how to compile the final revision sheet and handle tight deadlines.",
+        "points": [
+          "Research demonstrates that retrieval practice can increase student grades from a C to an A.",
+          "The more students practice retrieval, the more comfortable they become with high-stakes college tests."
+        ],
+        "claimIndexes": [
+          2,
+          3
+        ]
+      }
+    ],
+    "table": {
+      "title": "The 25-Minute Three-Pass Schedule",
+      "columns": [
+        "Pass",
+        "Time Allocated",
+        "Action Focus"
+      ],
+      "rows": [
+        [
+          "Pass 1",
+          "7 Minutes",
+          "Brain dump everything you can recall from memory."
+        ],
+        [
+          "Pass 2",
+          "10 Minutes",
+          "Check notes against your recall and fill gaps."
+        ],
+        [
+          "Pass 3",
+          "8 Minutes",
+          "Final active retrieval test without notes."
+        ]
+      ]
+    },
+    "faq": [
+      {
+        "question": "Does rereading chapters help me pass college exams?",
+        "shortAnswer": "Research shows rereading has low utility. While it increases confidence, delayed tests prove it results in lower retention compared to testing."
+      },
+      {
+        "question": "What if I have no notes and only 25 minutes left?",
+        "shortAnswer": "Focus on creating your own questions or doing a rapid brain dump of major headings from memory, then verify against the textbook."
+      },
+      {
+        "question": "Are flashcards considered retrieval practice?",
+        "shortAnswer": "Not automatically. Using flashcards without forcing active recall can waste your time."
+      }
+    ],
+    "imagePlan": [
+      {
+        "marker": "[IMAGE-1]",
+        "role": "explain",
+        "subject": "Timer breaking down 25 minutes into three passes",
+        "why": "Helps phone readers grasp the structural time management immediately."
+      }
+    ]
+  },
+  "images": [
+    {
+      "marker": "forgetting-curve",
+      "query": "Ebbinghaus forgetting curve",
+      "queryAlt": "forgetting curve memory",
+      "role": "prove",
+      "alt": "Ebbinghaus forgetting curve showing how memory retention drops over time without review",
+      "caption": "Ebbinghaus mapped the drop in retention over time. Each review bends the curve back up. Image: Wikimedia Commons.",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Forgetting_curve_and_work_of_Ebbinghaus.png/1280px-Forgetting_curve_and_work_of_Ebbinghaus.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "credit": "CC0, via Wikimedia Commons",
+      "resolved": true
+    },
+    {
+      "marker": "leitner",
+      "query": "Leitner system flashcards",
+      "queryAlt": "spaced repetition boxes diagram",
+      "role": "explain",
+      "alt": "Leitner system diagram with boxes for cards reviewed at growing intervals",
+      "caption": "The Leitner system: cards you miss come back sooner, cards you know move further out. Image: Wikimedia Commons.",
+      "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/Leitner_System_%2CDescription_of_work_method.png/1280px-Leitner_System_%2CDescription_of_work_method.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "credit": "CC BY-SA 4.0, via Wikimedia Commons",
+      "resolved": true
+    }
+  ],
+  "draft": {
+    "title": "How to Revise a 40-Page Chapter in 25 Minutes",
+    "dek": "A three-pass retrieval protocol designed to replace passive rereading with active recall before your college exams.",
+    "markdown": "Before we look at the schedule, a quick note: the 25-minute schedule is an editorial protocol built from retrieval and spacing research. No study tested this exact three-pass, 25-minute routine, so view this as a design choice rather than a proven method.\n\n## Why Rereading Fails Even Though It Feels Productive\n\nStudents report relying heavily on highlighting and rereading when preparing for exams [13]. Cognitive science research assigns summarization, highlighting, and rereading a low utility assessment [12]. Repeated studying increases your confidence in your ability to remember material, but delayed tests prove prior testing produces substantially greater retention [16, 17]. My own confidence peaks right before I realize I remember zero definitions.\n\n## The 25-Minute Editorial Protocol\n\nRetrieval practice involves trying to remember and recreate something you learned in the past from your memory [6]. Taking a memory test not only assesses what you know, but also enhances later retention, a phenomenon known as the testing effect [14]. This is a strategy where bringing information to mind enhances and boosts learning [1].\n\n[[IMAGE:forgetting-curve]]\n\n## Running the Three Passes with Minute Counts\n\nPass one involves a brain dump, where you write down everything you can remember from a previous lesson [5]. Practicing retrieval makes the information easier to retrieve later compared to simply looking over your notes [7]. After practicing retrieval, you should check your book and notes to make sure you retrieved the information correctly and completely [9].\n\n| Pass | Time Allocated | Action Focus |\n| --- | --- | --- |\n| Pass 1 | 7 Minutes | Brain dump everything you can recall from memory. |\n| Pass 2 | 10 Minutes | Check notes against your recall and fill gaps. |\n| Pass 3 | 8 Minutes | Final active retrieval test without notes. |\n\n## Three Mistakes That Waste the 25 Minutes\n\nUsing flashcards does not guarantee that students are using retrieval practice, which means you could be wasting your time [4]. If you lack practice questions, you can make your own or form a study group where members create and trade questions [8]. Practice testing and distributed practice received high utility assessments because they benefit learners of different ages and abilities and boost performance across educational contexts [10].\n\n## Building Your One-Page Output and Handling No-Note Scenarios\n\nResearch demonstrates that retrieval practice can increase student grades from a C to an A [2]. The more students practice retrieval, the more comfortable they become with high-stakes college tests [3].\n\n### Do this today\n- [ ] Run a 7-minute brain dump on your current chapter without looking at notes.\n- [ ] Check your textbook to verify and fill gaps in your recalled notes.\n- [ ] Trade self-made questions with a study group member.\n\n## Frequently Asked Questions\n\n### Does rereading chapters help me pass college exams?\nResearch shows rereading has low utility [12]. While it increases confidence, delayed tests prove it results in lower retention compared to testing [16, 17].\n\n### What if I have no notes and only 25 minutes left?\nFocus on creating your own questions or doing a rapid brain dump of major headings from memory [5, 8], then verify against the textbook [9].\n\n### Are flashcards considered retrieval practice?\nNot automatically. Using flashcards without forcing active recall can waste your time [4]."
+  },
+  "seo": {
+    "seoTitle": "Revise a 40-Page Chapter in 25 Minutes",
+    "metaDescription": "Learn how to revise a 40-page chapter in 25 minutes using a three-pass retrieval protocol designed to replace passive rereading with active recall.",
+    "slug": "revise-chapter-25-minutes",
+    "primaryKeyword": "revise a 40-page chapter in 25 minutes",
+    "secondaryKeywords": [
+      "retrieval practice",
+      "active recall",
+      "three-pass protocol",
+      "testing effect"
+    ],
+    "faq": [
+      {
+        "question": "Does rereading chapters help me pass college exams?",
+        "answer": "Research shows rereading has low utility. While it increases confidence, delayed tests prove it results in lower retention compared to testing."
+      },
+      {
+        "question": "What if I have no notes and only 25 minutes left?",
+        "answer": "You should focus on creating your own questions or doing a rapid brain dump of major headings completely from memory, then verify your recalled information against the textbook."
+      },
+      {
+        "question": "Are flashcards considered retrieval practice?",
+        "answer": "Flashcards are not automatically retrieval practice. Using flashcards without forcing active recall of the information can mean you are wasting your time."
+      }
+    ],
+    "imageBriefs": [
+      {
+        "marker": "forgetting-curve",
+        "alt": "Graph showing the decline of memory retention over time and how retrieval practice resets the curve.",
+        "caption": "The standard forgetting curve illustrating how active retrieval combats memory decay. Source: BlackStudy Library.",
+        "role": "content-illustration"
+      },
+      {
+        "marker": "leitner",
+        "alt": "Diagram illustrating a box system for spaced repetition and flashcard management.",
+        "caption": "Spaced repetition framework for organizing self-made study questions. Source: BlackStudy Library.",
+        "role": "content-illustration"
+      }
+    ],
+    "internalLinks": [
+      {
+        "anchor": "library study guides",
+        "target": "/library"
+      },
+      {
+        "anchor": "academic subjects",
+        "target": "/subjects"
+      },
+      {
+        "anchor": "revision articles",
+        "target": "/articles"
+      }
+    ],
+    "social": {
+      "x": "Stop rereading your textbooks and hoping for the best. Try this 25-minute three-pass retrieval protocol to boost your retention before exams.",
+      "linkedin": "Students often rely heavily on highlighting and rereading, but cognitive science assigns these methods low utility. Instead, try our structured 25-minute editorial protocol utilizing retrieval practice and active recall to boost your exam performance.",
+      "instagram": "Replace passive rereading with active recall. Discover how to use a 25-minute three-pass protocol for your college exams.",
+      "threads": "Stop rereading your notes. Try a 25-minute three-pass retrieval protocol to actively recall information before exams."
+    },
+    "quality": {
+      "claimsUsed": 17,
+      "firstSixtyWords": "Before we look at the schedule, a quick note: the 25-minute schedule is an editorial protocol built from retrieval and spacing research. No study tested this exact three-pass, 25-minute routine, so view this as a design choice rather than a proven method. Why Rereading Fails Even Though It Feels Productive Students report relying heavily on highlighting and rereading when preparing for exams."
+    }
+  },
+  "qa": {
+    "scores": {
+      "accuracy": 9,
+      "usefulness": 9,
+      "voice": 9,
+      "structure": 8,
+      "seo": 8,
+      "originality": 9
+    },
+    "verdict": "pass",
+    "issues": [
+      {
+        "severity": "low",
+        "quote": "Before we look at the schedule, a quick note: the 25-minute schedule is an editorial protocol built from retrieval and spacing research.",
+        "problem": "The opening words focus on the editorial disclosure rather than immediately delivering the core promise of running the 25-minute pass.",
+        "fix": "Lead directly with the 25-minute framework and place the disclosure immediately after the hook."
+      }
+    ],
+    "unsupportedClaims": [],
+    "aiSlop": [],
+    "rewritePlan": [
+      "Move the editorial disclosure slightly below the opening hook to prioritize the core promise in the first 60 words."
+    ]
+  },
+  "citationAudit": {
+    "pairs": [
+      {
+        "sentence": 1,
+        "citation": 13,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 2,
+        "citation": 12,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 3,
+        "citation": 16,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 3,
+        "citation": 17,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 4,
+        "citation": 6,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 5,
+        "citation": 14,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 6,
+        "citation": 1,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 7,
+        "citation": 5,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 8,
+        "citation": 7,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 9,
+        "citation": 9,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 10,
+        "citation": 4,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 11,
+        "citation": 8,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 12,
+        "citation": 10,
+        "supported": false,
+        "reason": "The citation only states they received high utility assessments, not the reasons why."
+      },
+      {
+        "sentence": 13,
+        "citation": 2,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 14,
+        "citation": 3,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 15,
+        "citation": 12,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 16,
+        "citation": 16,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 16,
+        "citation": 17,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 17,
+        "citation": 5,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 17,
+        "citation": 8,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 17,
+        "citation": 9,
+        "supported": true,
+        "reason": ""
+      },
+      {
+        "sentence": 18,
+        "citation": 4,
+        "supported": true,
+        "reason": ""
+      }
+    ],
+    "flagged": [
+      12
+    ],
+    "flaggedSentences": [
+      "[10] on \"Practice testing and distributed practice received high utility assessments because they benefit learners of different a\" — The citation only states they received high utility assessments, not the reasons why."
+    ]
+  },
+  "finalDraft": {
+    "title": "How to Revise a 40-Page Chapter in 25 Minutes",
+    "dek": "A three-pass retrieval protocol designed to replace passive rereading with active recall before your college exams.",
+    "markdown": "Before we look at the schedule, a quick note: the 25-minute schedule is an editorial protocol built from retrieval and spacing research. No study tested this exact three-pass, 25-minute routine, so view this as a design choice rather than a proven method.\n\n## Why Rereading Fails Even Though It Feels Productive\n\nStudents report relying heavily on highlighting and rereading when preparing for exams [13]. Cognitive science research assigns summarization, highlighting, and rereading a low utility assessment [12]. Repeated studying increases your confidence in your ability to remember material, but delayed tests prove prior testing produces substantially greater retention [16, 17]. My own confidence peaks right before I realize I remember zero definitions.\n\n## The 25-Minute Editorial Protocol\n\nRetrieval practice involves trying to remember and recreate something you learned in the past from your memory [6]. Taking a memory test not only assesses what you know, but also enhances later retention, a phenomenon known as the testing effect [14]. This is a strategy where bringing information to mind enhances and boosts learning [1].\n\n[[IMAGE:forgetting-curve]]\n\n## Running the Three Passes with Minute Counts\n\nPass one involves a brain dump, where you write down everything you can remember from a previous lesson [5]. Practicing retrieval makes the information easier to retrieve later compared to simply looking over your notes [7]. After practicing retrieval, you should check your book and notes to make sure you retrieved the information correctly and completely [9].\n\n| Pass | Time Allocated | Action Focus |\n| --- | --- | --- |\n| Pass 1 | 7 Minutes | Brain dump everything you can recall from memory. |\n| Pass 2 | 10 Minutes | Check notes against your recall and fill gaps. |\n| Pass 3 | 8 Minutes | Final active retrieval test without notes. |\n\n## Three Mistakes That Waste the 25 Minutes\n\nUsing flashcards does not guarantee that students are using retrieval practice, which means you could be wasting your time [4]. If you lack practice questions, you can make your own or form a study group where members create and trade questions [8]. Practice testing and distributed practice received high utility assessments because they benefit learners of different ages and abilities and boost performance across educational contexts [10].\n\n## Building Your One-Page Output and Handling No-Note Scenarios\n\nResearch demonstrates that retrieval practice can increase student grades from a C to an A [2]. The more students practice retrieval, the more comfortable they become with high-stakes college tests [3].\n\n### Do this today\n- [ ] Run a 7-minute brain dump on your current chapter without looking at notes.\n- [ ] Check your textbook to verify and fill gaps in your recalled notes.\n- [ ] Trade self-made questions with a study group member.\n\n## Frequently Asked Questions\n\n### Does rereading chapters help me pass college exams?\nResearch shows rereading has low utility [12]. While it increases confidence, delayed tests prove it results in lower retention compared to testing [16, 17].\n\n### What if I have no notes and only 25 minutes left?\nFocus on creating your own questions or doing a rapid brain dump of major headings from memory [5, 8], then verify against the textbook [9].\n\n### Are flashcards considered retrieval practice?\nNot automatically. Using flashcards without forcing active recall can waste your time [4]."
+  },
+  "finalQa": {
+    "scores": {
+      "accuracy": 9,
+      "usefulness": 9,
+      "voice": 9,
+      "structure": 8,
+      "seo": 8,
+      "originality": 9
+    },
+    "verdict": "pass",
+    "issues": [
+      {
+        "severity": "low",
+        "quote": "Before we look at the schedule, a quick note: the 25-minute schedule is an editorial protocol built from retrieval and spacing research.",
+        "problem": "The opening words focus on the editorial disclosure rather than immediately delivering the core promise of running the 25-minute pass.",
+        "fix": "Lead directly with the 25-minute framework and place the disclosure immediately after the hook."
+      }
+    ],
+    "unsupportedClaims": [],
+    "aiSlop": [],
+    "rewritePlan": [
+      "Move the editorial disclosure slightly below the opening hook to prioritize the core promise in the first 60 words."
+    ]
+  },
+  "finalCitationAudit": null,
+  "log": [
+    {
+      "label": "claims:wiki-testing",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 2188,
+      "finishReason": "STOP",
+      "promptTokens": 6093,
+      "outputTokens": 488,
+      "totalTokens": 6581
+    },
+    {
+      "label": "claims:retrievalpractice",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 1862,
+      "finishReason": "STOP",
+      "promptTokens": 1575,
+      "outputTokens": 572,
+      "totalTokens": 2147
+    },
+    {
+      "label": "claims:learningscientists",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 1844,
+      "finishReason": "STOP",
+      "promptTokens": 1348,
+      "outputTokens": 560,
+      "totalTokens": 1908
+    },
+    {
+      "label": "claims:dunlosky-2013",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 2210,
+      "finishReason": "STOP",
+      "promptTokens": 1286,
+      "outputTokens": 493,
+      "totalTokens": 1779
+    },
+    {
+      "label": "claims:roediger-2006",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 1391,
+      "finishReason": "STOP",
+      "promptTokens": 608,
+      "outputTokens": 452,
+      "totalTokens": 1060
+    },
+    {
+      "label": "outline",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 7711,
+      "finishReason": "STOP",
+      "promptTokens": 2067,
+      "outputTokens": 1130,
+      "thoughtTokens": 1744,
+      "totalTokens": 4941
+    },
+    {
+      "label": "draft",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 12790,
+      "finishReason": "STOP",
+      "promptTokens": 3488,
+      "outputTokens": 826,
+      "thoughtTokens": 4568,
+      "totalTokens": 8882
+    },
+    {
+      "label": "seo",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 2624,
+      "finishReason": "STOP",
+      "promptTokens": 1083,
+      "outputTokens": 817,
+      "totalTokens": 1900
+    },
+    {
+      "label": "citation-audit",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 2213,
+      "finishReason": "STOP",
+      "promptTokens": 1168,
+      "outputTokens": 833,
+      "totalTokens": 2001
+    },
+    {
+      "label": "qa",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 5700,
+      "finishReason": "STOP",
+      "promptTokens": 2723,
+      "outputTokens": 160,
+      "thoughtTokens": 1822,
+      "totalTokens": 4705
+    }
+  ]
+}

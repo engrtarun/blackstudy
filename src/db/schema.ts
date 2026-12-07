@@ -445,11 +445,36 @@ export const articles = sqliteTable(
     seriesTitle: text("series_title"),
     seriesOrder: integer("series_order"),
     rejectionReason: text("rejection_reason"),
+    /**
+     * Reader-facing skin. `auto` derives the pair from the cover's dominant
+     * colour; `custom` uses `themeHex`/`accentHex`.
+     */
+    theme: text("theme", { enum: ["auto", "forest", "moss", "clay", "plum", "slate", "custom"] })
+      .notNull()
+      .default("auto"),
+    accent: text("accent", {
+      enum: ["auto", "lime", "amber", "sky", "rose", "lilac", "custom"],
+    })
+      .notNull()
+      .default("auto"),
+    coverColor: text("cover_color"),
+    themeHex: text("theme_hex"),
+    accentHex: text("accent_hex"),
+    coverImageCredit: text("cover_image_credit"),
     viewCount: integer("view_count").notNull().default(0),
-    status: text("status", { enum: ["draft", "published", "pending", "rejected"] })
+    /**
+     * `scheduled` means approved and waiting for `scheduledFor`. A pending
+     * article can carry the same timestamp: approval keeps the slot when it is
+     * still in the future, otherwise the article publishes immediately.
+     */
+    status: text("status", {
+      enum: ["draft", "published", "pending", "scheduled", "rejected"],
+    })
       .notNull()
       .default("pending"),
     publishedAt: text("published_at"),
+    /** Requested go-live time in UTC ISO. Never a display timezone. */
+    scheduledFor: text("scheduled_for"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -458,6 +483,7 @@ export const articles = sqliteTable(
     index("articles_subject_idx").on(table.subjectId),
     index("articles_status_idx").on(table.status),
     index("articles_published_idx").on(table.publishedAt),
+    index("articles_scheduled_idx").on(table.status, table.scheduledFor),
     index("articles_created_idx").on(table.createdAt),
     index("articles_series_idx").on(table.authorId, table.seriesSlug),
   ],

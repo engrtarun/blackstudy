@@ -1,7 +1,17 @@
 import { z } from "zod";
+import { ARTICLE_ACCENTS, ARTICLE_THEMES } from "@/lib/article-theme";
+import { isHexColor, normaliseHex } from "@/lib/article-color";
 
 const controlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const articleControlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+const hexColour = z
+  .string()
+  .trim()
+  .max(7, "Use a hex colour like #c8f169.")
+  .optional()
+  .transform((value) => (value ? normaliseHex(value) ?? value : ""))
+  .refine((value) => !value || isHexColor(value), "Use a 3- or 6-digit hex colour.");
 
 const uuid = z
   .string()
@@ -241,6 +251,17 @@ export const articleSubmissionSchema = z
         (v) => !v || isSafeHttpUrlOnly(v) || /^\/articles\/[a-z0-9-]+$/i.test(v),
         "Canonical URL must be a valid https:// URL or /articles/... path.",
       ),
+    coverImageCredit: z
+      .string()
+      .trim()
+      .max(200, "Image credit must be under 200 characters.")
+      .optional()
+      .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
+    theme: z.enum(ARTICLE_THEMES).default("auto"),
+    accent: z.enum(ARTICLE_ACCENTS).default("auto"),
+    coverColor: hexColour,
+    themeHex: hexColour,
+    accentHex: hexColour,
     seriesTitle: z
       .string()
       .trim()
@@ -261,9 +282,67 @@ export const articleSubmissionSchema = z
       .max(120_000, "Article content payload is too large.")
       .optional()
       .transform((v) => (v ? v.trim() : "")),
-    intent: z.enum(["publish", "draft"]).default("publish"),
+    /** UTC ISO. The form sends the converted value, never a local wall clock. */
+    scheduledFor: z
+      .string()
+      .trim()
+      .max(40, "That date is too long.")
+      .optional()
+      .transform((v) => v ?? "")
+      .refine((v) => !v || Number.isFinite(Date.parse(v)), "Pick a valid date and time."),
+    intent: z.enum(["publish", "draft", "schedule"]).default("publish"),
   })
-  .extend(spamFields);
+  .extend(spamFields)
+  .superRefine((data, ctx) => {
+    // A cover is mandatory for anything that can become public. Drafts are the
+    // only state allowed to wait for one.
+    if (data.intent !== "draft" && !data.coverImageUrl) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["coverImageUrl"],
+        message: "Add a cover image or GIF before publishing or scheduling.",
+      });
+    }
+    if (data.theme === "custom" && !data.themeHex) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["themeHex"],
+        message: "Pick a background colour or switch back to Auto.",
+      });
+    }
+    if (data.accent === "custom" && !data.accentHex) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["accentHex"],
+        message: "Enter a link colour or switch back to Auto.",
+      });
+    }
+    if (data.intent !== "schedule") return;
+    if (!data.scheduledFor) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scheduledFor"],
+        message: "Pick the date and time this article should go live.",
+      });
+      return;
+    }
+    const when = Date.parse(data.scheduledFor);
+    if (!Number.isFinite(when)) return;
+    if (when < Date.now() + 5 * 60_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scheduledFor"],
+        message: "Pick a time at least 5 minutes from now.",
+      });
+    }
+    if (when > Date.now() + 365 * 86_400_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scheduledFor"],
+        message: "Pick a time within the next year.",
+      });
+    }
+  });
 
 export function isSafeHttpUrlOnly(value: string) {
   const trimmed = value.trim();
@@ -506,7 +585,7 @@ export const adminDeleteUserSchema = z.object({
 
 export const articleModerationSchema = z.object({
   id: uuid,
-  decision: z.enum(["publish", "reject", "unpublish", "delete"]),
+  decision: z.enum(["publish", "publish_now", "reject", "unpublish", "delete"]),
   rejectionReason: z
     .string()
     .trim()

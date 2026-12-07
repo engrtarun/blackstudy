@@ -2,10 +2,11 @@ name = "blackstudy-cron-scheduler"
 main = "worker.mjs"
 compatibility_date = "2026-12-01"
 
-# Weekly Sunday 03:00 UTC maintenance trigger (external link audit, IndexNow retry,
-# discovery self-audit, and 90-day search telemetry cleanup).
+# Every five minutes: publish articles whose scheduled time has arrived.
+# Weekly Sunday 03:00 UTC: external link audit, IndexNow retry, discovery
+# self-audit, and 90-day search telemetry cleanup.
 [triggers]
-crons = ["0 3 * * 0"]
+crons = ["*/5 * * * *", "0 3 * * 0"]
 
 [vars]
 TARGET_BASE_URL = "https://blackstudy.pages.dev"

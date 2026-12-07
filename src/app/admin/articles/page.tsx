@@ -6,6 +6,7 @@ import { moderateArticle } from "@/lib/actions/admin-articles";
 import { getAdminSession } from "@/lib/security";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatIstDateTime, isFutureSlot } from "@/lib/article-schedule";
 import { formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export default async function AdminArticlesPage({
   const status =
     sp.status === "pending" ||
     sp.status === "published" ||
+    sp.status === "scheduled" ||
     sp.status === "draft" ||
     sp.status === "rejected"
       ? sp.status
@@ -45,6 +47,7 @@ export default async function AdminArticlesPage({
           {[
             { label: "All", href: "/admin/articles", active: !status },
             { label: "Pending review", href: "/admin/articles?status=pending", active: status === "pending" },
+            { label: "Scheduled", href: "/admin/articles?status=scheduled", active: status === "scheduled" },
             { label: "Published", href: "/admin/articles?status=published", active: status === "published" },
             { label: "Drafts", href: "/admin/articles?status=draft", active: status === "draft" },
             { label: "Rejected", href: "/admin/articles?status=rejected", active: status === "rejected" },
@@ -64,6 +67,12 @@ export default async function AdminArticlesPage({
         </div>
       </div>
 
+      {sp.error === "cover-required" ? (
+        <p className="rounded-md border border-line bg-forest/60 px-4 py-3 text-sm text-paper">
+          That article has no cover image. Ask the author to add one before approving it.
+        </p>
+      ) : null}
+
       {items.length > 0 ? (
         <ul className="border-b border-line">
           {items.map((article) => (
@@ -75,7 +84,7 @@ export default async function AdminArticlesPage({
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     tone={
-                      article.status === "published"
+                      article.status === "published" || article.status === "scheduled"
                         ? "lime"
                         : article.status === "rejected"
                           ? "warning"
@@ -100,18 +109,34 @@ export default async function AdminArticlesPage({
                   </Link>
                 </p>
                 <p className="line-clamp-2 text-sm text-muted">{article.summary}</p>
+                {article.scheduledFor &&
+                (article.status === "scheduled" || article.status === "pending") ? (
+                  <p className="label text-lime">
+                    Requested slot: {formatIstDateTime(article.scheduledFor)}
+                  </p>
+                ) : null}
                 {article.rejectionReason ? (
                   <p className="text-xs text-[#e0a093]">Reason: {article.rejectionReason}</p>
                 ) : null}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {article.status !== "published" ? (
+                {article.status === "scheduled" ? (
+                  <form action={moderateArticle}>
+                    <input type="hidden" name="id" value={article.id} />
+                    <input type="hidden" name="decision" value="publish_now" />
+                    <Button type="submit" size="sm" variant="primary">
+                      Publish now
+                    </Button>
+                  </form>
+                ) : article.status !== "published" ? (
                   <form action={moderateArticle}>
                     <input type="hidden" name="id" value={article.id} />
                     <input type="hidden" name="decision" value="publish" />
                     <Button type="submit" size="sm" variant="primary">
-                      Approve & publish
+                      {article.status === "pending" && isFutureSlot(article.scheduledFor)
+                        ? "Approve & keep slot"
+                        : "Approve & publish"}
                     </Button>
                   </form>
                 ) : (

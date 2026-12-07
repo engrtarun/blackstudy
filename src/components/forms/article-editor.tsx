@@ -27,6 +27,20 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteUserArticle, saveArticle } from "@/lib/actions/articles";
+import {
+  articleStatusMessage,
+  formatIstDateTime,
+  fromIstInputValue,
+  toIstInputValue,
+} from "@/lib/article-schedule";
+import {
+  ARTICLE_ACCENT_OPTIONS,
+  ARTICLE_THEME_OPTIONS,
+  resolveArticleSkin,
+  type ArticleAccent,
+  type ArticleTheme,
+} from "@/lib/article-theme";
+import { dominantColorFromPixels, normaliseHex } from "@/lib/article-color";
 import { markdownToTiptapDoc } from "@/lib/tiptap-doc";
 import { idleState } from "@/lib/validation";
 import { TiptapRenderer } from "@/components/tiptap-renderer";
@@ -54,8 +68,15 @@ type InitialArticle = {
   seriesTitle?: string | null;
   seriesOrder?: number | null;
   rejectionReason?: string | null;
+  coverImageCredit?: string | null;
+  theme?: ArticleTheme;
+  accent?: ArticleAccent;
+  coverColor?: string | null;
+  themeHex?: string | null;
+  accentHex?: string | null;
+  scheduledFor?: string | null;
   content: string;
-  status: "draft" | "published" | "pending" | "rejected";
+  status: "draft" | "published" | "pending" | "scheduled" | "rejected";
 };
 
 type SeriesOption = {
@@ -126,6 +147,19 @@ export function ArticleEditor({
   );
   const [content, setContent] = useState(initial?.content ?? "");
   const [coverUrl, setCoverUrl] = useState(initial?.coverImageUrl ?? "");
+  const [coverCredit, setCoverCredit] = useState(initial?.coverImageCredit ?? "");
+  const [theme, setTheme] = useState<ArticleTheme>(initial?.theme ?? "auto");
+  const [accent, setAccent] = useState<ArticleAccent>(initial?.accent ?? "auto");
+  const [coverColor, setCoverColor] = useState(initial?.coverColor ?? "");
+  const [themeHex, setThemeHex] = useState(initial?.themeHex ?? "");
+  const [accentHex, setAccentHex] = useState(initial?.accentHex ?? "");
+  const [coverColorState, setCoverColorState] = useState<
+    "idle" | "reading" | "ready" | "blocked"
+  >(initial?.coverColor ? "ready" : "idle");
+  const [scheduledAt, setScheduledAt] = useState(toIstInputValue(initial?.scheduledFor));
+  const scheduledIso = fromIstInputValue(scheduledAt) ?? "";
+  const scheduledLabel = formatIstDateTime(scheduledIso);
+  const isLive = initial?.status === "published";
 
   const [history, setHistory] = useState<string[]>([initial?.content ?? ""]);
   const [historyIndex, setHistoryIndex] = useState(0);
@@ -144,6 +178,11 @@ export function ArticleEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bodyFileRef = useRef<HTMLInputElement>(null);
   const coverFileRef = useRef<HTMLInputElement>(null);
+  // Tracks which URL the stored colour belongs to. A new cover must not inherit
+  // the previous cover's tint if the new one cannot be read.
+  const coverColorSourceRef = useRef(initial?.coverImageUrl ?? "");
+  const coverColorTimerRef = useRef<number | null>(null);
+  const coverColorRequestRef = useRef(0);
 
   const contentJson = useMemo(() => {
     return JSON.stringify(markdownToTiptapDoc(content));
@@ -190,9 +229,84 @@ export function ArticleEditor({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty, pending]);
 
+  // Read the cover's dominant colour with a canvas. YouTube does the same thing
+  // server-side for its description panel; a browser canvas keeps this free and
+  // avoids a Worker decoding an image on every article view.
+  const readCoverColor = (url: string) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+
+    if (trimmed !== coverColorSourceRef.current) {
+      coverColorSourceRef.current = trimmed;
+      setCoverColor("");
+    }
+    setCoverColorState("reading");
+    const requestId = coverColorRequestRef.current + 1;
+    coverColorRequestRef.current = requestId;
+
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.decoding = "async";
+    image.onload = () => {
+      if (requestId !== coverColorRequestRef.current) return;
+      try {
+        const size = 48;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("Canvas is unavailable.");
+        context.drawImage(image, 0, 0, size, size);
+        const pixels = context.getImageData(0, 0, size, size).data;
+        const hex = dominantColorFromPixels(pixels, size, size);
+        if (!hex) throw new Error("No colour found.");
+        setCoverColor(hex);
+        setCoverColorState("ready");
+      } catch {
+        setCoverColorState("blocked");
+      }
+    };
+    image.onerror = () => {
+      if (requestId === coverColorRequestRef.current) setCoverColorState("blocked");
+    };
+    image.src = trimmed;
+  };
+
+  const scheduleCoverColor = (url: string) => {
+    if (coverColorTimerRef.current) window.clearTimeout(coverColorTimerRef.current);
+    coverColorRequestRef.current += 1;
+    if (!url.trim()) {
+      coverColorSourceRef.current = "";
+      setCoverColor("");
+      setCoverColorState("idle");
+      return;
+    }
+    setCoverColorState("reading");
+    coverColorTimerRef.current = window.setTimeout(() => readCoverColor(url), 450);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (coverColorTimerRef.current) window.clearTimeout(coverColorTimerRef.current);
+    };
+  }, []);
+
+  const skinPreview = useMemo(
+    () =>
+      resolveArticleSkin({
+        theme,
+        accent,
+        themeHex: theme === "custom" ? themeHex : null,
+        accentHex: accent === "custom" ? accentHex : null,
+        coverColor,
+        seed: initial?.id ?? (title || "new-article"),
+      }),
+    [theme, accent, themeHex, accentHex, coverColor, initial?.id, title],
+  );
+
   // Debounced background draft auto-save (never touches live published items).
   useEffect(() => {
-    if (!dirty || pending || initial?.status === "published") return;
+    if (!dirty || pending || initial?.status === "published" || initial?.status === "scheduled") return;
     if (title.trim().length < 4 || content.trim().length < 20) return;
 
     const timer = window.setTimeout(async () => {
@@ -206,6 +320,12 @@ export function ArticleEditor({
             summary,
             subjectId,
             coverImageUrl: coverUrl,
+            coverImageCredit: coverCredit,
+            theme,
+            accent,
+            coverColor,
+            themeHex,
+            accentHex,
             tags,
             seoTitle,
             metaDescription,
@@ -240,6 +360,12 @@ export function ArticleEditor({
     summary,
     subjectId,
     coverUrl,
+    coverCredit,
+    theme,
+    accent,
+    coverColor,
+    themeHex,
+    accentHex,
     tags,
     seoTitle,
     metaDescription,
@@ -306,6 +432,7 @@ export function ArticleEditor({
 
       if (target === "cover") {
         setCoverUrl(data.url);
+        scheduleCoverColor(data.url);
         setDirty(true);
         toast.success("Cover uploaded.");
       } else {
@@ -363,16 +490,37 @@ export function ArticleEditor({
     ? "Saving…"
     : initial?.status === "published"
       ? "Update article"
-      : needsFirstApproval
-        ? "Submit for review"
-        : "Publish article";
+      : initial?.status === "scheduled"
+        ? "Publish now"
+        : needsFirstApproval
+          ? "Submit for review"
+          : "Publish article";
+
+  const setTomorrowMorning = () => {
+    const next = new Date(Date.now() + 86_400_000);
+    setScheduledAt(`${toIstInputValue(next.toISOString()).slice(0, 10)}T07:00`);
+    setDirty(true);
+  };
 
   return (
     <div className="space-y-6">
-      {initial?.status === "rejected" && initial.rejectionReason ? (
-        <div className="rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <p className="font-medium text-paper">Returned by moderation</p>
-          <p className="mt-1">{initial.rejectionReason}</p>
+      {initial && articleStatusMessage({
+        status: initial.status,
+        scheduledFor: initial.scheduledFor ?? null,
+        rejectionReason: initial.rejectionReason,
+      }) ? (
+        <div
+          className={`rounded-sm border px-4 py-3 text-sm ${
+            initial.status === "scheduled"
+              ? "border-lime/40 bg-lime/10 text-paper"
+              : "border-[#6d3a30] bg-[#2a1714] text-[#f0c5ba]"
+          }`}
+        >
+          {articleStatusMessage({
+            status: initial.status,
+            scheduledFor: initial.scheduledFor ?? null,
+            rejectionReason: initial.rejectionReason,
+          })}
         </div>
       ) : null}
 
@@ -420,7 +568,7 @@ export function ArticleEditor({
         <div className="rounded-lg border border-line bg-forest/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label htmlFor="article-cover" className="field-label">
-              Cover image or GIF (optional)
+              Cover image or GIF (required)
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -458,6 +606,7 @@ export function ArticleEditor({
                   size="sm"
                   onClick={() => {
                     setCoverUrl("");
+                    scheduleCoverColor("");
                     setDirty(true);
                   }}
                 >
@@ -475,11 +624,16 @@ export function ArticleEditor({
             value={coverUrl}
             onChange={(e) => {
               setCoverUrl(e.target.value);
+              scheduleCoverColor(e.target.value);
               setDirty(true);
             }}
             placeholder="Upload an image/GIF or paste https://... URL"
             className="field mt-3 text-sm"
           />
+          <p className="mt-2 text-xs text-muted">
+            Every article needs a cover. Drafts can be saved without one; publishing and
+            scheduling are blocked until you add an uploaded image, a GIF, or a valid image link.
+          </p>
           <FieldError errors={state.errors} name="coverImageUrl" id="article-cover-error" />
 
           {coverUrl ? (
@@ -1009,6 +1163,250 @@ export function ArticleEditor({
           </div>
         </details>
 
+        <div className="grid gap-6 rounded-lg border border-line bg-forest/40 p-4 md:grid-cols-2">
+          <div className="space-y-3">
+            <div>
+              <p className="eyebrow text-lime">Reading skin</p>
+              <p className="mt-1 text-xs text-muted">
+                Auto takes the cover&rsquo;s dominant colour, the same trick YouTube uses for the
+                description panel. Pick a preset or enter a hex only when you want to override it.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
+              <span
+                aria-hidden
+                className="size-8 shrink-0 rounded-full border border-line"
+                style={{ backgroundColor: coverColor || "#2a2f28" }}
+              />
+              <div className="min-w-0">
+                <p className="text-xs text-paper">
+                  {coverColor ? `Cover colour ${coverColor}` : "Cover colour not read yet"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {coverColorState === "reading"
+                    ? "Reading the image…"
+                    : coverColorState === "blocked"
+                      ? "This host blocks colour reading. Auto falls back to the URL skin; presets and hex still work."
+                      : coverColor
+                        ? "Background and links are derived from this colour."
+                        : "Add a cover image or GIF and the page will match it."}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="article-theme" className="field-label mb-1.5 block">
+                Background
+              </label>
+              <select
+                id="article-theme"
+                value={theme}
+                onChange={(e) => {
+                  const next = e.target.value as ArticleTheme;
+                  setTheme(next);
+                  if (next === "custom" && !themeHex) {
+                    setThemeHex(coverColor || "#101512");
+                  }
+                  setDirty(true);
+                }}
+                className="field text-sm"
+              >
+                {ARTICLE_THEME_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label} — {option.hint}
+                  </option>
+                ))}
+              </select>
+              {theme === "custom" ? (
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Custom background colour"
+                    value={normaliseHex(themeHex) ?? "#101512"}
+                    onChange={(e) => {
+                      setThemeHex(e.target.value);
+                      setDirty(true);
+                    }}
+                    className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
+                  />
+                  <input
+                    id="article-theme-hex"
+                    name="themeHex"
+                    type="text"
+                    maxLength={7}
+                    value={themeHex}
+                    onChange={(e) => setThemeHex(e.target.value)}
+                    onBlur={() => {
+                      const normalised = normaliseHex(themeHex);
+                      if (normalised) setThemeHex(normalised);
+                    }}
+                    placeholder="#101512"
+                    className="field text-sm font-mono"
+                  />
+                </div>
+              ) : null}
+              <FieldError errors={state.errors} name="themeHex" id="article-theme-hex-error" />
+            </div>
+
+            <fieldset>
+              <legend className="field-label">Link colour</legend>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {ARTICLE_ACCENT_OPTIONS.map((option) => {
+                  const swatch =
+                    option.value === "auto"
+                      ? coverColor || skinPreview.accentColor
+                      : option.value === "custom"
+                        ? normaliseHex(accentHex) ?? skinPreview.accentColor
+                        : option.hex;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={accent === option.value}
+                      onClick={() => {
+                        setAccent(option.value);
+                        if (option.value === "custom" && !accentHex) {
+                          setAccentHex(skinPreview.accentColor);
+                        }
+                        setDirty(true);
+                      }}
+                      className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs transition-colors ${
+                        accent === option.value
+                          ? "border-lime/50 bg-lime/10 text-paper"
+                          : "border-line bg-ink text-muted hover:text-paper"
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className={`size-3 rounded-full border border-line ${
+                          option.value === "custom" ? "ring-1 ring-lime/50" : ""
+                        }`}
+                        style={{ backgroundColor: swatch }}
+                      />
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {accent === "custom" ? (
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Custom link colour"
+                    value={normaliseHex(accentHex) ?? "#c8f169"}
+                    onChange={(e) => {
+                      setAccentHex(e.target.value);
+                      setDirty(true);
+                    }}
+                    className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
+                  />
+                  <input
+                    id="article-accent-hex"
+                    name="accentHex"
+                    type="text"
+                    maxLength={7}
+                    value={accentHex}
+                    onChange={(e) => setAccentHex(e.target.value)}
+                    onBlur={() => {
+                      const normalised = normaliseHex(accentHex);
+                      if (normalised) setAccentHex(normalised);
+                    }}
+                    placeholder="#c8f169"
+                    className="field text-sm font-mono"
+                  />
+                </div>
+              ) : null}
+              <FieldError errors={state.errors} name="accentHex" id="article-accent-hex-error" />
+            </fieldset>
+
+            <div
+              className="rounded-md border border-line px-3 py-2.5"
+              style={{ backgroundColor: skinPreview.background }}
+            >
+              <p className="text-xs" style={{ color: "#e6e8e1" }}>
+                Page preview.{" "}
+                <span style={{ color: skinPreview.accentColor }}>This is how a link looks.</span>
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="article-cover-credit" className="field-label mb-1.5 block">
+                Cover credit (optional)
+              </label>
+              <input
+                id="article-cover-credit"
+                name="coverImageCredit"
+                type="text"
+                maxLength={200}
+                value={coverCredit}
+                onChange={(e) => {
+                  setCoverCredit(e.target.value);
+                  setDirty(true);
+                }}
+                placeholder="CC BY-SA 4.0, via Wikimedia Commons"
+                className="field text-sm"
+              />
+            </div>
+
+            <input type="hidden" name="theme" value={theme} />
+            <input type="hidden" name="accent" value={accent} />
+            <input type="hidden" name="coverColor" value={coverColor} />
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <p className="eyebrow text-lime">Publish time</p>
+              <p className="mt-1 text-xs text-muted">
+                {isLive
+                  ? "This article is live. Scheduled publishing is for drafts and submissions, so an update publishes immediately."
+                  : needsFirstApproval
+                    ? "Your first article needs admin approval. We keep your requested slot: if approval arrives before it, the article goes live at that time; if approval comes later, it publishes immediately."
+                    : "Pick a time in IST. The scheduler checks every five minutes, so the post can go live up to five minutes after the minute you choose."}
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="article-scheduled-at" className="field-label mb-1.5 block">
+                Go live at (IST)
+              </label>
+              <input
+                id="article-scheduled-at"
+                type="datetime-local"
+                value={scheduledAt}
+                disabled={isLive}
+                onChange={(e) => {
+                  setScheduledAt(e.target.value);
+                  setDirty(true);
+                }}
+                className="field text-sm disabled:opacity-50"
+              />
+              <FieldError
+                errors={state.errors}
+                name="scheduledFor"
+                id="article-scheduled-error"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isLive}
+                onClick={setTomorrowMorning}
+              >
+                Tomorrow, 7 AM IST
+              </Button>
+              <span className="label text-muted">
+                {scheduledLabel ?? "No time picked"}
+              </span>
+            </div>
+
+            <input type="hidden" name="scheduledFor" value={isLive ? "" : scheduledIso} />
+          </div>
+        </div>
+
         <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
@@ -1027,12 +1425,37 @@ export function ArticleEditor({
             >
               Save draft
             </Button>
+            {!isLive ? (
+              <Button
+                type="submit"
+                name="intent"
+                value="schedule"
+                variant="outline"
+                disabled={
+                  pending || uploadingBody || uploadingCover || !scheduledIso || !coverUrl.trim()
+                }
+                title={
+                  !coverUrl.trim()
+                    ? "Add a cover image or GIF first"
+                    : scheduledIso
+                      ? `Publish at ${scheduledLabel ?? "the chosen time"}`
+                      : "Pick a date and time first"
+                }
+              >
+                {initial?.status === "scheduled"
+                  ? "Update schedule"
+                  : needsFirstApproval
+                    ? "Request schedule"
+                    : "Schedule article"}
+              </Button>
+            ) : null}
             <Button
               type="submit"
               name="intent"
               value="publish"
               variant="primary"
-              disabled={pending || uploadingBody || uploadingCover}
+              disabled={pending || uploadingBody || uploadingCover || !coverUrl.trim()}
+              title={!coverUrl.trim() ? "Add a cover image or GIF first" : undefined}
             >
               {publishLabel}
             </Button>

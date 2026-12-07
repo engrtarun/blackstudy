@@ -1,6 +1,5 @@
 import { MessageSquare } from "lucide-react";
 import type { ThreadBundle } from "@/db/discussion-queries";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
 import {
   DiscussionComposer,
   ThreadTree,
@@ -40,11 +39,6 @@ export function ArticleDiscussion({
             {thread.totalCount}
           </span>
         </div>
-
-        <p className="inline-flex items-center gap-1.5 text-xs text-muted">
-          <VerifiedBadge size="xs" />
-          <span>Verified accounts rank at the top · Reply & report enabled</span>
-        </p>
       </div>
 
       <DiscussionComposer

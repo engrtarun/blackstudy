@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Clock, Edit3 } from "lucide-react";
 import type { PublicArticle } from "@/db/article-queries";
 import { optimizeImageUrl } from "@/lib/image-optimize";
+import { resolveArticleSkin } from "@/lib/article-theme";
 import { Badge } from "@/components/ui/badge";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { ArticleActionPills } from "@/components/article/article-action-pills";
@@ -38,13 +39,25 @@ export function ArticleEditorialCard({
     ? optimizeImageUrl(article.author.avatarUrl, { width: 80, height: 80, face: true })
     : null;
   const isOwner = Boolean(viewerId && viewerId === article.author.id);
+  // Each card takes its own cover's tint, the way a video page colours the
+  // panel under the thumbnail. `auto` falls back to the slug skin when the
+  // cover colour is missing, so old rows still render.
+  const skin = resolveArticleSkin({
+    theme: article.theme,
+    accent: article.accent,
+    themeHex: article.themeHex,
+    accentHex: article.accentHex,
+    coverColor: article.coverColor,
+    seed: article.slug,
+  });
 
   return (
     <article
       className={cn(
-        "group flex flex-col overflow-hidden rounded-lg border border-line bg-forest/45 transition-colors duration-150 hover:border-paper/30 hover:bg-card/60",
+        "group flex flex-col overflow-hidden rounded-lg border border-line transition-colors duration-150 hover:border-paper/30",
         className,
       )}
+      style={{ backgroundColor: skin.background }}
     >
       <Link
         href={`/articles/${article.slug}`}
@@ -113,16 +126,6 @@ export function ArticleEditorialCard({
             >
               {article.summary}
             </p>
-          ) : null}
-
-          {!compact && article.tags.length > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {article.tags.slice(0, 3).map((tag) => (
-                <span key={tag} className="label text-muted">
-                  #{tag}
-                </span>
-              ))}
-            </div>
           ) : null}
         </div>
 

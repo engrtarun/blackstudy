@@ -242,6 +242,45 @@
     font-style: italic;
     color: var(--color-paper);
   }
+
+  /*
+   * Reader skin. The author picks one background and one accent; `auto`
+   * resolves both from the slug. Scope is deliberately the article band only:
+   * navigation, buttons and status UI stay on the site lime.
+   */
+  .article-skin {
+    background-color: var(--article-bg, var(--color-ink));
+  }
+
+  .article-skin .prose-editorial a {
+    color: var(--article-accent, var(--color-lime));
+    text-decoration-color: color-mix(
+      in oklab,
+      var(--article-accent, var(--color-lime)) 60%,
+      transparent
+    );
+  }
+
+  .article-skin .prose-editorial li::marker {
+    color: var(--article-accent, var(--color-lime));
+  }
+
+  .article-skin .prose-editorial blockquote {
+    border-left-color: var(--article-accent, var(--color-lime));
+  }
+
+  .article-skin .prose-editorial h2 {
+    border-bottom-color: color-mix(
+      in oklab,
+      var(--article-accent, var(--color-lime)) 35%,
+      var(--color-line)
+    );
+  }
+
+  .article-skin ::selection {
+    background-color: var(--article-accent, var(--color-lime));
+    color: var(--color-ink);
+  }
 }
 
 @utility dot-grid {
@@ -378,71 +417,36 @@
   }
 }
 
-/* Wordmark: a printed plate that settles once, then tilts a few degrees on
-   hover. Transform-only, so the logo never shifts the header layout, and it
-   costs no network request. Motion is opt-in via prefers-reduced-motion. */
+/* Wordmark: drawn letterforms (see components/wordmark.tsx). It needs no
+   styling beyond the colour handoff — the mark is monochrome, and lime is
+   saved for hover so the brand accent never competes with the nav buttons.
+   The mark settles once on mount; transform/opacity only, so it never shifts
+   layout. */
 .wordmark {
-  position: relative;
   display: inline-block;
-  transform-origin: 50% 80%;
-  transform-style: preserve-3d;
-  transition:
-    color 160ms ease,
-    transform 220ms var(--ease-out-soft);
+  transform-origin: 50% 60%;
+  transition: color 160ms ease;
 }
 
-.wordmark::after {
-  position: absolute;
-  right: 0;
-  bottom: -0.18em;
-  left: 0;
-  height: 1px;
-  background: var(--color-line);
-  content: "";
-  transform: scaleX(1);
-  transform-origin: left center;
-  transition:
-    background-color 160ms ease,
-    transform 240ms var(--ease-out-soft);
+.wordmark:hover,
+.wordmark:focus-visible {
+  color: var(--color-lime);
 }
 
 @keyframes wordmark-settle {
   from {
     opacity: 0;
-    transform: perspective(520px) rotateX(38deg) translateZ(-14px) translateY(5px);
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
-    transform: perspective(520px) rotateX(0deg) translateZ(0) translateY(0);
-  }
-}
-
-@keyframes wordmark-rule {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
+    transform: translateY(0);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .wordmark {
-    animation: wordmark-settle 640ms var(--ease-out-soft) backwards;
-  }
-
-  .wordmark::after {
-    animation: wordmark-rule 420ms var(--ease-out-soft) 380ms backwards;
-  }
-
-  .wordmark:hover,
-  .wordmark:focus-visible {
-    transform: perspective(520px) rotateX(-7deg) rotateY(4deg) translateY(-1px);
-  }
-
-  .wordmark:hover::after,
-  .wordmark:focus-visible::after {
-    background: var(--color-lime);
+    animation: wordmark-settle 520ms var(--ease-out-soft) backwards;
   }
 }
 
@@ -1767,5 +1771,51 @@ html[data-error-screen="true"] [data-site-root] > nav[aria-label="Primary"] {
   }
   .bs-dock-spotlight-track {
     transition: none !important;
+  }
+}
+
+/* Navigation progress bar (TopProgress): a 4px strip pinned to the top edge
+   that fills left to right while a client-side navigation is in flight.
+   One solid colour at a time — the component swaps `background-color` between
+   five static values (Indian flag: kesari / safed / hara, then the site's lime
+   and paper) as the displayed value crosses each band boundary. The slices are
+   weighted, not equal: kesari owns the whole tail so the finish reads orange,
+   safed the briefest so white passes quickly, and the two near-whites (safed
+   and paper) are never adjacent. Hard switch, never a
+   blend, so there is no gradient; only `clip-path` (the reveal), `opacity`
+   (the fade) and `background-color` (the colour step) ever change, never
+   `width`, so nothing here triggers layout. The five colours mirror the
+   Vedixa AI button orbs. */
+.bs-top-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 80;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms linear;
+}
+
+/* `scheduled` keeps the strip mounted but invisible so the reveal starts from a
+   measured box; `running` / `finishing` / `fading` are the visible phases. */
+.bs-top-progress[data-state="running"],
+.bs-top-progress[data-state="finishing"],
+.bs-top-progress[data-state="fading"] {
+  opacity: 1;
+}
+
+.bs-top-progress__fill {
+  width: 100%;
+  height: 100%;
+  background-color: #f1f0e8;
+  will-change: clip-path;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-top-progress {
+    transition: none;
   }
 }

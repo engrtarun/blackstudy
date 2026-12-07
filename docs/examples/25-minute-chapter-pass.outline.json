@@ -1,0 +1,135 @@
+{
+  "briefHash": "ccb3bdde4b3d0eca",
+  "data": {
+    "workingTitle": "How to Revise a 40-Page Chapter in 25 Minutes Without Rereading",
+    "dek": "Replace passive rereading with a strict three-pass retrieval routine that forces your brain to recall information, builds lasting retention, and leaves you with a single revision sheet.",
+    "sections": [
+      {
+        "h2": "Why Rereading Feels Productive But Fades Fast",
+        "purpose": "Explain why common study methods like rereading and highlighting give a false sense of security while failing on delayed exams.",
+        "points": [
+          "Most students report rereading and highlighting as their primary study methods, yet these techniques do not consistently boost performance.",
+          "Repeated studying actually increases students confidence in their ability to remember material, creating a false illusion of mastery.",
+          "On delayed tests, prior testing produces substantially greater retention than repeated studying."
+        ],
+        "claimIndexes": [
+          15,
+          16,
+          19,
+          20
+        ]
+      },
+      {
+        "h2": "The Three-Pass 25-Minute Routine",
+        "purpose": "Outline the exact 25-minute schedule consisting of Brain dump, Gap check, and Final recall.",
+        "points": [
+          "Pass 1 is Brain dump: close the chapter and spend 7 minutes writing every heading, term, and formula you can recall on a blank page without peeking.",
+          "Pass 2 is Gap check: spend 10 minutes opening the chapter to tick what you got, circle what you missed, and add missing pieces in a second colour.",
+          "Pass 3 is Final recall: close the chapter for 8 minutes to say circled gaps out loud from memory and test yourself on the three hardest ones."
+        ],
+        "claimIndexes": [
+          3,
+          8,
+          11,
+          12
+        ]
+      },
+      {
+        "h2": "How Retrieval Practice Boosts Memory Retention",
+        "purpose": "Detail the science behind retrieval practice and why bringing information to mind enhances learning.",
+        "points": [
+          "Retrieval practice is a learning strategy in which bringing information to mind enhances and boosts learning, acting like practicing a language or an instrument.",
+          "Research demonstrates that retrieval practice can increase students grades from a C to an A across many educational contexts.",
+          "Difficult but successful retrievals are better for memory than easier successful retrievals, aligning with desirable difficulty."
+        ],
+        "claimIndexes": [
+          1,
+          3,
+          4,
+          6,
+          13
+        ]
+      },
+      {
+        "h2": "Three Mistakes That Waste Your 25 Minutes",
+        "purpose": "Identify common pitfalls that derail the 25-minute revision process.",
+        "points": [
+          "Looking at your notes or book during the initial brain dump destroys the core benefit of retrieval practice.",
+          "Failing to check your book and notes after practicing retrieval leaves incorrect information uncorrected.",
+          "Treating retrieval as an assessment strategy rather than a learning strategy stops you from actively engaging with gaps."
+        ],
+        "claimIndexes": [
+          5,
+          11,
+          12
+        ]
+      },
+      {
+        "h2": "What to Do When You Only Have 25 Minutes and No Notes",
+        "purpose": "Provide a fallback strategy for tight timeframes and missing preparation.",
+        "points": [
+          "Use textbook practice questions or chapter summaries to trigger retrieval without relying on custom notes.",
+          "Ensure you do practice questions strictly without looking at the book or answers first.",
+          "Check your textbook immediately afterward to verify and complete your retrieved information."
+        ],
+        "claimIndexes": [
+          11,
+          12
+        ]
+      }
+    ],
+    "table": {
+      "title": "The One-Page Revision Sheet Structure",
+      "columns": [
+        "Heading or Term",
+        "What I Recalled",
+        "What I Missed"
+      ],
+      "rows": [
+        [
+          "Chapter Topic 1",
+          "Core definition and basic formula",
+          "Exceptions and edge cases"
+        ],
+        [
+          "Chapter Topic 2",
+          "Key diagram labels",
+          "Step 3 of the derivation"
+        ],
+        [
+          "Chapter Topic 3",
+          "Primary workflow steps",
+          "Boundary conditions"
+        ]
+      ]
+    },
+    "faq": [
+      {
+        "question": "Can I use this 25-minute method for numerical subjects like engineering math?",
+        "shortAnswer": "Yes, treat formulas and standard problem types as your terms and headings during the brain dump pass."
+      },
+      {
+        "question": "What if I completely blank out during the 7-minute brain dump?",
+        "shortAnswer": "That is normal when starting; force yourself to sit with the blank page until fragments emerge, then check your gaps in pass two."
+      },
+      {
+        "question": "Is rereading completely useless for exam prep?",
+        "shortAnswer": "Rereading gives high confidence quickly, but research shows it leads to lower retention on delayed tests compared to active testing."
+      }
+    ],
+    "imagePlan": [
+      {
+        "marker": "[[IMAGE:forgetting-curve]]",
+        "role": "explain",
+        "subject": "A chart showing retention drop over time",
+        "why": "To illustrate why passive rereading fails to retain information for delayed exams."
+      },
+      {
+        "marker": "[[IMAGE:leitner]]",
+        "role": "show",
+        "subject": "A structured three-pass timeline graphic",
+        "why": "To clearly outline the 7-minute, 10-minute, and 8-minute phases of the revision routine."
+      }
+    ]
+  }
+}

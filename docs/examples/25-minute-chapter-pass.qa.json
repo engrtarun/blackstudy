@@ -1,0 +1,32 @@
+{
+  "briefHash": "ccb3bdde4b3d0eca",
+  "data": {
+    "scores": {
+      "accuracy": 6,
+      "usefulness": 8,
+      "voice": 7,
+      "structure": 8,
+      "seo": 7,
+      "originality": 7
+    },
+    "verdict": "revise",
+    "issues": [
+      {
+        "severity": "high",
+        "quote": "Pre-testing can also be used to facilitate the learning and memory of newly studied information, which is known as the forward testing effect.",
+        "problem": "Citation [2] supports post-testing, not pre-testing, creating an inaccurate research claim.",
+        "fix": "Correct the text to state post-testing or source a valid citation for pre-testing effects."
+      }
+    ],
+    "unsupportedClaims": [
+      "When a final test is given after just five minutes, repeated studying might show short-term recall, but this advantage disappears quickly when it matters most for exams",
+      "Pass one is the Brain dump for seven minutes: close the chapter completely, and on one blank page, write every heading, term, and formula you can recall without peeking or worrying about neat handwriting"
+    ],
+    "aiSlop": [],
+    "rewritePlan": [
+      "Fix the mismatched citation regarding pre-testing and post-testing.",
+      "Remove specific unsupported methodological details from research citations.",
+      "Ensure all timer lengths are explicitly framed as editorial designs rather than laboratory-tested constants."
+    ]
+  }
+}

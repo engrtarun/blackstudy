@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -19,6 +20,8 @@ import {
   getRelatedArticles,
 } from "@/db/article-queries";
 import { extractArticleToc } from "@/lib/article-toc";
+import { articleStatusMessage } from "@/lib/article-schedule";
+import { resolveArticleSkin } from "@/lib/article-theme";
 import { articleDescription } from "@/lib/agent-content";
 import { getCurrentUser } from "@/lib/auth";
 import { getAdminSession, getTurnstileSiteKey } from "@/lib/security";
@@ -26,7 +29,6 @@ import { getCommentTree } from "@/db/discussion-queries";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ArticleEditorialCard } from "@/components/article/article-card";
 import { ArticleActionPills } from "@/components/article/article-action-pills";
-import { ArticleShareBar } from "@/components/article/article-share-bar";
 import { ArticleDiscussion } from "@/components/discussions/article-discussion";
 import type { ThreadViewer } from "@/components/discussions/thread-tree";
 import { ArticleToc } from "@/components/article/article-toc";
@@ -108,6 +110,19 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
   const displayDate = article.publishedAt ?? article.createdAt;
   const { headings } = extractArticleToc(article.contentJson, article.content);
   const hasToc = headings.length >= 2;
+  const skin = resolveArticleSkin({
+    theme: article.theme,
+    accent: article.accent,
+    themeHex: article.themeHex,
+    accentHex: article.accentHex,
+    coverColor: article.coverColor,
+    seed: article.slug,
+  });
+  const statusMessage = articleStatusMessage({
+    status: article.status,
+    scheduledFor: article.scheduledFor,
+    rejectionReason: article.rejectionReason,
+  });
 
   const siteBase = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
   const articleUrl = `${siteBase}/articles/${article.slug}`;
@@ -227,17 +242,22 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
           </div>
         </nav>
 
-        {article.status !== "published" ? (
+        {statusMessage ? (
           <div className="mx-auto mt-6 max-w-3xl rounded-sm border border-[#6d4a25] bg-[#2b1f12] px-4 py-3 text-sm text-[#e7b37a]">
-            {article.status === "pending"
-              ? "Submitted for admin moderation. Only you can preview this page until it is approved."
-              : article.status === "rejected"
-                ? `Returned by moderation${article.rejectionReason ? `: ${article.rejectionReason}` : "."}`
-                : "Private draft. Only you can see this page until you submit or publish it."}
+            {statusMessage}
           </div>
         ) : null}
 
-        <article id="article-reading-root" className="mt-8">
+        <article
+          id="article-reading-root"
+          className="article-skin -mx-5 mt-8 border-y border-line/70 px-5 py-8 md:-mx-10 md:px-10"
+          style={
+            {
+              "--article-bg": skin.background,
+              "--article-accent": skin.accentColor,
+            } as CSSProperties
+          }
+        >
           <header className="mx-auto max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
               {article.status !== "published" ? (
@@ -382,13 +402,18 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
                 alt={article.title}
                 className="max-h-72 w-full bg-ink/40 object-contain"
               />
+              {article.coverImageCredit ? (
+                <figcaption className="border-t border-line px-4 py-2 text-center text-xs text-muted">
+                  Cover: {article.coverImageCredit}
+                </figcaption>
+              ) : null}
             </figure>
           ) : null}
 
           <div
             className={cn(
               "mx-auto mt-8",
-              article.status === "published" || hasToc
+              hasToc
                 ? "max-w-3xl xl:grid xl:max-w-5xl xl:grid-cols-[minmax(0,720px)_240px] xl:justify-between xl:gap-12"
                 : "max-w-3xl",
             )}
@@ -415,13 +440,10 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
               ) : null}
             </div>
 
-            {article.status === "published" || hasToc ? (
+            {hasToc ? (
               <div className="mt-8 min-w-0 xl:mt-0 xl:self-start">
                 <div className="space-y-6 xl:sticky xl:top-24">
-                  {article.status === "published" ? (
-                    <ArticleShareBar path={`/articles/${article.slug}`} title={article.title} />
-                  ) : null}
-                  {hasToc ? <ArticleToc headings={headings} variant="desktop" /> : null}
+                  <ArticleToc headings={headings} variant="desktop" />
                 </div>
               </div>
             ) : null}

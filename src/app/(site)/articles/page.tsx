@@ -18,6 +18,7 @@ import { buttonStyles } from "@/components/ui/button";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
 import { libraryMetadata } from "@/lib/seo/metadata";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { resolveArticleSkin } from "@/lib/article-theme";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -65,9 +66,20 @@ function FeaturedLeadCard({
     ? optimizeImageUrl(article.author.avatarUrl, { width: 96, height: 96, face: true })
     : null;
   const isOwner = Boolean(viewerId && viewerId === article.author.id);
+  const skin = resolveArticleSkin({
+    theme: article.theme,
+    accent: article.accent,
+    themeHex: article.themeHex,
+    accentHex: article.accentHex,
+    coverColor: article.coverColor,
+    seed: article.slug,
+  });
 
   return (
-    <article className="group grid overflow-hidden rounded-lg border border-line bg-forest/55 lg:grid-cols-[1.2fr_1fr]">
+    <article
+      className="group grid overflow-hidden rounded-lg border border-line lg:grid-cols-[1.2fr_1fr]"
+      style={{ backgroundColor: skin.background }}
+    >
       <Link
         href={`/articles/${article.slug}`}
         className="relative block aspect-[16/10] overflow-hidden border-b border-line bg-ink lg:aspect-auto lg:min-h-[340px] lg:border-b-0 lg:border-r"
@@ -115,16 +127,6 @@ function FeaturedLeadCard({
           <p className="mt-3.5 text-base leading-relaxed text-muted">
             {article.summary}
           </p>
-
-          {article.tags.length > 0 ? (
-            <div className="mt-4 flex flex-wrap gap-2">
-              {article.tags.slice(0, 4).map((tag) => (
-                <span key={tag} className="label rounded-xs border border-line bg-ink/60 px-2 py-0.5 text-muted">
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          ) : null}
         </div>
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">

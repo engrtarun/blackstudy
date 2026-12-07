@@ -307,7 +307,8 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await page.screenshot({ path: testInfo.outputPath("founder-profile.png"), fullPage: true });
 
   // 4. Instagram-style Public Profile with inline Edit Profile modal:
-  //    Desktop rail shows Write + @username DP; mobile topbar shows Write + circular DP pointing to /u/<username>.
+  //    Desktop rail shows Write + @username DP; mobile topbar keeps only Write —
+  //    the profile DP lives exactly once, in the bottom dock.
   await page.goto(`/u/${username}`);
   if (isDesktop) {
     const rail = page.getByLabel("Desktop navigation");
@@ -318,10 +319,16 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   } else {
     const header = page.locator("header");
     await expect(header.getByRole("link", { name: "Write" })).toBeVisible();
+    // No duplicate avatar in the topbar anymore; the dock carries the DP.
     await expect(
       header.getByRole("link", { name: `Open profile for Aarav Tester (@${username})` }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(header.getByText(`@${username}`, { exact: true })).toBeHidden();
+    await expect(
+      page
+        .getByRole("navigation", { name: "Primary" })
+        .getByRole("link", { name: `Profile (@${username})` }),
+    ).toBeVisible();
   }
 
   await page.getByRole("button", { name: "Edit profile" }).click();

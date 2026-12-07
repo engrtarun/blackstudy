@@ -44,7 +44,8 @@ export default async function WriteArticlePage({
   const needsFirstApproval =
     user.role !== "trusted" &&
     dashboardData.counts.published === 0 &&
-    editable?.status !== "published";
+    editable?.status !== "published" &&
+    editable?.status !== "scheduled";
 
   return (
     <>

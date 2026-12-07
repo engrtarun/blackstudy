@@ -142,12 +142,25 @@ export async function saveArticle(
         return { status: "error", message: "Article not found or you do not have permission to edit it." };
       }
 
+      // Scheduling exists to hold a piece before it goes live. Moving a live
+      // article back into the queue would surprise its readers and its followers.
+      if (input.intent === "schedule" && existing.status === "published") {
+        return {
+          status: "error",
+          message: "This article is already live. Scheduled publishing is for drafts and submissions, not published articles.",
+        };
+      }
+
       const nextStatus =
         input.intent === "draft"
           ? "draft"
-          : existing.status === "published" || canPublishDirectly
-            ? "published"
-            : "pending";
+          : input.intent === "schedule"
+            ? canPublishDirectly
+              ? "scheduled"
+              : "pending"
+            : existing.status === "published" || existing.status === "scheduled" || canPublishDirectly
+              ? "published"
+              : "pending";
 
       targetSlug = existing.slug;
       savedArticleId = existing.id;
@@ -164,6 +177,7 @@ export async function saveArticle(
           contentJson,
           subjectId,
           coverImageUrl: input.coverImageUrl || null,
+          coverImageCredit: input.coverImageCredit || null,
           tags,
           seoTitle: input.seoTitle || null,
           metaDescription: input.metaDescription || null,
@@ -171,9 +185,15 @@ export async function saveArticle(
           seriesSlug,
           seriesTitle,
           seriesOrder,
-          rejectionReason: nextStatus === "pending" || nextStatus === "published" ? null : undefined,
+          theme: input.theme,
+          accent: input.accent,
+          coverColor: input.coverColor || null,
+          themeHex: input.theme === "custom" ? input.themeHex || null : null,
+          accentHex: input.accent === "custom" ? input.accentHex || null : null,
+          rejectionReason: nextStatus === "pending" || nextStatus === "published" || nextStatus === "scheduled" ? null : undefined,
           status: nextStatus,
           publishedAt: nextStatus === "published" ? (existing.publishedAt ?? now) : existing.publishedAt,
+          scheduledFor: input.intent === "schedule" ? input.scheduledFor : null,
           updatedAt: now,
         })
         .where(and(eq(articles.id, existing.id), eq(articles.authorId, user.id)));
@@ -185,9 +205,13 @@ export async function saveArticle(
       const nextStatus =
         input.intent === "draft"
           ? "draft"
-          : canPublishDirectly
-            ? "published"
-            : "pending";
+          : input.intent === "schedule"
+            ? canPublishDirectly
+              ? "scheduled"
+              : "pending"
+            : canPublishDirectly
+              ? "published"
+              : "pending";
 
       shouldNotifyFollowers = nextStatus === "published";
       indexOnPublish = nextStatus === "published";
@@ -201,6 +225,7 @@ export async function saveArticle(
         title: input.title,
         summary,
         coverImageUrl: input.coverImageUrl || null,
+        coverImageCredit: input.coverImageCredit || null,
         content: input.content,
         contentJson,
         tags,
@@ -210,8 +235,14 @@ export async function saveArticle(
         seriesSlug,
         seriesTitle,
         seriesOrder,
+        theme: input.theme,
+        accent: input.accent,
+        coverColor: input.coverColor || null,
+        themeHex: input.theme === "custom" ? input.themeHex || null : null,
+        accentHex: input.accent === "custom" ? input.accentHex || null : null,
         status: nextStatus,
         publishedAt: nextStatus === "published" ? now : null,
+        scheduledFor: input.intent === "schedule" ? input.scheduledFor : null,
         createdAt: now,
         updatedAt: now,
       });

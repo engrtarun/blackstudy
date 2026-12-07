@@ -1,0 +1,49 @@
+{
+  "briefHash": "ccb3bdde4b3d0eca",
+  "data": {
+    "seoTitle": "How to Revise a 40-Page Chapter in 25 Minutes",
+    "metaDescription": "Stop highlighting and rereading your textbook. Use this structured three-pass retrieval method to condense a 40-page chapter into a single A4 sheet.",
+    "slug": "revise-chapter-twenty-five-minutes",
+    "primaryKeyword": "revise a chapter in 25 minutes",
+    "secondaryKeywords": [
+      "three-pass retrieval method",
+      "retrieval practice study strategy",
+      "active recall revision",
+      "study techniques high utility"
+    ],
+    "imageBriefs": [
+      {
+        "marker": "forgetting-curve",
+        "alt": "Diagram illustrating the psychological forgetting curve over time.",
+        "caption": "A visual representation of the forgetting curve and how memory retention drops without active review CC0, via Wikimedia Commons.",
+        "role": "diagram"
+      },
+      {
+        "marker": "leitner",
+        "alt": "Leitner box system layout for spaced repetition study cards.",
+        "caption": "The Leitner system layout demonstrating how distributed practice reinforces memory over time CC BY-SA 4.0, via Wikimedia Commons.",
+        "role": "illustration"
+      }
+    ],
+    "internalLinks": [
+      {
+        "anchor": "study techniques",
+        "target": "/library"
+      },
+      {
+        "anchor": "educational research",
+        "target": "/articles"
+      }
+    ],
+    "social": {
+      "x": "Rereading feels comfortable, but research rates it as low utility. Try the 25-minute three-pass retrieval method to condense a 40-page chapter instead.",
+      "linkedin": "Most students rely heavily on rereading and highlighting because it feels familiar, yet research shows these low-utility techniques fail on delayed tests. Shifting to the 25-minute three-pass retrieval method forces active recall and builds stronger memory retention for your exams.",
+      "instagram": "Stop staring at the same textbook page. Use a 7-minute brain dump, a 10-minute gap check, and an 8-minute final recall to master your reading.",
+      "threads": "Pass one is a 7-minute brain dump with your book closed. Stop relying on passive rereading and test your memory instead."
+    },
+    "quality": {
+      "claimsUsed": 19,
+      "firstSixtyWords": "Grab your phone timer and set it for seven minutes right now. Most students rely heavily on rereading and highlighting because it feels familiar and comfortable, but research rates these techniques as low utility [15]. Most students report rereading and highlighting, yet these techniques do not consistently boost students' performance, so other techniques should be used in their place [16]."
+    }
+  }
+}

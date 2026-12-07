@@ -29,6 +29,8 @@ export async function moderateArticle(formData: FormData) {
       seriesOrder: articles.seriesOrder,
       authorId: articles.authorId,
       publishedAt: articles.publishedAt,
+      scheduledFor: articles.scheduledFor,
+      coverImageUrl: articles.coverImageUrl,
       authorName: users.name,
       authorUsername: users.username,
     })
@@ -38,6 +40,15 @@ export async function moderateArticle(formData: FormData) {
     .limit(1);
 
   if (!existing) redirect("/admin/articles?error=missing");
+
+  // Cover is mandatory. Approving an article without one would put a blank card
+  // in the feed, so the admin path enforces the same rule as the editor.
+  if (
+    (parsed.data.decision === "publish" || parsed.data.decision === "publish_now") &&
+    !existing.coverImageUrl
+  ) {
+    redirect("/admin/articles?error=cover-required");
+  }
 
   const now = new Date().toISOString();
 
@@ -49,6 +60,7 @@ export async function moderateArticle(formData: FormData) {
       .update(articles)
       .set({
         status: "rejected",
+        scheduledFor: null,
         rejectionReason: parsed.data.rejectionReason || "Did not meet publishing guidelines.",
         updatedAt: now,
       })
@@ -59,24 +71,39 @@ export async function moderateArticle(formData: FormData) {
       .update(articles)
       .set({
         status: "pending",
+        scheduledFor: null,
         updatedAt: now,
       })
       .where(eq(articles.id, existing.id));
     await queueIndexNow([`/articles/${existing.slug}`], "deleted").catch(() => undefined);
   } else {
+    // Approval keeps the author's slot when it is still in the future. If the
+    // slot has passed, the right outcome is immediate publication, not a
+    // scheduled row that the next cron tick would publish anyway.
+    const requested = existing.scheduledFor ? Date.parse(existing.scheduledFor) : Number.NaN;
+    const keepSchedule =
+      parsed.data.decision !== "publish_now" &&
+      Number.isFinite(requested) &&
+      requested > Date.now();
+    const nextStatus = keepSchedule ? "scheduled" : "published";
+
     await db
       .update(articles)
       .set({
-        status: "published",
+        status: nextStatus,
         rejectionReason: null,
-        publishedAt: existing.publishedAt ?? now,
+        publishedAt: keepSchedule ? existing.publishedAt : (existing.publishedAt ?? now),
+        scheduledFor: keepSchedule ? existing.scheduledFor : null,
         updatedAt: now,
       })
       .where(eq(articles.id, existing.id));
-    await queueIndexNow(
-      [`/articles/${existing.slug}`, `/articles/${existing.slug}/index.md`],
-      existing.publishedAt ? "updated" : "published",
-    ).catch(() => undefined);
+
+    if (!keepSchedule) {
+      await queueIndexNow(
+        [`/articles/${existing.slug}`, `/articles/${existing.slug}/index.md`],
+        existing.publishedAt ? "updated" : "published",
+      ).catch(() => undefined);
+    }
 
     // Promote the author after their first approved article so subsequent edits
     // and new study guides do not bottleneck on manual approval.
@@ -85,7 +112,7 @@ export async function moderateArticle(formData: FormData) {
       .set({ role: "trusted", updatedAt: now })
       .where(eq(users.id, existing.authorId));
 
-    if (!existing.publishedAt) {
+    if (!keepSchedule && !existing.publishedAt) {
       after(() =>
         notifyFollowersOfArticle({
           articleId: existing.id,

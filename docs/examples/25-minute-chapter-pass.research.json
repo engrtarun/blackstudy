@@ -1,0 +1,488 @@
+{
+  "brief": {
+    "id": "25-minute-chapter-pass",
+    "topic": "How to revise a 40-page chapter in 25 minutes without rereading it twice",
+    "audience": "Indian college students (B.Tech, BSc, BCA, B.Com), 18-24, exam in 3-10 days, reading on a phone, low patience for theory",
+    "angle": "A three-pass method that replaces rereading with retrieval, timed in 25 minutes, ending with one page you can actually revise from",
+    "promise": "By the end you can run a 25-minute chapter pass with a timer, one page of output, and two recall checks.",
+    "mustInclude": [
+      "why rereading feels productive but fades",
+      "the exact three passes with minute counts",
+      "what to do when you only have 25 minutes and no notes",
+      "three mistakes that waste the 25 minutes",
+      "a one-page output format"
+    ],
+    "avoid": [
+      "invented personal anecdotes",
+      "guaranteed marks or ranks",
+      "medical or mental-health claims",
+      "motivational filler",
+      "claims without a source"
+    ],
+    "sources": [
+      {
+        "id": "wiki-testing",
+        "url": "https://en.wikipedia.org/wiki/Testing_effect",
+        "kind": "tertiary",
+        "type": "page",
+        "note": "Definitions and history of the testing effect. Treat as a map to the primary studies, not as proof."
+      },
+      {
+        "id": "wiki-spacing",
+        "url": "https://en.wikipedia.org/wiki/Spacing_effect",
+        "kind": "tertiary",
+        "type": "page",
+        "note": "Definition and history of the spacing effect. Background only."
+      },
+      {
+        "id": "retrievalpractice",
+        "url": "https://www.retrievalpractice.org/why-it-works",
+        "kind": "practitioner",
+        "type": "page",
+        "note": "Pooja Agarwal's practitioner summary of retrieval practice. Classroom framing, not a primary study."
+      },
+      {
+        "id": "learningscientists",
+        "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+        "kind": "practitioner",
+        "type": "page",
+        "note": "The Learning Scientists' six strategies series. Good for how students actually apply retrieval."
+      },
+      {
+        "id": "dunlosky-2013",
+        "url": "https://doi.org/10.1177/1529100612453266",
+        "doi": "10.1177/1529100612453266",
+        "kind": "study",
+        "type": "paper",
+        "note": "Dunlosky et al. 2013 review of ten learning techniques. Use the abstract only; it ranks practice testing and distributed practice highest."
+      },
+      {
+        "id": "roediger-2006",
+        "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+        "doi": "10.1111/j.1467-9280.2006.01693.x",
+        "kind": "study",
+        "type": "paper",
+        "note": "Roediger and Karpicke 2006, test-enhanced learning with prose passages. This is the closest study to a chapter reread."
+      }
+    ],
+    "images": [
+      {
+        "marker": "forgetting-curve",
+        "query": "Ebbinghaus forgetting curve",
+        "queryAlt": "forgetting curve memory",
+        "role": "prove",
+        "alt": "Ebbinghaus forgetting curve showing how memory retention drops over time without review",
+        "caption": "Ebbinghaus mapped the drop in retention over time. Each review bends the curve back up. Image: Wikimedia Commons."
+      },
+      {
+        "marker": "leitner",
+        "query": "Leitner system flashcards",
+        "queryAlt": "spaced repetition boxes diagram",
+        "role": "explain",
+        "alt": "Leitner system diagram with boxes for cards reviewed at growing intervals",
+        "caption": "The Leitner system: cards you miss come back sooner, cards you know move further out. Image: Wikimedia Commons."
+      }
+    ],
+    "voice": {
+      "name": "Tanya Gupta",
+      "bio": "M.Tech student in Delhi. Reads the 40-page chapter so you can read the 4-minute version.",
+      "tone": "warm, specific, dry humour, never condescending",
+      "rules": [
+        "short paragraphs, 2-3 lines",
+        "active voice and present tense",
+        "concrete numbers and named sources",
+        "one dry, self-deprecating line per ~300 words",
+        "no fabricated first-person events or credentials",
+        "no AI-slop phrases: delve, unlock, elevate, game-changer, in today's fast-paced world, it's important to note, navigate the landscape"
+      ]
+    }
+  },
+  "sources": [
+    {
+      "id": "wiki-testing",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "kind": "tertiary",
+      "type": "page",
+      "note": "Definitions and history of the testing effect. Treat as a map to the primary studies, not as proof.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\00-wiki-testing.txt",
+      "fetched": true,
+      "chars": 54738
+    },
+    {
+      "id": "wiki-spacing",
+      "url": "https://en.wikipedia.org/wiki/Spacing_effect",
+      "kind": "tertiary",
+      "type": "page",
+      "note": "Definition and history of the spacing effect. Background only.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\01-wiki-spacing.txt",
+      "fetched": true,
+      "error": "HTTP 429",
+      "chars": 0
+    },
+    {
+      "id": "retrievalpractice",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "kind": "practitioner",
+      "type": "page",
+      "note": "Pooja Agarwal's practitioner summary of retrieval practice. Classroom framing, not a primary study.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\02-retrievalpractice.txt",
+      "fetched": true,
+      "chars": 6104
+    },
+    {
+      "id": "learningscientists",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "kind": "practitioner",
+      "type": "page",
+      "note": "The Learning Scientists' six strategies series. Good for how students actually apply retrieval.",
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\03-learningscientists.txt",
+      "fetched": true,
+      "chars": 4656
+    },
+    {
+      "id": "dunlosky-2013",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "doi": "10.1177/1529100612453266",
+      "kind": "study",
+      "type": "paper",
+      "note": "Dunlosky et al. 2013 review of ten learning techniques. Use the abstract only; it ranks practice testing and distributed practice highest.",
+      "meta": {
+        "year": 2013,
+        "venue": "Gothic.net",
+        "authors": "John T. Dunlosky, Katherine A. Rawson, Elizabeth J. Marsh, Mitchell J. Nathan",
+        "citedBy": 4966,
+        "openAccess": false
+      },
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\04-dunlosky-2013.txt",
+      "fetched": true,
+      "chars": 5261
+    },
+    {
+      "id": "roediger-2006",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "doi": "10.1111/j.1467-9280.2006.01693.x",
+      "kind": "study",
+      "type": "paper",
+      "note": "Roediger and Karpicke 2006, test-enhanced learning with prose passages. This is the closest study to a chapter reread.",
+      "meta": {
+        "year": 2006,
+        "venue": "Psychological Science",
+        "authors": "Henry Lederer Roediger III, Jeffrey D. Karpicke",
+        "citedBy": 4139,
+        "openAccess": false
+      },
+      "cacheFile": "C:\\Users\\pocot\\Music\\Black Study\\.cache\\research\\25-minute-chapter-pass\\05-roediger-2006.txt",
+      "fetched": true,
+      "chars": 1065
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Testing yourself on material helps you remember it better in the long run than simply reading it passively.",
+      "quote": "since testing prior knowledge is more beneficial for learning when compared to only reading or passively studying material",
+      "confidence": "high",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "sourceKind": "tertiary",
+      "sourceId": "wiki-testing"
+    },
+    {
+      "claim": "Francis Bacon discussed testing as a learning strategy as early as the year 1620.",
+      "quote": "Francis Bacon who discussed it as a learning strategy as early as 1620.",
+      "confidence": "high",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "sourceKind": "tertiary",
+      "sourceId": "wiki-testing"
+    },
+    {
+      "claim": "Edwina E. Abbott published the first documented empirical studies on the testing effect in 1909.",
+      "quote": "The first documented empirical studies on the testing effect were published in 1909 by Edwina E. Abbott",
+      "confidence": "high",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "sourceKind": "tertiary",
+      "sourceId": "wiki-testing"
+    },
+    {
+      "claim": "Retrieval practice is a strategy where you bring information to mind instead of just reviewing it.",
+      "quote": "Retrieval practice is a strategy in which bringing information to mind enhances and boosts learning . Deliberately recalling information forces us to pull our knowledge “out” and examine what we know.",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Research shows that retrieval practice can raise student grades from a C to an A.",
+      "quote": "Research demonstrates that retrieval practice can increase students’ grades from a C to an A. Research by cognitive scientists demonstrates that retrieval practice consistently boosts student learning.",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Struggling during retrieval practice actually helps you learn better, which scientists call a desirable difficulty.",
+      "quote": "With retrieval practice, struggling is a good thing for learning (what scientists call a “desirable difficulty”)",
+      "confidence": "high",
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "sourceKind": "practitioner",
+      "sourceId": "retrievalpractice"
+    },
+    {
+      "claim": "Retrieval practice means bringing information you previously learned back to your memory after some time has passed.",
+      "quote": "Retrieval practice involves recreating something you’ve learned in the past from your memory, and thinking about it right now. In other words, a while after you’ve learned something by reading it in a book or hearing it in a class or from a teacher, you need to bring it to mind",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "You must let yourself forget the information a little bit for the retrieval process to work effectively.",
+      "quote": "The word after is really important; you need to forget the information at least a little in order for retrieval to be effective!",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "Practicing retrieval helps you remember information better later compared to simply reviewing your notes.",
+      "quote": "compared to simply studying by looking over your notes, if you practice retrieval you’re more likely to remember the information later, and also more likely to be able to use and apply the information in new situations.",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "You can practice retrieval by using practice tests or questions from your textbook without looking at your notes.",
+      "quote": "If your teacher provides practice tests , or there are practice questions in your textbook, make sure to do them – but without looking at your book or notes!",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "You should check your book and notes after practicing retrieval to verify that you got the information right.",
+      "quote": "After practicing retrieval, it is best to then check your book and notes from class to make sure you correctly and completely retrieved the information.",
+      "confidence": "high",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "sourceKind": "practitioner",
+      "sourceId": "learningscientists"
+    },
+    {
+      "claim": "Practice testing and distributed practice were given high utility ratings by the researchers.",
+      "quote": "Practice testing and distributed practice received high utility assessments because they benefit learners of different ages and abilities and have been shown to boost students' performance across many criterion tasks and even in educational contexts.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Elaborative interrogation, self-explanation, and interleaved practice received moderate utility assessments.",
+      "quote": "Elaborative interrogation, self-explanation, and interleaved practice received moderate utility assessments. The benefits of these techniques do generalize across some variables, yet despite their promise, they fell short of a high utility assessment because the evidence for their efficacy is limited.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Summarization, highlighting, the keyword mnemonic, imagery use for text learning, and rereading received low utility assessments.",
+      "quote": "Five techniques received a low utility assessment: summarization, highlighting, the keyword mnemonic, imagery use for text learning, and rereading.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "sourceKind": "study",
+      "sourceId": "dunlosky-2013"
+    },
+    {
+      "claim": "Taking memory tests improves your ability to remember information over the long term.",
+      "quote": "Taking a memory test not only assesses what one knows, but also enhances later retention, a phenomenon known as the testing effect.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    },
+    {
+      "claim": "Testing helps you learn better even when you do not receive feedback on the tests.",
+      "quote": "In two experiments, students studied prose passages and took one or three immediate free-recall tests, without feedback, or restudied the material the same number of times as the students who received tests.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    },
+    {
+      "claim": "Studying material repeatedly makes you feel more confident about remembering it compared to testing.",
+      "quote": "However, on the delayed tests, prior testing produced substantially greater retention than studying, even though repeated studying increased students' confidence in their ability to remember the material.",
+      "confidence": "high",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "sourceKind": "study",
+      "sourceId": "roediger-2006"
+    }
+  ],
+  "numbers": [
+    {
+      "value": "20",
+      "context": "Francis Bacon noted that reading a text twenty times is less effective than reading it ten times while attempting to recite it.",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect"
+    },
+    {
+      "value": "1620",
+      "context": "The year Francis Bacon discussed testing as a learning strategy.",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect"
+    },
+    {
+      "value": "1909",
+      "context": "The year the first documented empirical studies on the testing effect were published by Edwina E. Abbott.",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect"
+    },
+    {
+      "value": "1932",
+      "context": "The publication year of C. A. Mace's book Psychology of Study.",
+      "url": "https://en.wikipedia.org/wiki/Testing_effect"
+    },
+    {
+      "value": "100+",
+      "context": "years of cognitive science research showing significant learning occurs when pulling information out",
+      "url": "https://www.retrievalpractice.org/why-it-works"
+    },
+    {
+      "value": "8",
+      "context": "flexible prompts for retrieval practice related to AI",
+      "url": "https://www.retrievalpractice.org/why-it-works"
+    },
+    {
+      "value": "40",
+      "context": "cognitive scientists you need to know listed in the provided resource",
+      "url": "https://www.retrievalpractice.org/why-it-works"
+    },
+    {
+      "value": "5",
+      "context": "free resources and downloads available from cognitive scientists",
+      "url": "https://www.retrievalpractice.org/why-it-works"
+    },
+    {
+      "value": "Jun 23",
+      "context": "The date of the post by Megan Sumeracki about retrieval practice.",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1"
+    },
+    {
+      "value": "Jun 21",
+      "context": "The date of the guest post about framing effects in the classroom.",
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1"
+    },
+    {
+      "value": "2013",
+      "context": "Publication year of the study reviewing the learning techniques.",
+      "url": "https://doi.org/10.1177/1529100612453266"
+    },
+    {
+      "value": "10",
+      "context": "Number of learning techniques discussed in detail in the monograph.",
+      "url": "https://doi.org/10.1177/1529100612453266"
+    },
+    {
+      "value": "2006",
+      "context": "The year of the study",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x"
+    },
+    {
+      "value": "two",
+      "context": "The number of experiments conducted in the study",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x"
+    },
+    {
+      "value": "one or three",
+      "context": "The number of immediate free-recall tests taken by students",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x"
+    },
+    {
+      "value": "5 min, 2 days, or 1 week",
+      "context": "The time frames after which students took a final retention test",
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x"
+    }
+  ],
+  "limits": [
+    {
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "text": "How to revise a 40-page chapter in exactly 25 minutes without rereading it twice."
+    },
+    {
+      "url": "https://en.wikipedia.org/wiki/Testing_effect",
+      "text": "Specific instructions tailored for Indian college students preparing for exams in 3 to 10 days."
+    },
+    {
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "text": "How to revise a 40-page chapter in 25 minutes"
+    },
+    {
+      "url": "https://www.retrievalpractice.org/why-it-works",
+      "text": "Specific preparation tips for Indian college students facing exams in 3 to 10 days"
+    },
+    {
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "text": "How to revise a 40-page chapter in exactly 25 minutes without rereading."
+    },
+    {
+      "url": "https://www.learningscientists.org/blog/2016/6/23-1",
+      "text": "Specific study timelines tailored for Indian college students taking exams in 3 to 10 days."
+    },
+    {
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "text": "How to revise a 40-page chapter in 25 minutes without rereading it twice."
+    },
+    {
+      "url": "https://doi.org/10.1177/1529100612453266",
+      "text": "Specific study strategies tailored for Indian college students aged 18 to 24 reading on a phone."
+    },
+    {
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "text": "How to revise a 40-page chapter in 25 minutes without rereading it twice."
+    },
+    {
+      "url": "https://doi.org/10.1111/j.1467-9280.2006.01693.x",
+      "text": "Specific study strategies for Indian college students aged 18 to 24 reading on a phone."
+    }
+  ],
+  "log": [
+    {
+      "label": "claims:wiki-testing",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 2999,
+      "finishReason": "STOP",
+      "promptTokens": 6030,
+      "outputTokens": 508,
+      "totalTokens": 6538
+    },
+    {
+      "label": "claims:retrievalpractice",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 6301,
+      "finishReason": "STOP",
+      "promptTokens": 1512,
+      "outputTokens": 418,
+      "totalTokens": 1930
+    },
+    {
+      "label": "claims:learningscientists",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 3743,
+      "finishReason": "STOP",
+      "promptTokens": 1285,
+      "outputTokens": 555,
+      "totalTokens": 1840
+    },
+    {
+      "label": "claims:dunlosky-2013",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 2650,
+      "finishReason": "STOP",
+      "promptTokens": 1223,
+      "outputTokens": 391,
+      "totalTokens": 1614
+    },
+    {
+      "label": "claims:roediger-2006",
+      "model": "gemini-3.5-flash-lite",
+      "ms": 1711,
+      "finishReason": "STOP",
+      "promptTokens": 545,
+      "outputTokens": 433,
+      "totalTokens": 978
+    }
+  ]
+}

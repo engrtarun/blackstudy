@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Tanya Gupta">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#141915"/>
+      <stop offset="1" stop-color="#070908"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#D9FF7E"/>
+      <stop offset="1" stop-color="#A6D84A"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g stroke="#242B25" stroke-width="1" opacity="0.55">
+    <path d="M0 64h512M0 128h512M0 192h512M0 256h512M0 320h512M0 384h512M0 448h512"/>
+    <path d="M64 0v512M128 0v512M192 0v512M256 0v512M320 0v512M384 0v512M448 0v512"/>
+  </g>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="url(#accent)" stroke-width="3" opacity="0.5"/>
+  <text x="256" y="304" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="176" font-weight="700" letter-spacing="-10" fill="#F1F0E8">TG</text>
+  <circle cx="397" cy="121" r="11" fill="#C8F169"/>
+  <text x="256" y="430" text-anchor="middle" font-family="'Segoe UI', system-ui, sans-serif" font-size="17" letter-spacing="7" fill="#989C96">M.TECH · DELHI</text>
+</svg>

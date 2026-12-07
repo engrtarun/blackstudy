@@ -8,6 +8,8 @@ import { markdownToTiptapDoc, parseTiptapJson, tiptapDocToPlainText } from "@/li
 import { getClientIp, rateLimit } from "@/lib/security";
 import { slugify } from "@/lib/utils";
 import { isSafeHttpUrlOnly, isSafeMediaOrHttpUrl, normalizeArticleTags } from "@/lib/validation/articles";
+import { isArticleAccent, isArticleTheme } from "@/lib/article-theme";
+import { isHexColor, normaliseHex } from "@/lib/article-color";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +47,12 @@ export async function POST(request: Request) {
     summary?: string;
     subjectId?: string;
     coverImageUrl?: string;
+    coverImageCredit?: string;
+    theme?: string;
+    accent?: string;
+    coverColor?: string;
+    themeHex?: string;
+    accentHex?: string;
     tags?: string;
     seoTitle?: string;
     metaDescription?: string;
@@ -79,6 +87,21 @@ export async function POST(request: Request) {
     body.canonicalUrl &&
     (isSafeHttpUrlOnly(body.canonicalUrl) || /^\/articles\/[a-z0-9-]+$/i.test(body.canonicalUrl))
       ? body.canonicalUrl.trim()
+      : null;
+  const coverImageCredit = (body.coverImageCredit ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, 200);
+  const theme = isArticleTheme(body.theme) ? body.theme : "auto";
+  const accent = isArticleAccent(body.accent) ? body.accent : "auto";
+  const coverColor = body.coverColor && isHexColor(body.coverColor) ? normaliseHex(body.coverColor) : null;
+  const themeHex =
+    theme === "custom" && body.themeHex && isHexColor(body.themeHex)
+      ? normaliseHex(body.themeHex)
+      : null;
+  const accentHex =
+    accent === "custom" && body.accentHex && isHexColor(body.accentHex)
+      ? normaliseHex(body.accentHex)
       : null;
   const tags = JSON.stringify(normalizeArticleTags(body.tags ?? ""));
   const rawSeries = (body.seriesTitle ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
@@ -119,6 +142,12 @@ export async function POST(request: Request) {
         contentJson,
         subjectId: body.subjectId || null,
         coverImageUrl,
+        coverImageCredit: coverImageCredit || null,
+        theme,
+        accent,
+        coverColor,
+        themeHex,
+        accentHex,
         tags,
         seoTitle: (body.seoTitle ?? "").trim().slice(0, 120) || null,
         metaDescription: (body.metaDescription ?? "").trim().slice(0, 240) || null,
@@ -146,6 +175,11 @@ export async function POST(request: Request) {
     coverImageUrl,
     content,
     contentJson,
+    theme,
+    accent,
+    coverColor,
+    themeHex,
+    accentHex,
     tags,
     seoTitle: (body.seoTitle ?? "").trim().slice(0, 120) || null,
     metaDescription: (body.metaDescription ?? "").trim().slice(0, 240) || null,
