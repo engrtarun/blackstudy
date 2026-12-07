@@ -41,8 +41,12 @@ export default async function WriteArticlePage({
 
   if (editId && !editable) notFound();
 
+  // Mirrors `canPublishDirectly` in saveArticle: trusted role, Verified badge,
+  // or an already-live article all skip moderation — the button copy must not
+  // promise an approval that will never happen.
   const needsFirstApproval =
     user.role !== "trusted" &&
+    !user.verifiedBadge &&
     dashboardData.counts.published === 0 &&
     editable?.status !== "published" &&
     editable?.status !== "scheduled";
