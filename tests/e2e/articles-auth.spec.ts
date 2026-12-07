@@ -119,10 +119,10 @@ const TINY_PNG = Buffer.from(
 test("complete creator journey: editorial /articles, reading UX, creator profile, username & custom links, DP upload, and moderation", async ({
   page,
 }, testInfo) => {
-  // Four minutes, not two: this is a full signup → write → profile → upload →
-  // moderation journey with screenshots, and every navigation compiles a route
-  // in dev mode. Real assertion failures still fail.
-  test.setTimeout(240_000);
+  // Six minutes: this is a full signup → write → cover/body upload → profile →
+  // moderation → archive journey with screenshots, and every navigation
+  // compiles a route in dev mode. Real assertion failures still fail.
+  test.setTimeout(360_000);
   const isDesktop = testInfo.project.name === "desktop-chromium";
   const stamp = Date.now();
   const suffix = testInfo.project.name.replace(/[^a-z0-9]/gi, "").toLowerCase();
