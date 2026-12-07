@@ -472,7 +472,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
 
   // Delete cleanup directly from owner's Archive tab inside public profile.
   await page.goto(`/u/${nextUsername}`);
-  await page.getByRole("button", { name: /View archive/i }).click();
+  await page.getByRole("button", { name: /^Archive/ }).click();
   await expect(page.getByText(title)).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/u/${nextUsername}\\?tab=archive&deleted=1`));
