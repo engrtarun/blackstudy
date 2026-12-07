@@ -161,6 +161,20 @@ export function ArticleEditor({
   const scheduledLabel = formatIstDateTime(scheduledIso);
   const isLive = initial?.status === "published";
 
+  // Reading skin and publish time are power features. They stay collapsed so
+  // the editor opens on the fields a first-time writer needs, and the
+  // disclosure is opened by hand when the Schedule button (or a rejected
+  // schedule) has to reveal the time field.
+  const advancedDetailsRef = useRef<HTMLDetailsElement>(null);
+
+  // A rejected schedule explains itself next to the time field, which is
+  // hidden while the disclosure is closed — so open it.
+  useEffect(() => {
+    if (state.errors?.scheduledFor?.length && advancedDetailsRef.current) {
+      advancedDetailsRef.current.open = true;
+    }
+  }, [state.errors]);
+
   const [history, setHistory] = useState<string[]>([initial?.content ?? ""]);
   const [historyIndex, setHistoryIndex] = useState(0);
 
@@ -502,6 +516,14 @@ export function ArticleEditor({
     setDirty(true);
   };
 
+  // What the Schedule button still needs before it can submit.
+  const scheduleNeeds = isLive
+    ? []
+    : [
+        ...(!coverUrl.trim() ? ["a cover image"] : []),
+        ...(!scheduledIso ? ["a go-live time"] : []),
+      ];
+
   return (
     <div className="space-y-6">
       {initial && articleStatusMessage({
@@ -565,7 +587,7 @@ export function ArticleEditor({
           <FieldError errors={state.errors} name="title" id="article-title-error" />
         </div>
 
-        <div className="rounded-lg border border-line bg-forest/50 p-4">
+        <div id="article-cover-section" className="rounded-lg border border-line bg-forest/50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label htmlFor="article-cover" className="field-label">
               Cover image or GIF (required)
@@ -1163,249 +1185,257 @@ export function ArticleEditor({
           </div>
         </details>
 
-        <div className="grid gap-6 rounded-lg border border-line bg-forest/40 p-4 md:grid-cols-2">
-          <div className="space-y-3">
-            <div>
-              <p className="eyebrow text-lime">Reading skin</p>
-              <p className="mt-1 text-xs text-muted">
-                Auto takes the cover&rsquo;s dominant colour, the same trick YouTube uses for the
-                description panel. Pick a preset or enter a hex only when you want to override it.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
-              <span
-                aria-hidden
-                className="size-8 shrink-0 rounded-full border border-line"
-                style={{ backgroundColor: coverColor || "#2a2f28" }}
-              />
-              <div className="min-w-0">
-                <p className="text-xs text-paper">
-                  {coverColor ? `Cover colour ${coverColor}` : "Cover colour not read yet"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-muted">
-                  {coverColorState === "reading"
-                    ? "Reading the image…"
-                    : coverColorState === "blocked"
-                      ? "This host blocks colour reading. Auto falls back to the URL skin; presets and hex still work."
-                      : coverColor
-                        ? "Background and links are derived from this colour."
-                        : "Add a cover image or GIF and the page will match it."}
+        <details
+          ref={advancedDetailsRef}
+          className="rounded-lg border border-line bg-forest/40 p-4"
+        >
+          <summary className="cursor-pointer select-none text-sm font-medium text-paper">
+            Advanced settings (reading skin &amp; publish time)
+          </summary>
+          <div className="mt-4 grid gap-6 border-t border-line pt-4 md:grid-cols-2">
+            <div className="space-y-3">
+              <div>
+                <p className="eyebrow text-lime">Reading skin</p>
+                <p className="mt-1 text-xs text-muted">
+                  Auto takes the cover&rsquo;s dominant colour, the same trick YouTube uses for the
+                  description panel. Pick a preset or enter a hex only when you want to override it.
                 </p>
               </div>
-            </div>
 
-            <div>
-              <label htmlFor="article-theme" className="field-label mb-1.5 block">
-                Background
-              </label>
-              <select
-                id="article-theme"
-                value={theme}
-                onChange={(e) => {
-                  const next = e.target.value as ArticleTheme;
-                  setTheme(next);
-                  if (next === "custom" && !themeHex) {
-                    setThemeHex(coverColor || "#101512");
-                  }
-                  setDirty(true);
-                }}
-                className="field text-sm"
-              >
-                {ARTICLE_THEME_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} — {option.hint}
-                  </option>
-                ))}
-              </select>
-              {theme === "custom" ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Custom background colour"
-                    value={normaliseHex(themeHex) ?? "#101512"}
-                    onChange={(e) => {
-                      setThemeHex(e.target.value);
-                      setDirty(true);
-                    }}
-                    className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
-                  />
-                  <input
-                    id="article-theme-hex"
-                    name="themeHex"
-                    type="text"
-                    maxLength={7}
-                    value={themeHex}
-                    onChange={(e) => setThemeHex(e.target.value)}
-                    onBlur={() => {
-                      const normalised = normaliseHex(themeHex);
-                      if (normalised) setThemeHex(normalised);
-                    }}
-                    placeholder="#101512"
-                    className="field text-sm font-mono"
-                  />
+              <div className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
+                <span
+                  aria-hidden
+                  className="size-8 shrink-0 rounded-full border border-line"
+                  style={{ backgroundColor: coverColor || "#2a2f28" }}
+                />
+                <div className="min-w-0">
+                  <p className="text-xs text-paper">
+                    {coverColor ? `Cover colour ${coverColor}` : "Cover colour not read yet"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {coverColorState === "reading"
+                      ? "Reading the image…"
+                      : coverColorState === "blocked"
+                        ? "This host blocks colour reading. Auto falls back to the URL skin; presets and hex still work."
+                        : coverColor
+                          ? "Background and links are derived from this colour."
+                          : "Add a cover image or GIF and the page will match it."}
+                  </p>
                 </div>
-              ) : null}
-              <FieldError errors={state.errors} name="themeHex" id="article-theme-hex-error" />
-            </div>
+              </div>
 
-            <fieldset>
-              <legend className="field-label">Link colour</legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {ARTICLE_ACCENT_OPTIONS.map((option) => {
-                  const swatch =
-                    option.value === "auto"
-                      ? coverColor || skinPreview.accentColor
-                      : option.value === "custom"
-                        ? normaliseHex(accentHex) ?? skinPreview.accentColor
-                        : option.hex;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={accent === option.value}
-                      onClick={() => {
-                        setAccent(option.value);
-                        if (option.value === "custom" && !accentHex) {
-                          setAccentHex(skinPreview.accentColor);
-                        }
+              <div>
+                <label htmlFor="article-theme" className="field-label mb-1.5 block">
+                  Background
+                </label>
+                <select
+                  id="article-theme"
+                  value={theme}
+                  onChange={(e) => {
+                    const next = e.target.value as ArticleTheme;
+                    setTheme(next);
+                    if (next === "custom" && !themeHex) {
+                      setThemeHex(coverColor || "#101512");
+                    }
+                    setDirty(true);
+                  }}
+                  className="field text-sm"
+                >
+                  {ARTICLE_THEME_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label} — {option.hint}
+                    </option>
+                  ))}
+                </select>
+                {theme === "custom" ? (
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Custom background colour"
+                      value={normaliseHex(themeHex) ?? "#101512"}
+                      onChange={(e) => {
+                        setThemeHex(e.target.value);
                         setDirty(true);
                       }}
-                      className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs transition-colors ${
-                        accent === option.value
-                          ? "border-lime/50 bg-lime/10 text-paper"
-                          : "border-line bg-ink text-muted hover:text-paper"
-                      }`}
-                    >
-                      <span
-                        aria-hidden
-                        className={`size-3 rounded-full border border-line ${
-                          option.value === "custom" ? "ring-1 ring-lime/50" : ""
-                        }`}
-                        style={{ backgroundColor: swatch }}
-                      />
-                      {option.label}
-                    </button>
-                  );
-                })}
+                      className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
+                    />
+                    <input
+                      id="article-theme-hex"
+                      name="themeHex"
+                      type="text"
+                      maxLength={7}
+                      value={themeHex}
+                      onChange={(e) => setThemeHex(e.target.value)}
+                      onBlur={() => {
+                        const normalised = normaliseHex(themeHex);
+                        if (normalised) setThemeHex(normalised);
+                      }}
+                      placeholder="#101512"
+                      className="field text-sm font-mono"
+                    />
+                  </div>
+                ) : null}
+                <FieldError errors={state.errors} name="themeHex" id="article-theme-hex-error" />
               </div>
-              {accent === "custom" ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label="Custom link colour"
-                    value={normaliseHex(accentHex) ?? "#c8f169"}
-                    onChange={(e) => {
-                      setAccentHex(e.target.value);
-                      setDirty(true);
-                    }}
-                    className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
-                  />
-                  <input
-                    id="article-accent-hex"
-                    name="accentHex"
-                    type="text"
-                    maxLength={7}
-                    value={accentHex}
-                    onChange={(e) => setAccentHex(e.target.value)}
-                    onBlur={() => {
-                      const normalised = normaliseHex(accentHex);
-                      if (normalised) setAccentHex(normalised);
-                    }}
-                    placeholder="#c8f169"
-                    className="field text-sm font-mono"
-                  />
+
+              <fieldset>
+                <legend className="field-label">Link colour</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {ARTICLE_ACCENT_OPTIONS.map((option) => {
+                    const swatch =
+                      option.value === "auto"
+                        ? coverColor || skinPreview.accentColor
+                        : option.value === "custom"
+                          ? normaliseHex(accentHex) ?? skinPreview.accentColor
+                          : option.hex;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={accent === option.value}
+                        onClick={() => {
+                          setAccent(option.value);
+                          if (option.value === "custom" && !accentHex) {
+                            setAccentHex(skinPreview.accentColor);
+                          }
+                          setDirty(true);
+                        }}
+                        className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs transition-colors ${
+                          accent === option.value
+                            ? "border-lime/50 bg-lime/10 text-paper"
+                            : "border-line bg-ink text-muted hover:text-paper"
+                        }`}
+                      >
+                        <span
+                          aria-hidden
+                          className={`size-3 rounded-full border border-line ${
+                            option.value === "custom" ? "ring-1 ring-lime/50" : ""
+                          }`}
+                          style={{ backgroundColor: swatch }}
+                        />
+                        {option.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              ) : null}
-              <FieldError errors={state.errors} name="accentHex" id="article-accent-hex-error" />
-            </fieldset>
+                {accent === "custom" ? (
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Custom link colour"
+                      value={normaliseHex(accentHex) ?? "#c8f169"}
+                      onChange={(e) => {
+                        setAccentHex(e.target.value);
+                        setDirty(true);
+                      }}
+                      className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
+                    />
+                    <input
+                      id="article-accent-hex"
+                      name="accentHex"
+                      type="text"
+                      maxLength={7}
+                      value={accentHex}
+                      onChange={(e) => setAccentHex(e.target.value)}
+                      onBlur={() => {
+                        const normalised = normaliseHex(accentHex);
+                        if (normalised) setAccentHex(normalised);
+                      }}
+                      placeholder="#c8f169"
+                      className="field text-sm font-mono"
+                    />
+                  </div>
+                ) : null}
+                <FieldError errors={state.errors} name="accentHex" id="article-accent-hex-error" />
+              </fieldset>
 
-            <div
-              className="rounded-md border border-line px-3 py-2.5"
-              style={{ backgroundColor: skinPreview.background }}
-            >
-              <p className="text-xs" style={{ color: "#e6e8e1" }}>
-                Page preview.{" "}
-                <span style={{ color: skinPreview.accentColor }}>This is how a link looks.</span>
-              </p>
-            </div>
-
-            <div>
-              <label htmlFor="article-cover-credit" className="field-label mb-1.5 block">
-                Cover credit (optional)
-              </label>
-              <input
-                id="article-cover-credit"
-                name="coverImageCredit"
-                type="text"
-                maxLength={200}
-                value={coverCredit}
-                onChange={(e) => {
-                  setCoverCredit(e.target.value);
-                  setDirty(true);
-                }}
-                placeholder="CC BY-SA 4.0, via Wikimedia Commons"
-                className="field text-sm"
-              />
-            </div>
-
-            <input type="hidden" name="theme" value={theme} />
-            <input type="hidden" name="accent" value={accent} />
-            <input type="hidden" name="coverColor" value={coverColor} />
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <p className="eyebrow text-lime">Publish time</p>
-              <p className="mt-1 text-xs text-muted">
-                {isLive
-                  ? "This article is live. Scheduled publishing is for drafts and submissions, so an update publishes immediately."
-                  : needsFirstApproval
-                    ? "Your first article needs admin approval. We keep your requested slot: if approval arrives before it, the article goes live at that time; if approval comes later, it publishes immediately."
-                    : "Pick a time in IST. The scheduler checks every five minutes, so the post can go live up to five minutes after the minute you choose."}
-              </p>
-            </div>
-
-            <div>
-              <label htmlFor="article-scheduled-at" className="field-label mb-1.5 block">
-                Go live at (IST)
-              </label>
-              <input
-                id="article-scheduled-at"
-                type="datetime-local"
-                value={scheduledAt}
-                disabled={isLive}
-                onChange={(e) => {
-                  setScheduledAt(e.target.value);
-                  setDirty(true);
-                }}
-                className="field text-sm disabled:opacity-50"
-              />
-              <FieldError
-                errors={state.errors}
-                name="scheduledFor"
-                id="article-scheduled-error"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={isLive}
-                onClick={setTomorrowMorning}
+              <div
+                className="rounded-md border border-line px-3 py-2.5"
+                style={{ backgroundColor: skinPreview.background }}
               >
-                Tomorrow, 7 AM IST
-              </Button>
-              <span className="label text-muted">
-                {scheduledLabel ?? "No time picked"}
-              </span>
+                <p className="text-xs" style={{ color: "#e6e8e1" }}>
+                  Page preview.{" "}
+                  <span style={{ color: skinPreview.accentColor }}>This is how a link looks.</span>
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="article-cover-credit" className="field-label mb-1.5 block">
+                  Cover credit (optional)
+                </label>
+                <input
+                  id="article-cover-credit"
+                  name="coverImageCredit"
+                  type="text"
+                  maxLength={200}
+                  value={coverCredit}
+                  onChange={(e) => {
+                    setCoverCredit(e.target.value);
+                    setDirty(true);
+                  }}
+                  placeholder="CC BY-SA 4.0, via Wikimedia Commons"
+                  className="field text-sm"
+                />
+              </div>
+
+              <input type="hidden" name="theme" value={theme} />
+              <input type="hidden" name="accent" value={accent} />
+              <input type="hidden" name="coverColor" value={coverColor} />
             </div>
 
-            <input type="hidden" name="scheduledFor" value={isLive ? "" : scheduledIso} />
+            <div className="space-y-3">
+              <div>
+                <p className="eyebrow text-lime">Publish time</p>
+                <p className="mt-1 text-xs text-muted">
+                  {isLive
+                    ? "This article is live. Scheduled publishing is for drafts and submissions, so an update publishes immediately."
+                    : needsFirstApproval
+                      ? "Your first article needs admin approval. We keep your requested slot: if approval arrives before it, the article goes live at that time; if approval comes later, it publishes immediately."
+                      : "Pick a time in IST. The scheduler checks every five minutes, so the post can go live up to five minutes after the minute you choose."}
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="article-scheduled-at" className="field-label mb-1.5 block">
+                  Go live at (IST)
+                </label>
+                <input
+                  id="article-scheduled-at"
+                  type="datetime-local"
+                  value={scheduledAt}
+                  disabled={isLive}
+                  onChange={(e) => {
+                    setScheduledAt(e.target.value);
+                    setDirty(true);
+                  }}
+                  className="field text-sm disabled:opacity-50"
+                />
+                <FieldError
+                  errors={state.errors}
+                  name="scheduledFor"
+                  id="article-scheduled-error"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isLive}
+                  onClick={setTomorrowMorning}
+                >
+                  Tomorrow, 7 AM IST
+                </Button>
+                <span className="label text-muted">
+                  {scheduledLabel ?? "No time picked"}
+                </span>
+              </div>
+
+              <input type="hidden" name="scheduledFor" value={isLive ? "" : scheduledIso} />
+            </div>
           </div>
-        </div>
+        </details>
 
         <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
@@ -1431,9 +1461,26 @@ export function ArticleEditor({
                 name="intent"
                 value="schedule"
                 variant="outline"
-                disabled={
-                  pending || uploadingBody || uploadingCover || !scheduledIso || !coverUrl.trim()
-                }
+                disabled={pending || uploadingBody || uploadingCover}
+                onClick={(e) => {
+                  // Everything is filled in: let the click submit the form.
+                  if (coverUrl.trim() && scheduledIso) return;
+                  e.preventDefault();
+                  if (!coverUrl.trim()) {
+                    document
+                      .getElementById("article-cover-section")
+                      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    return;
+                  }
+                  // The time field lives inside the collapsed Advanced
+                  // settings, so reveal it and put the caret in it.
+                  if (advancedDetailsRef.current) advancedDetailsRef.current.open = true;
+                  window.requestAnimationFrame(() => {
+                    const field = document.getElementById("article-scheduled-at");
+                    field?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    field?.focus({ preventScroll: true });
+                  });
+                }}
                 title={
                   !coverUrl.trim()
                     ? "Add a cover image or GIF first"
@@ -1459,6 +1506,12 @@ export function ArticleEditor({
             >
               {publishLabel}
             </Button>
+            {scheduleNeeds.length > 0 ? (
+              <p className="basis-full text-xs text-muted">
+                Schedule needs {scheduleNeeds.join(" and ")}. Click Schedule and we&apos;ll take
+                you to it.
+              </p>
+            ) : null}
           </div>
         </div>
       </form>
