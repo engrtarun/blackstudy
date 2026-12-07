@@ -110,20 +110,8 @@ export function TopbarAccountActions() {
         <PenSquare className="size-3.5" aria-hidden />
         <span className="hidden sm:inline">Write</span>
       </Link>
-      <Link
-        href={`/u/${user.username}`}
-        aria-label={`Open profile for ${user.name} (@${user.username})`}
-        title={`${user.name} (@${user.username})`}
-        className="relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-forest/70 p-0.5 transition-colors hover:border-lime/60"
-      >
-        <UserAvatar user={user} sizeClass="size-full border-0" />
-        {(user.unreadNotifications ?? 0) > 0 ? (
-          <span
-            aria-label={`${user.unreadNotifications} unread drop notifications`}
-            className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-ink bg-lime"
-          />
-        ) : null}
-      </Link>
+      {/* No avatar here: the phone dock already carries the profile DP (with
+          its unread dot), and desktop hands off to SidebarAccountBox. */}
     </div>
   );
 }

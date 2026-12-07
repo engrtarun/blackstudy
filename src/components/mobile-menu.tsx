@@ -7,6 +7,7 @@ import { NavLinks } from "@/components/nav-links";
 import { SearchLauncher } from "@/components/search-dialog";
 import { CourseSelect } from "@/components/course-select";
 import { SidebarAccountBox } from "@/components/user-account-menu";
+import { Wordmark } from "@/components/wordmark";
 import { communityNav, projectNav } from "@/lib/nav";
 
 // Primary page switches live in the bottom tab bar; the drawer keeps
@@ -38,8 +39,8 @@ export function MobileMenu({
     >
       <div className="flex h-full flex-col">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <Link href="/" onClick={onClose} className="wordmark font-serif text-xl tracking-tight">
-            BlackStudy
+          <Link href="/" onClick={onClose} className="wordmark inline-flex items-center">
+            <Wordmark className="block h-[24px] w-auto" />
           </Link>
           <button
             type="button"

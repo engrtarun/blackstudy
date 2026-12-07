@@ -7,8 +7,10 @@ import {
   JetBrains_Mono,
   Source_Serif_4,
 } from "next/font/google";
+import { Suspense } from "react";
 import { Toaster } from "sonner";
 import { AgentationDev } from "@/components/agentation-dev";
+import { TopProgress } from "@/components/top-progress";
 import "./globals.css";
 
 // Three families, each with one job. Plex Sans carries body, UI and list
@@ -131,6 +133,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} ${portalDisplay.variable} ${portalSans.variable} ${portalMono.variable} h-full`}
     >
       <body className="min-h-dvh bg-ink font-sans text-paper antialiased">
+        {/* Navigation progress bar. Suspense because it reads useSearchParams;
+            `fallback={null}` so it never delays first paint. */}
+        <Suspense fallback={null}>
+          <TopProgress />
+        </Suspense>
         {children}
         <Toaster
           theme="dark"

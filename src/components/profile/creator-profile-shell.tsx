@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Link2,
   MapPin,
-  PenSquare,
   Settings,
 } from "lucide-react";
 import type {
@@ -54,6 +53,7 @@ export function CreatorProfileShell({
   repostedArticles = [],
   comments = [],
   reviews = [],
+  mentions = [],
   ownerStudio,
   initialTab,
   initialEditSection,
@@ -81,15 +81,25 @@ export function CreatorProfileShell({
   repostedArticles?: PublicArticle[];
   comments?: PublicProfileComment[];
   reviews?: PublicProfileReview[];
+  mentions?: PublicProfileComment[];
   ownerStudio: OwnerStudioData | null;
   initialTab: ProfileTabKey;
   initialEditSection: "profile" | "account" | null;
   deletedNotice: boolean;
 }) {
-  const safeInitialTab: ProfileTabKey =
-    !isOwner && (initialTab === "archive" || initialTab === "alerts")
+  // Owner-only tabs (Saves/Archive/Alerts) need studio data — the exact gate
+  // the tab registry uses, so the initial tab can never point at a button
+  // that does not exist.
+  const ownerTabs = isOwner && ownerStudio !== null;
+  const baseTab: ProfileTabKey =
+    (!ownerTabs &&
+      (initialTab === "archive" || initialTab === "alerts" || initialTab === "saves")) ||
+    (initialTab === "mentions" && mentions.length === 0)
       ? "articles"
       : initialTab;
+  // Owner sees Saves where visitors see Comments (Instagram's private
+  // Saved-tab logic), so an old ?tab=comments URL lands on Saves instead.
+  const safeInitialTab: ProfileTabKey = ownerTabs && baseTab === "comments" ? "saves" : baseTab;
 
   const [activeTab, setActiveTab] = useState<ProfileTabKey>(safeInitialTab);
   const [editorOpen, setEditorOpen] = useState(Boolean(isOwner && initialEditSection));
@@ -135,10 +145,10 @@ export function CreatorProfileShell({
         src={avatarSrc}
         alt={name}
         referrerPolicy="no-referrer"
-        className="size-24 rounded-full border-2 border-line bg-forest object-cover sm:size-36 md:size-40"
+        className="size-20 rounded-full border-2 border-line bg-forest object-cover sm:size-32 md:size-36"
       />
     ) : (
-      <div className="flex size-24 items-center justify-center rounded-full border-2 border-line bg-forest font-serif text-3xl text-lime sm:size-36 sm:text-4xl md:size-40">
+      <div className="flex size-20 items-center justify-center rounded-full border-2 border-line bg-forest font-serif text-3xl text-lime sm:size-32 sm:text-4xl md:size-36">
         {initials(name)}
       </div>
     );
@@ -162,199 +172,219 @@ export function CreatorProfileShell({
 
   return (
     <>
-      <section className="px-5 pb-6 pt-8 md:px-10 md:pt-12">
+      <section className="px-5 pb-5 pt-4 md:px-10 md:pt-8">
         <div className="mx-auto max-w-4xl">
-          <div className="flex items-start gap-5 sm:gap-10 md:gap-12">
-            <div className="shrink-0">{renderAvatar()}</div>
+          {/* Row 1 — Instagram-style handle bar */}
+          <div className="flex h-11 items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate font-sans text-base font-bold tracking-tight text-paper sm:text-lg">
+                {username}
+              </h1>
+              {verifiedBadge ? <VerifiedBadge size="md" /> : null}
+            </div>
 
-            <div className="min-w-0 flex-1 space-y-2.5 sm:space-y-3">
-              {/* Row 1: Bold handle + Blue Verified Tick + actions */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <h1 className="truncate font-sans text-xl font-bold tracking-tight text-paper sm:text-2xl">
-                    {username}
-                  </h1>
-                  {verifiedBadge ? <VerifiedBadge size="md" /> : null}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  {!isOwner ? (
-                    <FollowButton
-                      targetUserId={profileId}
-                      targetUsername={username}
-                      initialFollowing={viewerFollowing}
-                      initialFollowerCount={followerCount}
-                      viewerSignedIn={viewerSignedIn}
-                      showCount={false}
-                    />
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => selectTab("alerts")}
-                        aria-label="Open drop alerts"
-                        className={cn(
-                          "relative inline-flex h-9 items-center gap-1.5 rounded-sm border px-2.5 text-xs font-medium transition-colors",
-                          activeTab === "alerts"
-                            ? "border-lime/50 bg-lime/10 text-lime"
-                            : "border-line bg-forest/60 text-muted hover:text-paper",
-                        )}
-                      >
-                        <Bell className="size-3.5" aria-hidden />
-                        <span className="hidden sm:inline">Alerts</span>
-                        {(ownerStudio?.unreadNotifications ?? 0) > 0 ? (
-                          <span className="inline-flex size-4 items-center justify-center rounded-full bg-lime font-mono text-[0.65rem] font-semibold text-ink">
-                            {ownerStudio!.unreadNotifications}
-                          </span>
-                        ) : null}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditor("account")}
-                        aria-label="Account and password settings"
-                        title="Account & password"
-                        className="inline-flex size-9 items-center justify-center rounded-sm border border-line bg-forest/60 text-muted transition-colors hover:border-paper/40 hover:text-paper"
-                      >
-                        <Settings className="size-3.5" aria-hidden />
-                      </button>
-                    </>
-                  )}
-                  <ShareProfileButton path={`/u/${username}`} label="Share" />
-                </div>
-              </div>
-
-              {/* Row 2: Full display name + subtle location */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="text-sm font-semibold text-paper sm:text-base">{name}</p>
-                {location ? (
-                  <span className="inline-flex items-center gap-1 text-xs text-muted">
-                    <MapPin className="size-3 text-lime" aria-hidden />
-                    {location}
-                  </span>
-                ) : null}
-              </div>
-
-              {/* Row 3: Inline Instagram metrics strip */}
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-                <span>
-                  <strong className="font-semibold text-paper">
-                    {formatCompactCount(publishedCount)}
-                  </strong>{" "}
-                  <span className="text-muted">
-                    {publishedCount === 1 ? "article" : "articles"}
-                  </span>
-                </span>
-                <span>
-                  <strong className="font-semibold text-paper">
-                    {formatCompactCount(followerCount)}
-                  </strong>{" "}
-                  <span className="text-muted">
-                    {followerCount === 1 ? "follower" : "followers"}
-                  </span>
-                </span>
-                <span>
-                  <strong className="font-semibold text-paper">
-                    {formatCompactCount(followingCount)}
-                  </strong>{" "}
-                  <span className="text-muted">following</span>
-                </span>
-              </div>
-
-              {/* Row 4: Crisp multi-line bio */}
-              {bio ? (
-                <p className="whitespace-pre-line text-sm leading-relaxed text-paper/90">
-                  {bio}
-                </p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {isOwner && ownerStudio ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => selectTab("alerts")}
+                    aria-label="Open drop alerts"
+                    className={cn(
+                      "relative inline-flex size-10 items-center justify-center rounded-sm border transition-colors",
+                      activeTab === "alerts"
+                        ? "border-lime/50 bg-lime/10 text-lime"
+                        : "border-line bg-forest/60 text-muted hover:text-paper",
+                    )}
+                  >
+                    <Bell className="size-4" aria-hidden />
+                    {(ownerStudio?.unreadNotifications ?? 0) > 0 ? (
+                      <span className="absolute right-1 top-1 inline-flex size-4 items-center justify-center rounded-full bg-lime font-mono text-[0.65rem] font-semibold text-ink">
+                        {ownerStudio!.unreadNotifications}
+                      </span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditor("account")}
+                    aria-label="Account and password settings"
+                    title="Account & password"
+                    className="inline-flex size-10 items-center justify-center rounded-sm border border-line bg-forest/60 text-muted transition-colors hover:border-paper/40 hover:text-paper"
+                  >
+                    <Settings className="size-4" aria-hidden />
+                  </button>
+                </>
               ) : null}
-
-              {/* Row 5: Instagram-style compact link + handle row */}
-              {primaryLink || handleLink ? (
-                <div className="space-y-1.5 pt-0.5 text-sm">
-                  {primaryLink ? (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <a
-                        href={primaryLink.href}
-                        target="_blank"
-                        rel="noopener noreferrer nofollow"
-                        className="inline-flex items-center gap-1.5 font-medium text-lime hover:underline"
-                      >
-                        <Link2 className="size-3.5 shrink-0" aria-hidden />
-                        <span>{website ? primaryLink.host : primaryLink.label}</span>
-                      </a>
-                      {secondaryLinks.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={() => setLinksExpanded((prev) => !prev)}
-                          className="text-xs font-medium text-paper/80 hover:text-lime"
-                        >
-                          {linksExpanded ? "hide links" : `and ${secondaryLinks.length} more`}
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-paper/85">
-                    <span className="inline-flex items-center gap-1">
-                      <AtSign className="size-3.5 text-muted" aria-hidden />
-                      <span>{username}</span>
-                    </span>
-                    <span className="label text-muted">Joined {formatDate(createdAt)}</span>
-                  </div>
-
-                  {linksExpanded && secondaryLinks.length > 0 ? (
-                    <div className="flex flex-wrap gap-2 pt-1.5">
-                      {secondaryLinks.map((item) => (
-                        <a
-                          key={`${item.label}-${item.href}`}
-                          href={item.href}
-                          target="_blank"
-                          rel="noopener noreferrer nofollow"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-forest/70 px-3 py-1 text-xs text-paper transition-colors hover:border-lime/50 hover:text-lime"
-                        >
-                          <span>{item.label}</span>
-                          <span className="label text-muted">{item.host}</span>
-                          <ArrowUpRight className="size-3" aria-hidden />
-                        </a>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <p className="label text-muted">Joined {formatDate(createdAt)}</p>
-              )}
+              <ShareProfileButton path={`/u/${username}`} label="Share" iconOnly />
             </div>
           </div>
 
-          {/* Full-width Instagram-style Action Buttons Row */}
-          {isOwner && ownerStudio ? (
-            <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto]">
-              <button
-                type="button"
-                onClick={() => openEditor("profile")}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-line bg-card/85 px-4 text-sm font-semibold text-paper transition-colors hover:border-paper/30 hover:bg-card"
-              >
-                Edit profile
-              </button>
-              <button
-                type="button"
-                onClick={openArchiveTab}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-line bg-card/85 px-4 text-sm font-semibold text-paper transition-colors hover:border-paper/30 hover:bg-card"
-              >
-                <span>View archive</span>
-                {ownerStudio.counts.draft + ownerStudio.counts.pending > 0 ? (
-                  <span className="rounded-full bg-forest px-2 py-0.5 font-mono text-[0.6875rem] text-lime">
-                    {ownerStudio.counts.draft + ownerStudio.counts.pending}
-                  </span>
-                ) : null}
-              </button>
-              <Link
-                href="/write"
-                className="col-span-2 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-lime px-4 text-sm font-semibold text-ink transition-colors hover:bg-lime/90 sm:col-span-1"
-              >
-                <PenSquare className="size-4" aria-hidden />
-                <span>Write</span>
-              </Link>
+          {/* Row 2 — avatar left, three stat columns right (Instagram) */}
+          <div className="mt-2 flex items-center gap-4 sm:gap-8">
+            <div className="shrink-0">{renderAvatar()}</div>
+
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:justify-start sm:gap-14">
+              <div className="flex flex-col items-center gap-1">
+                <span className="text-base font-semibold leading-none text-paper tabular-nums">
+                  {formatCompactCount(publishedCount)}
+                </span>
+                <span className="label text-muted">
+                  {publishedCount === 1 ? "article" : "articles"}
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <span className="text-base font-semibold leading-none text-paper tabular-nums">
+                  {formatCompactCount(followerCount)}
+                </span>
+                <span className="label text-muted">
+                  {followerCount === 1 ? "follower" : "followers"}
+                </span>
+              </div>
+              <div className="flex flex-col items-center gap-1">
+                <span className="text-base font-semibold leading-none text-paper tabular-nums">
+                  {formatCompactCount(followingCount)}
+                </span>
+                <span className="label text-muted">following</span>
+              </div>
             </div>
+          </div>
+
+          {/* Rows 3–5 — name + location, bio, link (Instagram order) */}
+          <div className="mt-3 space-y-2 sm:max-w-xl">
+            {/* Name + location (Instagram: name, then category line) */}
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-paper">{name}</p>
+              {location ? (
+                <p className="flex items-center gap-1 text-xs text-muted">
+                  <MapPin className="size-3 text-lime" aria-hidden />
+                  {location}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Bio */}
+            {bio ? (
+              <p className="whitespace-pre-line text-sm leading-relaxed text-paper/90">
+                {bio}
+              </p>
+            ) : null}
+
+            {/* Link + joined */}
+            {primaryLink || handleLink ? (
+              <div className="space-y-1.5 text-sm">
+                {primaryLink ? (
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <a
+                      href={primaryLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="inline-flex items-center gap-1.5 font-medium text-lime hover:underline"
+                    >
+                      <Link2 className="size-3.5 shrink-0" aria-hidden />
+                      <span>{website ? primaryLink.host : primaryLink.label}</span>
+                    </a>
+                    {secondaryLinks.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setLinksExpanded((prev) => !prev)}
+                        className="text-xs font-medium text-paper/80 hover:text-lime"
+                      >
+                        {linksExpanded ? "hide links" : `and ${secondaryLinks.length} more`}
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="flex flex-wrap items-center gap-3 text-xs text-paper/85">
+                  <span className="inline-flex items-center gap-1">
+                    <AtSign className="size-3.5 text-muted" aria-hidden />
+                    <span>{username}</span>
+                  </span>
+                  <span className="label text-muted">Joined {formatDate(createdAt)}</span>
+                </div>
+
+                {linksExpanded && secondaryLinks.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 pt-1.5">
+                    {secondaryLinks.map((item) => (
+                      <a
+                        key={`${item.label}-${item.href}`}
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-forest/70 px-3 py-1 text-xs text-paper transition-colors hover:border-lime/50 hover:text-lime"
+                      >
+                        <span>{item.label}</span>
+                        <span className="label text-muted">{item.host}</span>
+                        <ArrowUpRight className="size-3" aria-hidden />
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <p className="label text-muted">Joined {formatDate(createdAt)}</p>
+            )}
+          </div>
+
+          {/* Row 6 — full-width action buttons (Instagram order) */}
+          <div className="mt-4 flex gap-2 sm:gap-3">
+            {!isOwner ? (
+              <div className="grid flex-1">
+                <FollowButton
+                  targetUserId={profileId}
+                  targetUsername={username}
+                  initialFollowing={viewerFollowing}
+                  initialFollowerCount={followerCount}
+                  viewerSignedIn={viewerSignedIn}
+                  showCount={false}
+                  size="md"
+                />
+              </div>
+            ) : ownerStudio ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => openEditor("profile")}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border border-line bg-card/85 px-2 text-sm font-semibold text-paper transition-colors hover:border-paper/30 hover:bg-card"
+                >
+                  Edit profile
+                </button>
+                <button
+                  type="button"
+                  onClick={openArchiveTab}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-card/85 px-2 text-sm font-semibold text-paper transition-colors hover:border-paper/30 hover:bg-card"
+                >
+                  <span>Archive</span>
+                  {ownerStudio.counts.draft + ownerStudio.counts.pending > 0 ? (
+                    <span className="rounded-full bg-forest px-1.5 py-0.5 font-mono text-[0.6875rem] text-lime">
+                      {ownerStudio.counts.draft + ownerStudio.counts.pending}
+                    </span>
+                  ) : null}
+                </button>
+              </>
+            ) : null}
+          </div>
+
+          {/* Row 7 — story-style topic highlights (Instagram highlights) */}
+          {topics.length > 0 ? (
+            <nav aria-label="Topics" className="mt-5 flex gap-4 overflow-x-auto pb-1">
+              {topics.map((topic) => (
+                <Link
+                  key={topic.id}
+                  href={`/subjects/${topic.slug}`}
+                  className="group flex w-16 shrink-0 flex-col items-center gap-1.5"
+                >
+                  <span className="flex size-16 items-center justify-center rounded-full border border-line bg-forest transition-colors group-hover:border-lime">
+                    <span className="block w-full truncate px-2 text-center font-mono text-xs text-paper transition-colors group-hover:text-lime">
+                      {topic.code}
+                    </span>
+                  </span>
+                  <span className="w-full truncate text-center text-xs text-muted transition-colors group-hover:text-paper">
+                    {topic.name}
+                  </span>
+                </Link>
+              ))}
+            </nav>
           ) : null}
         </div>
       </section>
@@ -383,6 +413,7 @@ export function CreatorProfileShell({
           repostedArticles={repostedArticles}
           comments={comments}
           reviews={reviews}
+          mentions={mentions}
           ownerStudio={ownerStudio}
           activeTab={activeTab}
           onTabChange={selectTab}

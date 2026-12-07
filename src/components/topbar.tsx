@@ -8,6 +8,7 @@ import { AiButton } from "@/components/ai-button";
 import { MobileMenu } from "@/components/mobile-menu";
 import { SearchLauncher } from "@/components/search-dialog";
 import { TopbarAccountActions } from "@/components/user-account-menu";
+import { Wordmark } from "@/components/wordmark";
 import { sectionLabel } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
@@ -132,9 +133,9 @@ export function Topbar({
         <p className="label flex items-center gap-2 text-paper">
           <Link
             href="/"
-            className="wordmark -my-2 py-2 transition-colors hover:text-lime"
+            className="wordmark -my-2 inline-flex items-center py-2 transition-colors hover:text-lime"
           >
-            BlackStudy
+            <Wordmark className="block h-[27px] w-auto" />
           </Link>
           {pathname !== "/" ? (
             <>

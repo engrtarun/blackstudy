@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, FileText, Search, User } from "lucide-react";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
-import { cn, initials } from "@/lib/utils";
+import { initials } from "@/lib/utils";
 
 /**
  * Search box with type scope and live suggestions across creators, articles,
@@ -282,25 +282,6 @@ export function SearchPill() {
           ) : null}
         </div>
       ) : null}
-
-      <div className="mt-2.5 hidden gap-2 overflow-x-auto pb-1 sm:flex @min-[760px]:hidden" role="group" aria-label="Search type">
-        {types.map((type, index) => (
-          <button
-            key={type.label}
-            type="button"
-            onClick={() => setTypeIndex(index)}
-            aria-pressed={typeIndex === index}
-            className={cn(
-              "h-10 shrink-0 rounded-full border px-3.5 text-xs transition-colors",
-              typeIndex === index
-                ? "border-lime bg-lime/10 text-lime"
-                : "border-line text-muted hover:text-paper",
-            )}
-          >
-            {type.label}
-          </button>
-        ))}
-      </div>
     </form>
   );
 }

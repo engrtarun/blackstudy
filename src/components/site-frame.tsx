@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { isPortalPath } from "@/lib/portal-routes";
 import { cn } from "@/lib/utils";
 import { SiteSidebar } from "@/components/site-sidebar";
 import { Topbar } from "@/components/topbar";
@@ -16,15 +17,7 @@ import { BottomTabBar } from "@/components/bottom-tab-bar";
  */
 export function SiteFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isPortal =
-    pathname === "/developer" ||
-    pathname.startsWith("/developer/") ||
-    pathname === "/devloper" ||
-    pathname.startsWith("/devloper/") ||
-    pathname === "/docs" ||
-    pathname.startsWith("/docs/") ||
-    pathname === "/api-docs" ||
-    pathname.startsWith("/api-docs/");
+  const isPortal = isPortalPath(pathname);
 
   if (isPortal) {
     return (

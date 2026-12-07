@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useSyncExternalStore, useMemo, useState } from "react";
 import Link from "next/link";
+import { formatIstDateTime } from "@/lib/article-schedule";
 import {
   Archive,
   ArrowUpRight,
+  AtSign,
   Bell,
   Bookmark,
   BookOpen,
@@ -23,6 +25,7 @@ import {
   Settings,
   Star,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
 import type {
   PublicArticle,
@@ -37,6 +40,13 @@ import type { OwnerAccountDetails } from "@/components/profile/profile-editor-di
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/section";
+import { ShelfRow } from "@/components/shelf-view";
+import {
+  getBookmarksSnapshot,
+  getServerShelfSnapshot,
+  removeBookmark,
+  subscribeToShelf,
+} from "@/lib/shelf";
 import { cn, formatCompactCount, formatDate } from "@/lib/utils";
 
 export type CreatorTopic = {
@@ -53,7 +63,15 @@ export type CreatorSocialItem = {
   host: string;
 };
 
-export type ProfileTabKey = "articles" | "reposts" | "comments" | "archive" | "alerts" | "about";
+export type ProfileTabKey =
+  | "articles"
+  | "reposts"
+  | "comments"
+  | "saves"
+  | "mentions"
+  | "archive"
+  | "alerts"
+  | "about";
 
 export type OwnerNotificationItem = {
   id: string;
@@ -81,6 +99,7 @@ export type OwnerStudioData = {
   counts: {
     all: number;
     published: number;
+    scheduled: number;
     pending: number;
     draft: number;
     rejected: number;
@@ -90,7 +109,7 @@ export type OwnerStudioData = {
   followingCreators: OwnerFollowingItem[];
 };
 
-type ArchiveFilter = "all" | "published" | "draft" | "pending" | "rejected";
+type ArchiveFilter = "all" | "published" | "scheduled" | "draft" | "pending" | "rejected";
 
 export function ProfileTabs({
   profileName,
@@ -108,6 +127,7 @@ export function ProfileTabs({
   repostedArticles = [],
   comments = [],
   reviews = [],
+  mentions = [],
   ownerStudio,
   activeTab,
   onTabChange,
@@ -128,6 +148,7 @@ export function ProfileTabs({
   repostedArticles?: PublicArticle[];
   comments?: PublicProfileComment[];
   reviews?: PublicProfileReview[];
+  mentions?: PublicProfileComment[];
   ownerStudio: OwnerStudioData | null;
   activeTab: ProfileTabKey;
   onTabChange: (tab: ProfileTabKey) => void;
@@ -160,133 +181,118 @@ export function ProfileTabs({
     return ownerStudio.allArticles.filter((a) => a.status === archiveFilter);
   }, [ownerStudio, archiveFilter]);
 
+  // Shelf store: drives the owner-only Saves tab count and panel.
+  const bookmarks = useSyncExternalStore(
+    subscribeToShelf,
+    getBookmarksSnapshot,
+    getServerShelfSnapshot,
+  );
+  const shelfHydrated = useSyncExternalStore(
+    subscribeToShelf,
+    () => true,
+    () => false,
+  );
+
+  // Dynamic tab registry — Instagram logic: a tab appears only when its data
+  // exists. Saves (local bookmarks) replaces Comments on your own profile;
+  // Mentions shows only when someone else @-mentioned you; Archive and Alerts
+  // are owner-only. A Collab tab joins here once co-authored articles exist.
+  type TabDef = {
+    key: ProfileTabKey;
+    icon: LucideIcon;
+    label: string;
+    count?: number;
+    pill?: number;
+  };
+
+  const tabs: TabDef[] = [
+    { key: "articles", icon: Grid, label: "Articles", count: publishedCount },
+    { key: "reposts", icon: Repeat2, label: "Reposts", count: repostedArticles.length },
+  ];
+
+  if (isOwner && ownerStudio) {
+    tabs.push({ key: "saves", icon: Bookmark, label: "Saves", count: bookmarks.length });
+  } else {
+    tabs.push({
+      key: "comments",
+      icon: MessageSquare,
+      label: "Comments",
+      count: comments.length + reviews.length,
+    });
+  }
+
+  if (mentions.length > 0) {
+    tabs.push({ key: "mentions", icon: AtSign, label: "Mentions", count: mentions.length });
+  }
+
+  if (isOwner && ownerStudio) {
+    tabs.push({ key: "archive", icon: Archive, label: "Archive", count: ownerStudio.counts.all });
+    tabs.push({
+      key: "alerts",
+      icon: Bell,
+      label: "Alerts",
+      pill: ownerStudio.unreadNotifications,
+    });
+  }
+
+  tabs.push({ key: "about", icon: Info, label: "About" });
+
+  const tabGridCols: Record<number, string> = {
+    3: "grid-cols-3",
+    4: "grid-cols-4",
+    5: "grid-cols-5",
+    6: "grid-cols-6",
+    7: "grid-cols-7",
+    8: "grid-cols-8",
+  };
+
   return (
     <div id="profile-tabs" className="mx-auto max-w-4xl">
       <div
         role="tablist"
         aria-label="Profile sections"
-        className="flex flex-wrap justify-center gap-4 border-t border-line sm:gap-8"
+        className={cn("grid border-t border-line", tabGridCols[tabs.length] ?? "grid-cols-6")}
       >
-        <button
-          type="button"
-          role="tab"
-          id="tab-articles"
-          aria-selected={activeTab === "articles"}
-          aria-controls="panel-articles"
-          onClick={() => onTabChange("articles")}
-          className={cn(
-            "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
-            activeTab === "articles"
-              ? "border-lime text-lime"
-              : "border-transparent text-muted hover:text-paper",
-          )}
-        >
-          <Grid className="size-3.5" aria-hidden />
-          <span>Articles</span>
-          <span className="label text-current/80">({publishedCount})</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          id="tab-reposts"
-          aria-selected={activeTab === "reposts"}
-          aria-controls="panel-reposts"
-          onClick={() => onTabChange("reposts")}
-          className={cn(
-            "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
-            activeTab === "reposts"
-              ? "border-lime text-lime"
-              : "border-transparent text-muted hover:text-paper",
-          )}
-        >
-          <Repeat2 className="size-3.5" aria-hidden />
-          <span>Reposts</span>
-          <span className="label text-current/80">({repostedArticles.length})</span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          id="tab-comments"
-          aria-selected={activeTab === "comments"}
-          aria-controls="panel-comments"
-          onClick={() => onTabChange("comments")}
-          className={cn(
-            "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
-            activeTab === "comments"
-              ? "border-lime text-lime"
-              : "border-transparent text-muted hover:text-paper",
-          )}
-        >
-          <MessageSquare className="size-3.5" aria-hidden />
-          <span>Comments</span>
-          <span className="label text-current/80">({comments.length + reviews.length})</span>
-        </button>
-
-        {isOwner && ownerStudio ? (
-          <button
-            type="button"
-            role="tab"
-            id="tab-archive"
-            aria-selected={activeTab === "archive"}
-            aria-controls="panel-archive"
-            onClick={() => onTabChange("archive")}
-            className={cn(
-              "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
-              activeTab === "archive"
-                ? "border-lime text-lime"
-                : "border-transparent text-muted hover:text-paper",
-            )}
-          >
-            <Archive className="size-3.5" aria-hidden />
-            <span>Archive</span>
-            <span className="label text-current/80">({ownerStudio.counts.all})</span>
-          </button>
-        ) : null}
-
-        {isOwner && ownerStudio ? (
-          <button
-            type="button"
-            role="tab"
-            id="tab-alerts"
-            aria-selected={activeTab === "alerts"}
-            aria-controls="panel-alerts"
-            onClick={() => onTabChange("alerts")}
-            className={cn(
-              "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
-              activeTab === "alerts"
-                ? "border-lime text-lime"
-                : "border-transparent text-muted hover:text-paper",
-            )}
-          >
-            <Bell className="size-3.5" aria-hidden />
-            <span>Alerts</span>
-            {ownerStudio.unreadNotifications > 0 ? (
-              <span className="inline-flex rounded-full bg-lime px-1.5 py-0.2 font-mono text-[0.65rem] text-ink">
-                {ownerStudio.unreadNotifications}
+        {tabs.map((tab) => {
+          const selected = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              id={`tab-${tab.key}`}
+              aria-selected={selected}
+              aria-controls={`panel-${tab.key}`}
+              onClick={() => onTabChange(tab.key)}
+              title={tab.label}
+              className={cn(
+                "-mt-px flex min-h-12 flex-col items-center justify-center gap-1 border-t-2 px-1 py-2 transition-colors",
+                selected
+                  ? "border-lime text-lime"
+                  : "border-transparent text-muted hover:text-paper",
+              )}
+            >
+              <tab.icon className="size-5" aria-hidden />
+              <span className="sr-only">
+                {tab.label}
+                {tab.count !== undefined ? ` (${tab.count})` : ""}
+                {tab.pill ? ` (${tab.pill} unread)` : ""}
               </span>
-            ) : null}
-          </button>
-        ) : null}
-
-        <button
-          type="button"
-          role="tab"
-          id="tab-about"
-          aria-selected={activeTab === "about"}
-          aria-controls="panel-about"
-          onClick={() => onTabChange("about")}
-          className={cn(
-            "-mt-px inline-flex min-h-12 items-center gap-2 border-t-2 px-3 py-3 text-xs font-medium tracking-[0.08em] uppercase transition-colors",
-            activeTab === "about"
-              ? "border-lime text-lime"
-              : "border-transparent text-muted hover:text-paper",
-          )}
-        >
-          <Info className="size-3.5" aria-hidden />
-          <span>About</span>
-        </button>
+              {tab.pill ? (
+                <span
+                  aria-hidden
+                  className="inline-flex rounded-full bg-lime px-1.5 py-0.2 font-mono text-[0.65rem] font-semibold text-ink"
+                >
+                  {tab.pill}
+                </span>
+              ) : tab.count !== undefined ? (
+                <span className="label text-current/80 tabular-nums" aria-hidden>
+                  {tab.count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {/* Published Articles Grid */}
@@ -333,13 +339,6 @@ export function ProfileTabs({
             ) : (
               <div />
             )}
-
-            {isOwner ? (
-              <Link href="/write" className={buttonStyles({ variant: "primary", size: "sm" })}>
-                <PenSquare className="size-3.5" aria-hidden />
-                New article
-              </Link>
-            ) : null}
           </div>
         ) : null}
 
@@ -433,6 +432,15 @@ export function ProfileTabs({
                 [
                   { key: "all", label: "All", count: ownerStudio.counts.all },
                   { key: "published", label: "Published", count: ownerStudio.counts.published },
+                  ...(ownerStudio.counts.scheduled > 0
+                    ? [
+                        {
+                          key: "scheduled" as const,
+                          label: "Scheduled",
+                          count: ownerStudio.counts.scheduled,
+                        },
+                      ]
+                    : []),
                   { key: "draft", label: "Drafts", count: ownerStudio.counts.draft },
                   { key: "pending", label: "Pending", count: ownerStudio.counts.pending },
                   ...(ownerStudio.counts.rejected > 0
@@ -461,10 +469,6 @@ export function ProfileTabs({
                 <Bookmark className="size-3.5" aria-hidden />
                 Saved
               </Link>
-              <Link href="/write" className={buttonStyles({ variant: "primary", size: "sm" })}>
-                <PenSquare className="size-3.5" aria-hidden />
-                Write article
-              </Link>
             </div>
           </div>
 
@@ -492,6 +496,12 @@ export function ProfileTabs({
                       <span className="label text-muted">
                         Updated {formatDate(article.updatedAt)}
                       </span>
+                      {article.scheduledFor &&
+                      (article.status === "scheduled" || article.status === "pending") ? (
+                        <span className="label text-lime">
+                          Goes live {formatIstDateTime(article.scheduledFor)}
+                        </span>
+                      ) : null}
                     </div>
 
                     <p className="font-serif text-xl text-paper">
@@ -654,6 +664,75 @@ export function ProfileTabs({
             ) : (
               <p className="text-sm text-muted">You are not following any contributors yet.</p>
             )}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Owner-only Saves — Instagram's private Saved tab (local bookmarks) */}
+      {isOwner ? (
+        <div
+          id="panel-saves"
+          role="tabpanel"
+          aria-labelledby="tab-saves"
+          hidden={activeTab !== "saves"}
+          className="space-y-6 pt-6"
+        >
+          {!shelfHydrated ? (
+            <div className="space-y-3" aria-hidden>
+              <div className="h-16 animate-pulse rounded-sm bg-card" />
+              <div className="h-16 animate-pulse rounded-sm bg-card" />
+            </div>
+          ) : bookmarks.length > 0 ? (
+            <ul className="border-b border-line">
+              {bookmarks.map((item) => (
+                <ShelfRow key={item.slug} item={item} onRemove={removeBookmark} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState
+              title="Nothing saved yet"
+              description="Tap Save on any article or resource to keep it here. Saves live in this browser only."
+              action={
+                <Link href="/library" className={buttonStyles({ variant: "outline" })}>
+                  Browse the library
+                </Link>
+              }
+            />
+          )}
+        </div>
+      ) : null}
+
+      {/* Mentions — approved comments by others that @-mention this profile */}
+      {mentions.length > 0 ? (
+        <div
+          id="panel-mentions"
+          role="tabpanel"
+          aria-labelledby="tab-mentions"
+          hidden={activeTab !== "mentions"}
+          className="space-y-6 pt-6"
+        >
+          <div className="space-y-3">
+            <p className="eyebrow text-lime">Mentions ({mentions.length})</p>
+            <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
+              {mentions.map((mention) => (
+                <li key={mention.id} className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                    <span>{mention.targetTitle ?? "Discussion comment"}</span>
+                    <span className="label">{formatDate(mention.createdAt)}</span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-paper/90">{mention.body}</p>
+                  {mention.targetUrl ? (
+                    <Link
+                      href={mention.targetUrl}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
+                    >
+                      Open thread
+                      <ArrowUpRight className="size-3.5" aria-hidden />
+                    </Link>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       ) : null}

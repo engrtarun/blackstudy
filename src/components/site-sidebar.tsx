@@ -18,6 +18,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { useAuthUser } from "@/components/user-account-menu";
+import { Wordmark } from "@/components/wordmark";
 import { logoutUser } from "@/lib/actions/user-auth";
 import { courses, resolveCourseLabel, type CourseId } from "@/lib/courses";
 import { setCourse, useCourseSelection } from "@/lib/course-selection";
@@ -197,11 +198,11 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
             <BlackStudyMark />
             <span
               className={cn(
-                "whitespace-nowrap font-serif text-[1.25rem] leading-none tracking-[-0.02em] text-paper transition-opacity duration-150",
+                "whitespace-nowrap text-paper transition-opacity duration-150",
                 expanded ? "opacity-100" : "opacity-0",
               )}
             >
-              BlackStudy
+              <Wordmark className="block h-[20px] w-auto" decorative />
             </span>
           </Link>
         </div>

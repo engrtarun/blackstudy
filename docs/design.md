@@ -37,6 +37,28 @@ Rules:
   and the particle constellation behind `/login` and `/signup` (using only ink,
   ivory, and lime with static fallbacks for `prefers-reduced-motion` and missing WebGL).
 
+### Reader skins (article band only)
+
+An article can carry its own background and link colour. This is a deliberate,
+bounded exception to "one accent per screen", not a second brand palette:
+
+| Role | Values |
+| --- | --- |
+| Background | `auto` (cover's dominant hue at 8% lightness), `forest` `#101512`, `moss` `#14170F`, `clay` `#171310`, `plum` `#171013`, `slate` `#101317`, or a custom `#RRGGBB` darkened to 8% |
+| Accent | `auto` (cover hue at 72%, AA-checked), `lime` `#C8F169`, `amber` `#F0C674`, `sky` `#93CDF0`, `rose` `#F0A3B6`, `lilac` `#C9ADF0`, or a custom `#RRGGBB` moved to 4.5:1 |
+
+Scope is `.article-skin` on the reading band. Navigation, buttons, status
+banners, forms and admin stay on the site lime. `auto`, the default, takes the
+cover's dominant colour and derives the background (hue at 8% lightness, low
+saturation) and the link colour (same hue lifted to 72% and checked for AA).
+Before a cover exists, or when a host blocks colour reading, it falls back to the
+slug's FNV-1a preset so a URL keeps one identity across renders. An unknown value
+falls back to `forest` + `lime` instead of throwing. Advanced settings can pick a
+preset or a `#RRGGBB` hex; custom backgrounds are darkened to keep body text safe,
+and custom accents are moved in HSL until they clear 4.5:1. Listing cards reuse
+the same resolver for their own cover tint; tag chips are omitted there and stay
+on the article page.
+
 ## Type
 
 | Role | Family | Notes |
@@ -55,6 +77,9 @@ Rules:
   Never set a paragraph or a button label in mono.
 - Do not use more than three font sizes in one component.
 - Numbers in stats can be serif and large, but labels stay mono and quiet.
+- **The wordmark is drawn, not set.** `components/wordmark.tsx` holds frozen
+  monoline paths with the `y` descender redrawn as a looped tail. Never typeset
+  "BlackStudy" for the brand, and never swap in a script face.
 
 ## Layout
 
@@ -150,6 +175,61 @@ Rules:
   the only pill-shaped button apart from filter chips.
 - **Dialogs**: native `<dialog>`, backdrop blur, no slide-in drawers except the
   mobile menu.
+- **Navigation progress bar (`TopProgress`)**: a 4px strip pinned to `top: 0`
+  (`fixed`, `z-80`, above the error screen, below toasts) that fills left to
+  right while a client-side navigation is in flight. It overlays only — the
+  route `loading.tsx` skeleton still owns the content slot and the page under
+  it never dims or swaps. One solid colour at a time: the bar steps through
+  five static values as it fills — a hard switch on the displayed value,
+  never a blend, so no gradient is drawn and every colour on screen is a
+  solid. The order: paper `#f1f0e8` opens, lime `#c8f169` carries the first
+  half, safed `#ffffff` flashes through the dead centre, hara `#138808`
+  follows, and kesari `#ff9933` owns the whole tail so the finish reads
+  orange. The slices are weighted, not equal: kesari is the widest
+  (0.70–1) and safed the briefest (0.44–0.56), and the two near-whites are
+  never adjacent. The reveal is `clip-path`, the exit
+  is `opacity`, and the colour is `background-color` — never `width` — so
+  nothing triggers layout. Progress is faked on purpose: a 140ms trickle eases
+  the target toward 90% and never reaches it, a `requestAnimationFrame` loop
+  (0.22 ease) glides the displayed value toward that target so the colour
+  sweep never crawls, and finishing jumps to 100% then fades in 120ms.
+  Nothing appears until a navigation has run for 180ms, so the fast
+  navigations prefetch plus `loading.tsx` already give us show no bar at all,
+  and a 4s fail-safe clears any bar whose completion signal goes missing. It
+  lives in the root layout (so `/admin` gets it too) and stays hidden on
+  portal routes, which keep their own palette.
+  Starts on same-origin anchor clicks and `popstate`; finishes on
+  `usePathname` / `useSearchParams` changing — the App Router's documented
+  replacement for `router.events`. Programmatic `router.push` with no click
+  behind it (the search dialog, login redirects) does not start it; add a
+  trigger at those call sites if it ever matters. Decorative, `aria-hidden`,
+  with `aria-busy` on `<html>` only while it runs.
+- **Instagram-style profile header (`CreatorProfileShell`)**: the `/u/[username]`
+  header reads top to bottom in seven rows, modelled on Instagram's mobile
+  profile (structure from the reference, all colours and type ours): a 44px
+  handle bar (`@username` + `VerifiedBadge` left; owner gets 40px Alerts and
+  Settings icon buttons, everyone gets the 40px `ShareProfileButton` icon
+  variant in the menu slot); an avatar row (80px mobile / 128px sm / 136px md)
+  with three stat columns beside it — number over `.label`, centred,
+  `justify-between` on phones and clustered `justify-start` from `sm`; name then
+  location stacked; the bio; the link + joined row; a full-width action row
+  (visitor: one lime `FollowButton` stretched by a grid wrapper; owner: `Edit
+  profile` | `Archive` | `Write`, each `flex-1`, `min-h-10`); and a topic
+  highlights row — `topics` as 64px hairline circles with the mono subject
+  code inside, truncated name below, each linking to `/subjects/[slug]`,
+  horizontal scroll, rendered only when the creator has topics. No gradients:
+  the Instagram story ring is a `border-line` hairline, never a colour sweep.
+  The tab bar below it is a **dynamic registry**, not a fixed list: icon-only
+  equal grid cells (columns follow the tab count, 4–8), each cell a 20px icon
+  over a mono count, `min-h-12`, with `sr-only` full labels, `title`
+  tooltips, and the existing 2px lime top indicator on the active cell. A tab
+  renders only when its data exists — always Articles, Reposts, About;
+  **Saves** (local bookmarks via the shelf store) replaces Comments on your
+  own profile, exactly like Instagram's private Saved tab; **Mentions**
+  appears only when approved comments by other people `@`-mention the
+  profile; Archive and Alerts stay owner-only; visitors see Comments in the
+  Saves slot. A Collab tab joins the registry when co-authored articles have
+  a data source.
 
 ## Links
 
@@ -175,8 +255,9 @@ Rules:
   stack. The band carries no other content — no heading strip, no chip list —
   and is decorative: `aria-hidden`, no links, stops on hover, removed entirely
   for reduced motion. Modelled on Jitter's "Blur: Text Scroller" template.
-- The wordmark gets one settle on load (640ms) and a small hover tilt. It is CSS
-  only, so it costs no network and never delays the first screen.
+- The wordmark gets one settle on load (520ms, a 3px rise and fade) and takes
+  lime on hover. It is inline SVG paths, so it costs no font request and never
+  delays the first screen.
 - **Home reviews**: one quote at a time, cross-fading every ~5s with a 10px
   rise, never several at once. The quotes are stacked in a single grid cell so
   the block keeps a fixed height and nothing below it jumps. Inactive quotes

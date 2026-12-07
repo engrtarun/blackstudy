@@ -21,29 +21,30 @@ export type HomeSubjectCard = {
 };
 
 /**
- * The home subject cards: show a course-specific set only after the visitor
- * chooses a course, and remount on changes for one section-wide entrance.
+ * The home subject cards: one set per course, BCA by default. The set follows
+ * the stored choice, and a change remounts the list so it steps in with one
+ * rise — one animation for the section, not one per card.
  */
 export function CourseSubjectCards({
   cardsByCourse,
+  defaultCourse = "bca",
 }: {
   cardsByCourse: Record<string, HomeSubjectCard[]>;
+  defaultCourse?: string;
 }) {
   const selected = useCourseSelection();
-  const cards = selected ? cardsByCourse[selected] ?? [] : [];
-
-  if (!selected) {
-    return (
-      <p className="mt-8 border-t border-line pt-6 text-base text-muted">
-        Choose a course above to see its subjects and study materials.
-      </p>
-    );
-  }
+  const active = selected ?? defaultCourse;
+  const fallbackCards =
+    cardsByCourse[defaultCourse] ?? cardsByCourse.bca ?? Object.values(cardsByCourse)[0] ?? [];
+  const cards =
+    cardsByCourse[active] && cardsByCourse[active].length > 0
+      ? cardsByCourse[active]
+      : fallbackCards;
 
   return (
     <>
       <ul
-        key={selected}
+        key={active}
         className="course-list mt-10 grid gap-6 md:grid-cols-3 lg:grid-cols-5"
       >
         {cards.map((card, index) => (

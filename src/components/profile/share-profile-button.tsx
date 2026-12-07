@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button";
 export function ShareProfileButton({
   path,
   label = "Share profile",
+  iconOnly = false,
 }: {
   path: string;
   label?: string;
+  iconOnly?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -26,9 +28,31 @@ export function ShareProfileButton({
     }
   };
 
+  const icon = copied ? (
+    <Check className="size-4 text-lime" aria-hidden />
+  ) : (
+    <Share2 className="size-4" aria-hidden />
+  );
+
+  if (iconOnly) {
+    // Instagram-style header slot: a 40px square icon control.
+    return (
+      <Button
+        variant="outline"
+        size="md"
+        aria-label={copied ? "Link copied" : label}
+        title={copied ? "Link copied" : label}
+        onClick={() => void handleShare()}
+        className="h-10 w-10 shrink-0 px-0"
+      >
+        {icon}
+      </Button>
+    );
+  }
+
   return (
     <Button variant="outline" size="sm" onClick={() => void handleShare()}>
-      {copied ? <Check className="size-3.5 text-lime" aria-hidden /> : <Share2 className="size-3.5" aria-hidden />}
+      {icon}
       <span>{copied ? "Copied" : label}</span>
     </Button>
   );

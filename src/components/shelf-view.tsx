@@ -16,7 +16,7 @@ import { kindLabel } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/section";
 
-function ShelfRow({
+export function ShelfRow({
   item,
   onRemove,
 }: {

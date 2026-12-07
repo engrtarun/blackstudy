@@ -84,6 +84,8 @@ export type PublicProfile = {
   repostedArticles: PublicArticle[];
   comments: PublicProfileComment[];
   reviews: PublicProfileReview[];
+  /** Comments by other people that @-mention this profile. Empty = no tab. */
+  mentions: PublicProfileComment[];
 };
 
 export type PublicArticle = Omit<ArticleRow, "tags"> & {
@@ -460,6 +462,7 @@ export async function getPublicProfileByUsername(
     rows,
     repostRows,
     commentRows,
+    mentionRows,
     reviewRows,
     followerCountRow,
     followingCountRow,
@@ -508,6 +511,32 @@ export async function getPublicProfileByUsername(
       .where(and(eq(comments.userId, userRow.id), eq(comments.status, "approved")))
       .orderBy(desc(comments.createdAt))
       .limit(40),
+    // Mentions: approved comments by other people that @-mention this
+    // profile. Backs the conditional Instagram-style "Mentions" tab.
+    db
+      .select({
+        id: comments.id,
+        targetType: comments.targetType,
+        targetId: comments.targetId,
+        body: comments.body,
+        createdAt: comments.createdAt,
+        articleSlug: articles.slug,
+        articleTitle: articles.title,
+      })
+      .from(comments)
+      .leftJoin(
+        articles,
+        and(eq(comments.targetType, "article"), eq(comments.targetId, articles.id)),
+      )
+      .where(
+        and(
+          ne(comments.userId, userRow.id),
+          eq(comments.status, "approved"),
+          like(comments.body, likePattern(`@${userRow.username}`)),
+        ),
+      )
+      .orderBy(desc(comments.createdAt))
+      .limit(40),
     db
       .select({
         id: reviews.id,
@@ -545,7 +574,7 @@ export async function getPublicProfileByUsername(
     attachArticleEngagement(repostRows.map(mapArticleRow), viewerUserId),
   ]);
 
-  const publicComments: PublicProfileComment[] = commentRows.map((row) => ({
+  const mapProfileComment = (row: (typeof commentRows)[number]): PublicProfileComment => ({
     id: row.id,
     targetType: row.targetType,
     targetId: row.targetId,
@@ -559,7 +588,20 @@ export async function getPublicProfileByUsername(
       row.targetType === "article" && row.articleSlug
         ? `/articles/${row.articleSlug}#discussion`
         : "/reviews",
-  }));
+  });
+
+  const publicComments: PublicProfileComment[] = commentRows.map(mapProfileComment);
+
+  // LIKE `%@name%` over-matches: an email (`hi@name.dev`) or a longer handle
+  // (`@namebot`) contains the same substring. Re-check real word boundaries
+  // so the Mentions tab only shows genuine @-mentions.
+  const mentionRe = new RegExp(
+    `(^|[^A-Za-z0-9_-])@${userRow.username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`,
+    "i",
+  );
+  const publicMentions: PublicProfileComment[] = mentionRows
+    .filter((row) => mentionRe.test(row.body))
+    .map(mapProfileComment);
 
   return {
     id: userRow.id,
@@ -582,6 +624,7 @@ export async function getPublicProfileByUsername(
     repostedArticles: mappedReposts,
     comments: publicComments,
     reviews: reviewRows,
+    mentions: publicMentions,
   };
 }
 
@@ -743,6 +786,7 @@ export async function getUserDashboardArticles(userId: string) {
   const counts = {
     all: items.length,
     published: items.filter((a) => a.status === "published").length,
+    scheduled: items.filter((a) => a.status === "scheduled").length,
     pending: items.filter((a) => a.status === "pending").length,
     draft: items.filter((a) => a.status === "draft").length,
     rejected: items.filter((a) => a.status === "rejected").length,

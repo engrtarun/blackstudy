@@ -152,7 +152,9 @@ export default async function PublicProfilePage({
     rawTab === "comments" ||
     rawTab === "archive" ||
     rawTab === "alerts" ||
-    rawTab === "about"
+    rawTab === "about" ||
+    rawTab === "mentions" ||
+    (rawTab === "saves" && isOwner)
       ? rawTab
       : "articles";
   const rawEdit = typeof sp.edit === "string" ? sp.edit : "";
@@ -209,6 +211,7 @@ export default async function PublicProfilePage({
         repostedArticles={profile.repostedArticles}
         comments={profile.comments}
         reviews={profile.reviews}
+        mentions={profile.mentions}
         ownerStudio={ownerStudio}
         initialTab={initialTab}
         initialEditSection={initialEditSection}
