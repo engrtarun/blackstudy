@@ -390,6 +390,19 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await page.getByLabel("Part number").fill("1");
   await page.getByLabel("Tags (comma separated)").fill("dbms, notes");
 
+  // A cover is mandatory for submission, so upload one before writing the body.
+  const coverUploadPromise = page.waitForResponse((res) =>
+    res.url().includes("/api/media/upload"),
+  );
+  await page.getByLabel("Upload cover image or GIF").setInputFiles({
+    name: "demo-cover.gif",
+    mimeType: "image/gif",
+    buffer: TINY_GIF,
+  });
+  const coverUploadRes = await coverUploadPromise;
+  expect(coverUploadRes.status()).toBe(201);
+  await expect(page.getByAltText("Cover preview")).toBeVisible();
+
   const uploadPromise = page.waitForResponse((res) => res.url().includes("/api/media/upload"));
   await page.getByLabel("Upload article image or GIF").setInputFiles({
     name: "demo-diagram.gif",
