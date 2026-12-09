@@ -156,11 +156,22 @@ comparison all return null and the original D1 query runs unchanged.
 
 ## 4. When it runs
 
-| Phase | Trigger | Why |
+| Phase | Trigger | Status |
 |---|---|---|
-| **1 — now** | `bun run sync:cdn`, run by hand after approving content | No new secrets, no CI, nothing to deploy |
-| **2** | Daily cron, reusing `/api/internal/cron` + `blackstudy-cron-scheduler` | Approval at 23:00 need not wait for the next hand-run |
-| **3 — optional** | On admin approve, `ctx.waitUntil()` the export | Minutes-level freshness |
+| **1** | `bun run sync:cdn`, run by hand after approving content | shipped first — no secrets, no CI |
+| **2 — now** | `.github/workflows/sync-cdn.yml`: every 6 h (`17 */6 * * *`) and on `workflow_dispatch` | one implementation — CI runs the same script the maintainer runs |
+| **3 — deferred** | On admin approve, dispatch the workflow (needs a PAT in the Worker) | minutes-level freshness; only worth it if 6 h ever feels slow |
+
+Phase 2 is GitHub Actions rather than the site's own cron because the export
+needs two things the Worker does not have: a push credential for a second
+repository, and a long-running `git` client. The runner has both — the SSH
+key lives in `CDN_PUSH_KEY`, the Cloudflare token in the existing
+`CLOUDFLARE_API_TOKEN` — and nothing in the Worker changes, so no deploy is
+involved in running or fixing the sync.
+
+A run with nothing to do exits at the script's own "no changes" check: one
+runner spin-up, no empty commits, no push. The schedule is therefore cheap
+enough to keep even when content is idle.
 
 **Not** the 5-minute publish tick. 2000 files churn per run is git noise for
 content that jsDelivr caches for 12 hours anyway.
@@ -229,11 +240,19 @@ Uploaded, frequently-revised PDFs belong in R2.
 
 ## 8. Secrets
 
-- **Phase 1:** none. Reads use the existing `wrangler d1 execute --remote`;
-  push uses the SSH key already on the machine.
-- **Phase 2:** a fine-grained PAT scoped to `blackstudy-resources` only
-  (`contents: write`), stored with `wrangler secret put`. Never in chat, never
-  in git, never in a workflow file.
+- **Local runs:** none new. Reads use the existing `wrangler d1 execute
+  --remote` (OAuth); push uses the SSH key already on the machine.
+- **CI (phase 2), GitHub Actions secrets on this repo:**
+  - `CDN_PUSH_KEY` — the same SSH private key, for pushing to
+    `blackstudy-resources`. Set once with `gh secret set CDN_PUSH_KEY` reading
+    the file from disk; the value never appears in a command, a log or a
+    commit.
+  - `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` — already present (they
+    are what `deploy.yml` uses); the export only reads D1 with them.
+- **Deferred (phase 3):** a fine-grained PAT scoped to this repo's Actions
+  (`actions: write`), stored with `wrangler secret put`, so an approval can
+  dispatch the workflow. Never in chat, never in git, never in a workflow
+  file.
 
 ## 9. Failure modes
 
@@ -247,10 +266,12 @@ Uploaded, frequently-revised PDFs belong in R2.
 
 ## 10. Rollout
 
-1. Export script + `bun run sync:cdn` (manual) — **this is the next step**
-2. Drift check in CI
-3. Daily cron + `cdn_ref` pointer
-4. R2 for uploaded PDFs (requires a deploy — ask first)
+1. ✅ Export script + `bun run sync:cdn` (manual)
+2. ✅ Scheduled sync in GitHub Actions (`.github/workflows/sync-cdn.yml`)
+3. Drift check in CI (`sync:cdn -- --check` on PRs that touch the script)
+4. `cdn_ref` pointer (section 6) — kills the 12 h `@main` cache lag
+5. On-approve dispatch (phase 3 above) — needs a PAT
+6. R2 for uploaded PDFs (requires a deploy — ask first)
 
 ---
 
