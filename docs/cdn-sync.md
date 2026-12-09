@@ -222,21 +222,54 @@ refs would not break anything, and keeping them is free.
 
 ## 7. PDFs are a different lane
 
-A PDF is a binary; D1 cannot hold one, and git is a poor host for one.
+A PDF is a binary; D1 holds one today only because nothing else was built yet.
+
+**Decided 2026-12-09 — all approved files go public.** Papers *and* answer
+keys archive to the public `blackstudy-pdfs` repo and serve from jsDelivr.
+The exposure change is honest and small: today a file is reachable only by an
+unguessable `/api/media/<uuid>` URL (the route already sends
+`Cache-Control: public, immutable`), afterwards the repo tree is browsable.
+For study material meant to spread, that is the right trade — and it is what
+lets D1 lose the blobs entirely.
+
+| Stage | Where the bytes live | Lifetime |
+|---|---|---|
+| Staged (upload → admin review) | D1 `media_uploads.data_base64` (≤ 1 MiB) | until approved or rejected |
+| Archived (approved) | `blackstudy-pdfs` → jsDelivr, permanent | forever — jsDelivr keeps serving even if the repo deletes the file |
+| Rejected | deleted with the contribution row | never stored twice |
+
+**The archive step, in order — verification before deletion:**
+
+1. Export writes `pdfs/<media-id>.pdf` into `blackstudy-pdfs` (decoded from
+   the blob), commits, pushes.
+2. Fetch the file back from the raw URL and compare SHA-256 with the blob.
+   Only a match counts as archived. A push that "succeeded" but does not
+   round-trip is exactly the failure that must not delete an original.
+3. Clear `data_base64` to `''` — **the row stays** (id, mime, filename,
+   size, checksum). Rows are records; only the bytes were staged.
+4. If verification fails, the blob stays and the next run retries. Nothing
+   is ever deleted on the strength of a successful exit code alone.
+
+**Serving stays derived, not stored** (rule 6 of section 5): the media route
+is the stable URL. Blob present → serve it (today's path, unchanged). Blob
+empty → 302 to `cdn.jsdelivr.net/gh/blackstudy/blackstudy-pdfs@main/pdfs/<id>.pdf`.
+No D1 column gains a CDN URL; the URL is a function of the id, so there is
+no second copy to drift.
+
+`resources.external_url` keeps pointing at `/api/media/<id>` — approvals,
+the manifest, the library and every existing link keep working without a
+migration.
 
 | | Links / references | PDFs |
 |---|---|---|
-| Written by | Site form → admin | Site upload (when built) |
-| Stored in | D1 → `blackstudy-resources` | **R2** (recommended) or `blackstudy-pdfs` |
-| Served by | jsDelivr | R2 public bucket URL |
-| Limits | ~none at this scale | R2: 10 GB free, **zero egress**, no 20 MB cap |
+| Written by | Site form → admin | Site upload → admin |
+| Stored in | D1 → `blackstudy-resources` | D1 (staged) → `blackstudy-pdfs` |
+| Served by | jsDelivr | `/api/media/<id>` → jsDelivr redirect |
+| Limits | ~none at this scale | staged ≤ 1 MiB in D1; archived ≤ 20 MB per jsDelivr's GitHub cap |
 
-Git-hosted PDFs pay for themselves badly: history bloats on every revision,
-jsDelivr caps files at 20 MB, and a new upload is invisible for up to 12 hours —
-the opposite of what a contributor flow needs.
-
-`blackstudy-pdfs` stays available for curated, rarely-changing archival files.
-Uploaded, frequently-revised PDFs belong in R2.
+R2 remains the answer for anything that outgrows the 1 MiB stage or must
+never be public (10 GB free, zero egress) — deferred until a file actually
+needs it, per section 10.
 
 ## 8. Secrets
 
