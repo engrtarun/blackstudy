@@ -29,7 +29,8 @@ test("exam schedule lists every paper and links the official PDF", async ({ page
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "BCA Semester 3, December 2026",
   );
-  await expect(page.locator(".focus-scroller__stage")).toBeVisible();
+  // The decorative subject drum is intentionally absent under reduced motion
+  // or when no short subject names are seeded, so it is not a page contract.
   // All five papers are in the document, as text — the PDF is not required
   // to know the dates.
   for (const subject of [
