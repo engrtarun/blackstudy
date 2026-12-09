@@ -91,6 +91,38 @@ The link audit deliberately does not call it: it only rewrites `linkStatus` and
 `lastVerifiedAt`, neither of which the subject page reads, and bumping there
 would pull every page back to D1 once a week for data nobody displays.
 
+### The second guard: the catalog index
+
+`index/subjects.json` feeds two more readers — the `/subjects` directory and
+`/courses/<programme>` — and neither has a subject row in hand to compare
+against. They run one aggregate instead:
+
+```sql
+SELECT max(updated_at), count(*) FROM subjects;
+```
+
+The index is usable only when `max(updated_at) <= contentUpdatedAt` **and**
+`count(*) == subjectCount`. The first half is the same argument as the subject
+page: any write since the export moves the maximum past the stamp the export
+recorded. The second half exists because `max` alone cannot see a deletion —
+removing a subject can only lower the maximum, so a deleted row would pass the
+comparison and leave a ghost on the directory until the next export.
+
+Both conditions are computed from a single row, which is the point: the query
+this replaces joins every subject to its resources and groups them. One row
+instead of one row per subject, at any catalog size.
+
+### Which reader uses which guard
+
+| Page | CDN file | Guard |
+|---|---|---|
+| `/subjects/[slug]` | `subjects/<slug>.json` | manifest `updatedAt` vs the subject row already loaded — free |
+| `/subjects` | `index/subjects.json` | `max(updated_at)` + `count(*)` — one row |
+| `/courses/<programme>` | `index/subjects.json` | same one row |
+
+Neither guard can strand a page: a failed fetch, a rejected shape or a failing
+comparison all return null and the original D1 query runs unchanged.
+
 ## 4. When it runs
 
 | Phase | Trigger | Why |
@@ -197,6 +229,7 @@ D1 column → manifest key. Anything not listed is deliberately not exported.
 
 | `subjects` | manifest |
 |---|---|
+| `id` | `id` (React key on the directory and course pages) |
 | `slug` | `slug` (must equal filename) |
 | `name` | `name` |
 | `code` | `code` |
@@ -206,7 +239,15 @@ D1 column → manifest key. Anything not listed is deliberately not exported.
 | `academic_year` | `academicYear` (`"2026-27"`) |
 | `description` | `description` |
 | `syllabus_url` | `syllabusUrl` |
+| `indexable` | `indexable` (course pages filter on it, the directory does not) |
+| `indexing_status` | `indexingStatus` |
+| `created_at` | `createdAt` |
 | `max(updated_at, resources…)` | `updatedAt` |
+
+The subject object is a complete mirror of the `subjects` row — all fourteen
+columns — plus `resources`. It has to be: `getProgrammeOverview` returns whole
+subject rows, so a partial mirror would either fail to type-check or quietly
+drop a field the page renders.
 
 | `resources` | manifest |
 |---|---|
@@ -255,7 +296,7 @@ reads them, and `/library/[slug]` still queries D1 where they hold real values.
 `linkStatus` and `linkCheckedAt` are exported even though this page ignores
 them, because `link_status` is `NOT NULL` and a null would have to be invented.
 
-Two guards keep the read honest:
+Two guards keep the subject page's read honest:
 
 - **Freshness.** The manifest is used only when its `updatedAt` is at least the
   subject row's `updatedAt`. `updatedAt` is the max of the subject and its
@@ -267,6 +308,22 @@ Two guards keep the read honest:
 
 Neither guard can strand the page: anything unexpected returns null and the
 original D1 query runs.
+
+### The catalog index reader
+
+`/subjects` and `/courses/<programme>` do not load a subject row first — they
+ask for every subject at once. They read `index/subjects.json` through
+`fetchSubjectIndex()`, which reuses the same timeout, isolate cache, cooldown
+and shape check as the manifest reader, and is guarded by the aggregate in
+§3 rather than a per-subject comparison.
+
+From there the two paths are deliberately indistinguishable:
+`loadIndexableSubjects()` and `getSubjectsWithCounts()` return the same shapes
+in the same order — the index entries are sorted back into SQLite's
+`ORDER BY semester, name`, because the file is grouped by programme instead and
+the two orders disagree on which subjects land in the first twelve of the
+JSON-LD. Course pages additionally filter `indexable`, exactly as their D1
+query always has.
 
 > `recommendation_reason` is editorial text shown in the UI. It is omitted from
 > v1 manifests because resource `description` carries the same job; if the UI

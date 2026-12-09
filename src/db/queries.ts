@@ -18,6 +18,7 @@ import { parseTags } from "@/lib/utils";
 import { likePattern } from "@/lib/sql-like";
 import { lookupExactSynonyms } from "@/lib/search-intelligence";
 import { pickRealisticSeedAvatar } from "@/lib/avatars";
+import { fetchSubjectIndex, type CdnSubjectIndex, type CdnSubjectIndexEntry } from "@/lib/cdn-manifest";
 
 export type CatalogResource = Omit<Resource, "tags"> & {
   tags: string[];
@@ -260,7 +261,73 @@ export async function getResourceRating(resourceId: string) {
   };
 }
 
+/**
+ * Decides whether the CDN catalog index may stand in for a D1 subject query.
+ *
+ * The index records `contentUpdatedAt` — the newest subject *or* resource
+ * stamp at export time. Any write since then bumps `subjects.updated_at`
+ * (see `touchSubject`), so `max(updated_at)` moving past that stamp means D1 is
+ * ahead and the export has not caught up. `count(*)` covers the case `max`
+ * cannot: deleting a subject can only lower the maximum, so a removed row would
+ * otherwise pass the comparison and leave a ghost on the directory.
+ *
+ * One aggregate row replaces the join-and-group the CDN path is meant to
+ * avoid, which is still the difference between one read and one per subject.
+ */
+export async function catalogIndexIsFresh(index: CdnSubjectIndex): Promise<boolean> {
+  if (!index.contentUpdatedAt) return false;
+
+  const db = await getDb();
+  const [row] = await db
+    .select({
+      newest: sql<string | null>`max(${subjects.updatedAt})`,
+      total: sql<number>`count(*)`,
+    })
+    .from(subjects);
+  if (!row) return false;
+
+  const newest = row.newest ?? "";
+  if (newest > index.contentUpdatedAt) return false;
+  return Number(row.total) === index.subjectCount;
+}
+
+/** The index row as the shape every caller already expects from D1. */
+export function toSubjectWithCount(entry: CdnSubjectIndexEntry) {
+  return {
+    id: entry.id,
+    slug: entry.slug,
+    name: entry.name,
+    code: entry.code,
+    programme: entry.programme,
+    university: entry.university,
+    semester: entry.semester,
+    description: entry.description,
+    syllabusUrl: entry.syllabusUrl,
+    academicYear: entry.academicYear,
+    indexable: entry.indexable,
+    indexingStatus: entry.indexingStatus,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+    resourceCount: entry.resourceCount,
+  };
+}
+
+/**
+ * SQLite's `ORDER BY semester, name` — reproduced so the CDN path returns the
+ * same array the D1 path would, right down to which subjects land in the
+ * first twelve of the JSON-LD. Code-unit comparison matches SQLite's BINARY
+ * collation for everything in a subject name.
+ */
+export function bySemesterThenName(a: { semester: number; name: string }, b: { semester: number; name: string }) {
+  return a.semester - b.semester || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+
 export async function getSubjectsWithCounts() {
+  const index = await fetchSubjectIndex();
+  if (index && (await catalogIndexIsFresh(index))) {
+    return index.subjects.map(toSubjectWithCount).sort(bySemesterThenName);
+  }
+
   const db = await getDb();
   const rows = await db
     .select({

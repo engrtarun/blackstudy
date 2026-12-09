@@ -128,9 +128,12 @@ function mapResource(r) {
   };
 }
 
+// Every column of `subjects`: the manifest's subject object mirrors the row,
+// so a page that reads a manifest gets the same shape it would get from D1.
 const SUBJECT_SQL = `
   SELECT id, slug, name, code, programme, university, semester,
-         academic_year, description, syllabus_url, updated_at
+         academic_year, description, syllabus_url, indexable,
+         indexing_status, created_at, updated_at
   FROM subjects
   ORDER BY programme, semester, name
 `;
@@ -172,6 +175,7 @@ const manifests = subjectRows.map((s) => {
 
   return {
     schemaVersion: 1,
+    id: s.id,
     slug: s.slug,
     name: s.name,
     code: s.code,
@@ -181,6 +185,9 @@ const manifests = subjectRows.map((s) => {
     academicYear: nullable(s.academic_year),
     description: s.description,
     syllabusUrl: nullable(s.syllabus_url),
+    indexable: toBool(s.indexable),
+    indexingStatus: s.indexing_status,
+    createdAt: s.created_at,
     updatedAt,
     resources: resources.map(mapResource),
   };

@@ -14,8 +14,8 @@ import {
   type Subject,
   type SyllabusUnitRow,
 } from "./schema";
-import { toCatalog, type CatalogResource } from "./queries";
-import { fetchSubjectManifest, type CdnManifestResource, type CdnSubjectManifest } from "@/lib/cdn-manifest";
+import { bySemesterThenName, catalogIndexIsFresh, toCatalog, toSubjectWithCount, type CatalogResource } from "./queries";
+import { fetchSubjectIndex, fetchSubjectManifest, type CdnManifestResource, type CdnSubjectManifest } from "@/lib/cdn-manifest";
 import { programmeSlug } from "@/lib/courses";
 import { likePattern } from "@/lib/sql-like";
 import { parseTags } from "@/lib/utils";
@@ -103,7 +103,20 @@ export async function listProgrammeSummaries(): Promise<ProgrammeSummary[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function getProgrammeOverview(slug: string): Promise<ProgrammeOverview | null> {
+/**
+ * Indexable subjects with their published resource counts: from the CDN when
+ * the index is provably current, from D1 otherwise. Both paths return the same
+ * shape in the same order, so the grouping below cannot tell them apart.
+ */
+async function loadIndexableSubjects(): Promise<SubjectWithCount[]> {
+  const index = await fetchSubjectIndex();
+  if (index && (await catalogIndexIsFresh(index))) {
+    return index.subjects
+      .filter((entry) => entry.indexable)
+      .map(toSubjectWithCount)
+      .sort(bySemesterThenName);
+  }
+
   const db = await getDb();
   const rows = await db
     .select({
@@ -118,19 +131,21 @@ export async function getProgrammeOverview(slug: string): Promise<ProgrammeOverv
     .where(eq(subjects.indexable, true))
     .orderBy(asc(subjects.semester), asc(subjects.name));
 
-  const matching = rows.filter((row) => programmeSlug(row.subject.programme) === slug);
+  return rows.map((row) => ({ ...row.subject, resourceCount: Number(row.resourceCount ?? 0) }));
+}
+
+export async function getProgrammeOverview(slug: string): Promise<ProgrammeOverview | null> {
+  const matching = (await loadIndexableSubjects()).filter(
+    (subject) => programmeSlug(subject.programme) === slug,
+  );
   if (matching.length === 0) return null;
 
-  const name = matching[0].subject.programme;
+  const name = matching[0].programme;
   const universities = new Map<string, Map<number, SubjectWithCount[]>>();
   let resourceCount = 0;
   let lastUpdated = "";
 
-  for (const row of matching) {
-    const subject: SubjectWithCount = {
-      ...row.subject,
-      resourceCount: Number(row.resourceCount ?? 0),
-    };
+  for (const subject of matching) {
     resourceCount += subject.resourceCount;
     const stamp = subject.updatedAt || subject.createdAt;
     if (stamp > lastUpdated) lastUpdated = stamp;
@@ -161,7 +176,7 @@ export async function getProgrammeOverview(slug: string): Promise<ProgrammeOverv
     subjectCount: matching.length,
     resourceCount,
     universities: [...universities.keys()].sort((a, b) => a.localeCompare(b)),
-    semesters: [...new Set(matching.map((row) => row.subject.semester))].sort((a, b) => a - b),
+    semesters: [...new Set(matching.map((subject) => subject.semester))].sort((a, b) => a - b),
     lastUpdated,
     universityGroups,
   };
