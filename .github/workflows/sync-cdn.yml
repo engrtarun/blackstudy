@@ -6,10 +6,10 @@ name: Sync CDN
 # the fast path comes back.
 #
 # The scripts themselves are unchanged: CI is just another machine running
-# `bun run sync:cdn` and `bun run sync:pdfs`. One implementation, no drift
-# between local and CI. When D1 and the repos already agree they exit 0
-# without committing, so a schedule with nothing to do costs one runner
-# spin-up and nothing else.
+# `bun run sync:cdn`, `bun run sync:articles` and `bun run sync:pdfs` — one
+# script per target repo, one implementation, no drift between local and CI.
+# When D1 and the repos already agree they exit 0 without committing, so a
+# schedule with nothing to do costs one runner spin-up and nothing else.
 
 on:
   workflow_dispatch:
@@ -79,6 +79,12 @@ jobs:
       - name: Clone the PDF repo
         run: git clone git@github.com:blackstudy/blackstudy-pdfs.git ../blackstudy-cdn/blackstudy-pdfs
 
+      # Same key, third repo: archive-articles.mjs mirrors published articles
+      # here as markdown. Path must match the script's default:
+      # resolve(root, "../blackstudy-cdn/blackstudy-articles").
+      - name: Clone the articles repo
+        run: git clone git@github.com:blackstudy/blackstudy-articles.git ../blackstudy-cdn/blackstudy-articles
+
       # The commit identity is set per-repo on the maintainer's machine; the
       # runner has no git identity at all, and the sync's commit must read
       # "Black Study" — never the account that happens to own this repo.
@@ -102,3 +108,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun run sync:pdfs
+
+      # Section 8 lane: published articles mirrored to blackstudy-articles with
+      # full frontmatter and a README index. Purely additive - no D1 write, so
+      # a failure here never costs content, only freshness of the archive.
+      - name: Sync articles
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun run sync:articles

@@ -37,10 +37,12 @@ browser                fetched directly — 0 Worker requests, 0 D1 reads
 
 Contributions that stay `pending` or get `rejected` never leave D1.
 
-Published articles ride the same export lane into `articles/<slug>.md`. That
-lane is an **archive**: nothing on the site reads it back — it exists so that
-one approval in admin is durably saved to git. Only `status = 'published'`
-rows are exported, the same bar the site's own reader uses.
+Published articles have their **own lane and their own repo**: `bun run
+sync:articles` mirrors them into `blackstudy-articles` as markdown with full
+frontmatter (section 8). Nothing on the site reads that back — it exists so
+that one approval in admin is durably saved to git. Only
+`status = 'published'` rows are exported, the same bar the site's own reader
+uses.
 
 ## 3. Export algorithm
 
@@ -51,8 +53,6 @@ Runs against the working clone at `blackstudy-cdn/blackstudy-resources`.
    ```sql
    SELECT * FROM subjects ORDER BY programme, semester, name;
    SELECT * FROM resources WHERE status = 'published' ORDER BY slug;
-   SELECT … FROM articles a JOIN users … LEFT JOIN subjects …
-     WHERE a.status = 'published' ORDER BY a.slug;
    ```
 
 2. **Group** resources by `subject_id`, attach to their subject.
@@ -62,19 +62,14 @@ Runs against the working clone at `blackstudy-cdn/blackstudy-resources`.
    (or whose subject is no longer exportable) is removed. **This is the only
    mechanism by which a deletion reaches the CDN** — without it, removed
    content stays live forever.
-6. **Write** `articles/<slug>.md` — YAML frontmatter (title, author, subject,
-   tags, cover, series, timestamps) plus the markdown body. Rendered only from
-   published rows; a slug that is not filename-safe fails the run rather than
-   writing a path into the repo.
-7. **Delete article orphans**: any `articles/*.md` whose slug is no longer
-   published is removed — unpublishing must reach the archive for the same
-   reason a subject deletion must reach the CDN.
-8. **Validate**: `npm run validate`. On failure, stop. Nothing is committed,
-   nothing is pushed, D1 is untouched. (The validator walks `subjects/` only;
-   the article lane's gate is the export itself — published-only, slug check,
-   orphan deletion.)
-9. **Index**: `npm run index`.
-10. **Commit and push only if** `git status --porcelain` is non-empty.
+6. **Validate**: `npm run validate`. On failure, stop. Nothing is committed,
+   nothing is pushed, D1 is untouched.
+7. **Index**: `npm run index`.
+8. **Commit and push only if** `git status --porcelain` is non-empty.
+
+Articles and PDFs do **not** ride this export — they have their own scripts
+(`archive-articles.mjs`, `archive-pdfs.mjs`) and their own repos, so a failure
+in one lane never blocks another (sections 7 and 8).
 
 ### Idempotency
 
@@ -85,9 +80,8 @@ otherwise every run dirties the working tree and creates empty commits.
   `max(subject.updated_at, max(resources.updated_at))`
 - No `generatedAt` wall-clock field anywhere.
 - Deterministic key order and sorting (already enforced by `build-index.mjs`).
-- Article files: frontmatter `updatedAt` is the row's `updated_at`, and the
-  body is line-ending normalised, so an unchanged article renders
-  byte-identical — no `generatedAt`, no wall clock.
+- The article lane follows the same rule (section 8): frontmatter timestamps
+  come from the row, never the clock.
 
 ### Freshness signal
 
@@ -182,8 +176,8 @@ comparison all return null and the original D1 query runs unchanged.
 | **3 — deferred** | On admin approve, dispatch the workflow (needs a PAT in the Worker) | minutes-level freshness; only worth it if 6 h ever feels slow |
 
 Phase 2 is GitHub Actions rather than the site's own cron because the export
-needs two things the Worker does not have: a push credential for a second
-repository, and a long-running `git` client. The runner has both — the SSH
+needs two things the Worker does not have: push credentials for the archive
+repositories, and a long-running `git` client. The runner has both — the SSH
 key lives in `CDN_PUSH_KEY`, the Cloudflare token in the existing
 `CLOUDFLARE_API_TOKEN` — and nothing in the Worker changes, so no deploy is
 involved in running or fixing the sync.
@@ -306,9 +300,48 @@ migration.
 
 R2 remains the answer for anything that outgrows the 1 MiB stage or must
 never be public (10 GB free, zero egress) — deferred until a file actually
-needs it, per section 10.
+needs it, per section 11.
 
-## 8. Secrets
+## 8. Articles have their own lane and repo
+
+`blackstudy-articles` is the archive; `blackstudy-articles` is a name a
+visitor understands without reading anything first. When the archive outgrew
+a folder inside the CDN repo (independent history — articles accumulate per
+edit, manifests are regenerated), the lane moved to its own repo with its own
+script: `bun run sync:articles` (`scripts/archive-articles.mjs`), run in the
+same scheduled workflow.
+
+**What one file looks like:** `<slug>.md` — YAML frontmatter (id, title,
+slug, url back to the live page, author + username, collaborators with their
+roles, summary, subject, tags, SEO fields, cover + gallery as absolute URLs,
+series position, `createdAt` / `publishedAt` / `updatedAt`) plus the markdown
+body exactly as published.
+
+**Rules (enforced, not aspirational):**
+
+1. **Published only** — `WHERE a.status = 'published'`, the same bar
+   `getArticleBySlug` applies. Drafts, pending, scheduled and rejected rows
+   never leave D1.
+2. **Filename-safe slugs** — anything that fails `^[a-z0-9][a-z0-9-]*$`
+   aborts the run rather than writing a path separator into a repo.
+3. **Orphan deletion** — an unpublished or deleted article loses its file on
+   the next run, so removed content cannot stay archived.
+4. **Idempotent** — timestamps come from the row, never the clock;
+   engagement counters (viewCount) are deliberately not exported because they
+   change without the content changing. Unchanged article → byte-identical
+   file → idle run exits 0 for free.
+5. **The README index is generated** between `BEGIN:INDEX` / `END:INDEX`
+   markers — table newest-first, regenerated every sync, prose around it left
+   to the maintainer.
+6. **Purely additive** — unlike the PDF lane there is no D1 write-back: a
+   failed push costs archive freshness only, never content.
+
+`--check` regenerates and fails on drift without pushing (the same gate the
+manifest lane has). URLs: `github.com/blackstudy/blackstudy-articles` for
+browsing, `cdn.jsdelivr.net/gh/blackstudy/blackstudy-articles@main/<slug>.md`
+if a raw copy is ever needed.
+
+## 9. Secrets
 
 - **Local runs:** none new. Reads use the existing `wrangler d1 execute
   --remote` (OAuth); push uses the SSH key already on the machine.
@@ -324,7 +357,7 @@ needs it, per section 10.
   dispatch the workflow. Never in chat, never in git, never in a workflow
   file.
 
-## 9. Failure modes
+## 10. Failure modes
 
 | Failure | Result | Recovered by |
 |---|---|---|
@@ -334,11 +367,12 @@ needs it, per section 10.
 | Hand-edit on github.com | Next export overwrites it | Drift check flags it first |
 | jsDelivr slow to reflect `@main` | Up to 12 h stale | Section 6 pointer removes this entirely |
 
-## 10. Rollout
+## 11. Rollout
 
 1. ✅ Export script + `bun run sync:cdn` (manual)
 2. ✅ Scheduled sync in GitHub Actions (`.github/workflows/sync-cdn.yml`)
-3. ✅ Article archive lane (`articles/*.md`, same export — section 3)
+3. ✅ Article archive lane (`blackstudy-articles`, `bun run sync:articles` —
+   section 8)
 4. ✅ PDF archive lane (`bun run sync:pdfs`, same workflow — section 7;
    idle until the first approved contribution carries a file)
 5. Drift check in CI (`sync:cdn -- --check` on PRs that touch the script)
