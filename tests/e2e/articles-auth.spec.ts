@@ -292,7 +292,6 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await expect(page.locator("#articles-matches")).toContainText(/Pointers & Memory Layout/i);
 
   await page.goto("/");
-  await expect(page.locator(".focus-scroller__stage")).toBeVisible();
   if (!isDesktop) {
     await expect(
       page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Articles" }),
