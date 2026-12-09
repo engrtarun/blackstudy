@@ -199,7 +199,7 @@ status and the 2026 paper set, because the 2026 board exam is already over.
   was picked. `/exams` now reads the course selection and uses the same
   timeline, countdown and embedded PDF for both: BCA keeps its schedule and PDF,
   CBSE uses `cbseExamSession` and a local copy of the official date sheet
-  (`public/exams/cbse-xii-2027.pdf`). The home exam strip switches as well.
+  (`blackstudy-pdfs/exams/cbse-xii-2027.pdf`), served at `/exams/cbse-xii-2027.pdf`. The home exam strip switches as well.
   Dates verified from the scanned PDF: Physics 16 Feb, Fine Arts 24 Feb,
   Chemistry 27 Feb, English 5 Mar, Maths 9 Mar, Biology 25 Mar, Computer
   Science 31 Mar 2027.

@@ -26,6 +26,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { purgeChanged } from "./lib/purge.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cdnRepo = resolve(root, process.env.CDN_REPO_PATH || "../blackstudy-cdn/blackstudy-resources");
@@ -267,3 +268,7 @@ run(
 );
 run("git", ["push"], cdnRepo);
 console.log("pushed to blackstudy-resources");
+// Seconds instead of the 12-hour branch cache: whatever just changed (or was
+// deleted — a purged path404s if the repo no longer has it) is what the next
+// reader gets. Best-effort; a throttled purge only delays freshness.
+await purgeChanged("blackstudy-resources", staged);

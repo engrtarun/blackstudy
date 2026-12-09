@@ -21,7 +21,7 @@ Shared pages must respect the course picker. `/exams` is a server shell that
 passes the BCA session and PDF into `src/components/exams-page-view.tsx`. That
 component uses the same `SchedulePage` for both courses: BCA gets the D1
 session, CBSE gets `cbseExamSession` and the local copy of the official PDF
-(`public/exams/cbse-xii-2027.pdf`). The calendar link carries
+(`blackstudy-pdfs/exams/cbse-xii-2027.pdf`), served at `/exams/cbse-xii-2027.pdf`. The calendar link carries
 `?course=cbse-12`, and `/exams/calendar` reads that query. The home exam strip
 (`ExamBanner`) also swaps to `cbseExamSession`. Any new cross-course page needs
 this check before it ships.

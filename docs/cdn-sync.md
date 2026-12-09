@@ -233,6 +233,27 @@ Export order matters: **push the repo first, create the tag, then update
 Old tags are never deleted — jsDelivr keeps serving them, so pruning the git
 refs would not break anything, and keeping them is free.
 
+### Purge on push — shipped, pointer deferred
+
+The pointer above removes the 12 h lag without touching the CDN's cache
+policy; purge does the opposite — same content, cache invalidated on demand.
+Both are live-verified facts about this CDN (2026-12-09):
+
+- `GET https://purge.jsdelivr.net/gh/<owner>/<repo>@main/<path>` returns
+  `{"status":"finished"}` and clears both providers (Cloudflare + Fastly).
+- Branch URLs (`@main`) are the purgeable kind; commit-hash URLs are not.
+- A path the CDN never cached returns 404 from GitHub's absence as soon as
+  the repo drops it — deletions propagate the same way updates do.
+
+Every sync script calls `purgeChanged()` (`scripts/lib/purge.mjs`) **after a
+successful push, for the paths that actually changed** — an idle run purges
+nothing. Purge is freshness, never correctness: the bytes are already on
+GitHub (and verified, where verification applies) when it runs, so a failed
+or throttled call logs a warning and the run still ends green. Measured
+effect: repository and reader agree in seconds instead of 12 hours, which is
+the whole point of section 1's one-rule — one truth, seen the same way
+everywhere.
+
 ## 7. PDFs are a different lane
 
 A PDF is a binary; D1 holds one today only because nothing else was built yet.
@@ -248,7 +269,7 @@ lets D1 lose the blobs entirely.
 | Stage | Where the bytes live | Lifetime |
 |---|---|---|
 | Staged (upload → admin review) | D1 `media_uploads.data_base64` (≤ 1 MiB) | until approved or rejected |
-| Archived (approved) | `blackstudy-pdfs` → jsDelivr, permanent | forever — jsDelivr keeps serving even if the repo deletes the file |
+| Archived (approved) | `blackstudy-pdfs` → jsDelivr, permanent | forever — GitHub is the storage; jsDelivr serves `@main` while the repo has the path (verified: a path the repo drops 404s once the cache re-reads GitHub) |
 | Rejected | deleted with the contribution row | never stored twice |
 
 **The archive step, in order — verification before deletion.** Implemented by
@@ -284,8 +305,31 @@ provider column existed) — the archive just points `url` at
 So `/api/media/<id>` stays the permanent link, every existing reference keeps
 working, and this lane shipped with **no route change, no migration and no
 deploy**. One honest consequence of a stored URL: if a file is later replaced
-by a renamed one (README rule 2), the old `url` still resolves — jsDelivr
-keeps serving deleted files — so links degrade to old content, never to 404.
+by a renamed one (README rule 2), the old `url` resolves until the CDN
+re-reads GitHub and then 404s — replacement must update the row's `url` in
+the same run (no such file exists yet; the pipeline is idle).
+
+### Site-owned exam PDFs share the repo, not the pipeline
+
+The four pinned exam documents (two date sheets, the DBMS question paper and
+its answer key) also live in `blackstudy-pdfs` — `exams/<file>.pdf` for
+programme-wide sheets, `subjects/<slug>/<file>.pdf` for subject-scoped ones —
+and **nothing** keeps a copy in `public/` any more. The site is a gateway, not
+a second storage:
+
+- `data/exams.ts` pins `archivePath` + `sha256` for each document; those pins
+  are the contract.
+- `GET /exams/<file>.pdf` (the URL every link, test and bookmark already
+  uses) and `/api/download/<file>` both resolve through
+  `readArchivedExamPdf()` in `lib/exam-documents.ts`: fetch from jsDelivr,
+  **compare SHA-256 with the pin, refuse on mismatch** (502, never a wrong
+  PDF), cache the verified bytes at the edge.
+- `ETag` is the pin itself, so a browser holding the exact bytes gets a 304
+  with zero CDN traffic.
+
+The reader's view is byte-identical to the old static files (same-origin,
+inline, nosniff), while the repository holds exactly one copy of every PDF —
+the duplication this section exists to prevent.
 
 `resources.external_url` keeps pointing at `/api/media/<id>` — approvals,
 the manifest, the library and every existing link keep working without a

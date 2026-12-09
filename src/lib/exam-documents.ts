@@ -1,6 +1,96 @@
 import "server-only";
 import { getEnv } from "@/db";
+import { cbseExamDocument, examDocuments, type ExamDocument } from "@/data/exams";
 import { absoluteUrl } from "@/lib/seo/site";
+
+/**
+ * Exam PDFs are archived once in blackstudy-pdfs; the site is a gateway, not a
+ * second copy. Every document is keyed by the path the site has always used
+ * (`/exams/<file>.pdf`), so links, sitemap entries, tests and bookmarks do not
+ * change when the storage behind them does.
+ */
+const ARCHIVED_PDF_CDN = "https://cdn.jsdelivr.net/gh/blackstudy/blackstudy-pdfs@main/";
+
+const documentsByHref = new Map<string, ExamDocument>();
+for (const document of [...examDocuments, cbseExamDocument]) {
+  documentsByHref.set(document.href, document);
+}
+
+/** The pinned document served at this site path, if it is one of ours. */
+export function examDocumentForPath(path: string): ExamDocument | undefined {
+  return documentsByHref.get(path);
+}
+
+/** Lowercase hex SHA-256, the same encoding as the pins in data/exams.ts. */
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const source = await bytes.slice().buffer;
+  const digest = await crypto.subtle.digest("SHA-256", source);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Cloudflare's edge cache, present in a Worker and absent under `next dev`.
+ * Typed by hand because `CacheStorage.default` is a workers-only member that
+ * the DOM lib does not declare.
+ */
+type EdgeCache = {
+  match(url: string): Promise<Response | undefined>;
+  put(url: string, response: Response): Promise<void>;
+};
+const edgeCache: EdgeCache | undefined = (
+  globalThis as { caches?: { default?: EdgeCache } }
+).caches?.default;
+
+/**
+ * Fetch a pinned PDF from the archive and refuse anything that does not match
+ * its sha256. jsDelivr is treated as untrusted transport: bytes are verified
+ * when they enter the edge cache, never read from it unverified afterwards —
+ * the cache only ever holds what this function wrote.
+ *
+ * Returns null when the archive cannot answer or the bytes are wrong; callers
+ * turn that into a 404/502 rather than serving a PDF that is not the pinned
+ * one. A reader who gets bytes always gets the exact file the code promises.
+ */
+export async function readArchivedExamPdf(path: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const document = documentsByHref.get(path);
+  if (!document) return null;
+  const url = `${ARCHIVED_PDF_CDN}${document.archivePath}`;
+
+  try {
+    const cached = await edgeCache?.match(url);
+    if (cached) return new Uint8Array(await cached.arrayBuffer());
+  } catch {
+    // A cache that cannot answer is not an error; go to the origin.
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url);
+  } catch {
+    return null;
+  }
+  if (!response.ok) return null;
+
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if ((await sha256Hex(bytes)) !== document.sha256) return null;
+
+  try {
+    await edgeCache?.put(
+      url,
+      new Response(bytes, {
+        headers: {
+          "content-type": "application/pdf",
+          "cache-control": "public, max-age=31536000, immutable",
+        },
+      }),
+    );
+  } catch {
+    // Serving does not depend on the cache being writable.
+  }
+  return bytes;
+}
 
 /**
  * Static files live in `public/`, which a Worker cannot read from disk.
@@ -32,9 +122,10 @@ async function readPublicBytes(
   }
 }
 
-/** Read a PDF from `public/`. `%PDF-` at byte zero keeps an HTML error page
- *  from ever being embedded as a PDF resource. */
+/** Read a PDF from the archive (pinned exam documents) or `public/`. `%PDF-`
+ *  at byte zero keeps an HTML error page from ever being embedded as a PDF. */
 export async function readPublicAsset(path: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (documentsByHref.has(path)) return readArchivedExamPdf(path);
   const bytes = await readPublicBytes(path, "application/pdf");
   return bytes && isPdf(bytes) ? bytes : null;
 }
@@ -49,20 +140,19 @@ export async function readPublicImage(
   return mimeType ? { bytes, mimeType } : null;
 }
 
-/** Read any embeddable public file (PDF, PNG or JPEG). */
+/** Read any embeddable file: a pinned exam PDF from the archive, or a PNG/JPEG
+ *  preview from `public/`. */
 export async function readPublicFile(
   path: string,
 ): Promise<{ bytes: Uint8Array<ArrayBuffer>; mimeType: string } | null> {
-  const bytes = await readPublicBytes(path, "application/pdf, image/png, image/jpeg");
+  if (path.endsWith(".pdf")) {
+    const bytes = await readArchivedExamPdf(path);
+    return bytes ? { bytes, mimeType: "application/pdf" } : null;
+  }
+  const bytes = await readPublicBytes(path, "image/png, image/jpeg");
   if (!bytes) return null;
-  const mimeType = detectPublicFileMime(bytes);
+  const mimeType = detectImageMime(bytes);
   return mimeType ? { bytes, mimeType } : null;
-}
-
-/** Detect the public file types the MCP can embed. */
-export function detectPublicFileMime(bytes: Uint8Array): string | null {
-  if (isPdf(bytes)) return "application/pdf";
-  return detectImageMime(bytes);
 }
 
 /** `%PDF-` at byte zero. */

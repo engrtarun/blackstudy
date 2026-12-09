@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { purgeChanged } from "./lib/purge.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pdfRepo = resolve(root, process.env.PDF_REPO_PATH || "../blackstudy-cdn/blackstudy-pdfs");
@@ -219,6 +220,8 @@ if (dirty.stdout.trim()) {
   );
   run("git", ["push"], pdfRepo);
   console.log("pushed to blackstudy-pdfs");
+  // Readers get the new bytes (or a404 for a replaced file) now, not in 12h.
+  await purgeChanged("blackstudy-pdfs", staged);
 } else {
   console.log("repo already holds every file - skipping commit");
 }

@@ -38,11 +38,19 @@ export type ExamDocument = {
   kind?: ExamDocumentKind;
   title: string;
   href: string;
+  /**
+   * Path inside the blackstudy-pdfs repo — the single copy of these bytes.
+   * The site serves `/exams/<file>` through a gateway that fetches this path
+   * from jsDelivr and verifies it against `sha256` before a reader sees it.
+   * Without this field the file would live in `public/`, i.e. two copies.
+   */
+  archivePath: string;
   sha256: string;
   bytes: number;
   pages: number;
   source: string;
-  /** Where the PDF came from. The local copy exists so the viewer works
+  /** Where the PDF came from. The site serves the local copy through the
+   *  same-origin gateway (see lib/exam-documents.ts) so the viewer works
    *  without third-party CORS; this link credits the publisher. */
   sourceHref?: string;
   /** Paper code this document belongs to, e.g. "0322302" for DBMS. */
@@ -59,6 +67,7 @@ export const examDocuments: ExamDocument[] = [
     kind: "date-sheet",
     title: "BCA III Semester end-semester examinations, December 2026",
     href: "/exams/bca-iii-dec-2026.pdf",
+    archivePath: "exams/bca-iii-dec-2026.pdf",
     sha256: "9be6ff89a7dd5ca0daaf45639026bdea14fbdeb00250308fb93dd9da44243f0a",
     bytes: 861347,
     pages: 9,
@@ -71,6 +80,7 @@ export const examDocuments: ExamDocument[] = [
     paperCode: "0322302",
     title: "BCA III Semester DBMS question paper (0322302), 2026–27",
     href: "/exams/bca-iii-dbms-2026.pdf",
+    archivePath: "subjects/dbms/bca-iii-dbms-2026.pdf",
     sha256: "adf38e96a7ad238799c892075b6e63e60511e6240a41be3ee5df69917f820a89",
     bytes: 104569,
     pages: 2,
@@ -84,6 +94,7 @@ export const examDocuments: ExamDocument[] = [
     paperCode: "0322302",
     title: "BCA III Semester DBMS model answer key (0322302), 2026–27",
     href: "/exams/bca-iii-dbms-2026-answer-key.pdf",
+    archivePath: "subjects/dbms/bca-iii-dbms-2026-answer-key.pdf",
     sha256: "a239362ea2feccc022ccb91d5cf33294eafd560fc606858c138d2a8b6d9d7443",
     bytes: 325388,
     pages: 6,
@@ -152,6 +163,7 @@ export const cbseExamDocument: ExamDocument = {
   id: "cbse-xii-2027",
   title: "CBSE Class X and XII date sheet, 2027",
   href: "/exams/cbse-xii-2027.pdf",
+  archivePath: "exams/cbse-xii-2027.pdf",
   sha256: "ab43ed8514d9b9c75f028de1e41dd6b7f7c4fd6b4682fc84eede53203c6b56cf",
   bytes: 4700499,
   pages: 12,

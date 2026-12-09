@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { purgeChanged } from "./lib/purge.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const articlesRepo = resolve(
@@ -314,3 +315,5 @@ run(
 );
 run("git", ["push"], articlesRepo);
 console.log("pushed to blackstudy-articles");
+// Keep the CDN copy of changed (or removed) articles in step with GitHub.
+await purgeChanged("blackstudy-articles", staged);
