@@ -15,8 +15,8 @@ documented below and stays off until `VIDEO_DOWNLOAD_URL` is set.
 | Worker | `blackstudy` |
 | Pages project | `blackstudy` (`pages-proxy/`) |
 | D1 database | `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`) |
-| Deployed commit | `ebb9608` |
-| Last verified | 2026-12-02 |
+| Deployed commit | `59d6aab` |
+| Last verified | 2026-12-09 |
 
 The production database is migrated but intentionally not seeded. The catalog
 starts empty; content arrives through approved contributions or an explicit
