@@ -257,23 +257,41 @@ lets D1 lose the blobs entirely.
 | Archived (approved) | `blackstudy-pdfs` → jsDelivr, permanent | forever — jsDelivr keeps serving even if the repo deletes the file |
 | Rejected | deleted with the contribution row | never stored twice |
 
-**The archive step, in order — verification before deletion:**
+**The archive step, in order — verification before deletion.** Implemented by
+`scripts/archive-pdfs.mjs` (`bun run sync:pdfs`), which runs in the same
+scheduled workflow as the manifest export:
 
-1. Export writes `pdfs/<media-id>.pdf` into `blackstudy-pdfs` (decoded from
-   the blob), commits, pushes.
-2. Fetch the file back from the raw URL and compare SHA-256 with the blob.
-   Only a match counts as archived. A push that "succeeded" but does not
-   round-trip is exactly the failure that must not delete an original.
-3. Clear `data_base64` to `''` — **the row stays** (id, mime, filename,
-   size, checksum). Rows are records; only the bytes were staged.
-4. If verification fails, the blob stays and the next run retries. Nothing
-   is ever deleted on the strength of a successful exit code alone.
+1. Select approved contributions' PDFs whose blob is still in D1 (the same
+   approval bar the site uses; nothing pending or rejected ever appears).
+   Today that set is **empty** — the pipeline is idle until the first
+   approved contribution with a file — and an empty set exits 0 for free.
+2. Write `subjects/<subject-slug>/<kebab-name>.pdf` into `blackstudy-pdfs`,
+   committing and pushing. Naming follows that repo's README: kebab-case
+   ASCII, one folder per subject, no history rewrites. A collision with
+   different content gets a deterministic `-<sha8>` suffix rather than an
+   overwrite; a subjectless or non-PDF row is skipped with a warning and its
+   blob stays put.
+3. Fetch the file back from `raw.githubusercontent.com` and compare SHA-256
+   with the blob. Only a match counts as archived. A push that "succeeded"
+   but does not round-trip is exactly the failure that must not delete an
+   original.
+4. Clear `data_base64` to `''` **and set `url` to the jsDelivr path**, in one
+   UPDATE guarded by the exact byte length that was verified — if anything
+   rewrote the row between read and clear, the condition fails and the blob
+   survives. **The row stays** (id, mime, filename, size). Rows are records;
+   only the bytes were staged.
+5. If verification fails the blob stays, the run exits non-zero (CI shows it),
+   and the next run retries.
 
-**Serving stays derived, not stored** (rule 6 of section 5): the media route
-is the stable URL. Blob present → serve it (today's path, unchanged). Blob
-empty → 302 to `cdn.jsdelivr.net/gh/blackstudy/blackstudy-pdfs@main/pdfs/<id>.pdf`.
-No D1 column gains a CDN URL; the URL is a function of the id, so there is
-no second copy to drift.
+**Serving needed no new code.** The media route already implements the rule
+"blob empty → 302 to `url`" for externally-hosted files (it has, since the
+provider column existed) — the archive just points `url` at
+`cdn.jsdelivr.net/gh/blackstudy/blackstudy-pdfs@main/subjects/<slug>/<file>.pdf`.
+So `/api/media/<id>` stays the permanent link, every existing reference keeps
+working, and this lane shipped with **no route change, no migration and no
+deploy**. One honest consequence of a stored URL: if a file is later replaced
+by a renamed one (README rule 2), the old `url` still resolves — jsDelivr
+keeps serving deleted files — so links degrade to old content, never to 404.
 
 `resources.external_url` keeps pointing at `/api/media/<id>` — approvals,
 the manifest, the library and every existing link keep working without a
@@ -320,10 +338,13 @@ needs it, per section 10.
 
 1. ✅ Export script + `bun run sync:cdn` (manual)
 2. ✅ Scheduled sync in GitHub Actions (`.github/workflows/sync-cdn.yml`)
-3. Drift check in CI (`sync:cdn -- --check` on PRs that touch the script)
-4. `cdn_ref` pointer (section 6) — kills the 12 h `@main` cache lag
-5. On-approve dispatch (phase 3 above) — needs a PAT
-6. R2 for uploaded PDFs (requires a deploy — ask first)
+3. ✅ Article archive lane (`articles/*.md`, same export — section 3)
+4. ✅ PDF archive lane (`bun run sync:pdfs`, same workflow — section 7;
+   idle until the first approved contribution carries a file)
+5. Drift check in CI (`sync:cdn -- --check` on PRs that touch the script)
+6. `cdn_ref` pointer (section 6) — kills the 12 h `@main` cache lag
+7. On-approve dispatch (phase 3 above) — needs a PAT
+8. R2 for uploaded PDFs (requires a deploy — ask first)
 
 ---
 

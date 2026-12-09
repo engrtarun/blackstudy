@@ -5,10 +5,11 @@ name: Sync CDN
 # the readers' freshness guard falls back to D1 — this only decides how fast
 # the fast path comes back.
 #
-# The script itself is unchanged: CI is just another machine running
-# `bun run sync:cdn`. One implementation, no drift between local and CI.
-# When D1 and the repo already agree it exits 0 without committing, so a
-# schedule with nothing to do costs one runner spin-up and nothing else.
+# The scripts themselves are unchanged: CI is just another machine running
+# `bun run sync:cdn` and `bun run sync:pdfs`. One implementation, no drift
+# between local and CI. When D1 and the repos already agree they exit 0
+# without committing, so a schedule with nothing to do costs one runner
+# spin-up and nothing else.
 
 on:
   workflow_dispatch:
@@ -72,6 +73,12 @@ jobs:
       - name: Clone the CDN repo
         run: git clone git@github.com:blackstudy/blackstudy-resources.git ../blackstudy-cdn/blackstudy-resources
 
+      # Same key, second repo: archive-pdfs.mjs pushes approved contribution
+      # PDFs here. Path must match the script's default:
+      # resolve(root, "../blackstudy-cdn/blackstudy-pdfs").
+      - name: Clone the PDF repo
+        run: git clone git@github.com:blackstudy/blackstudy-pdfs.git ../blackstudy-cdn/blackstudy-pdfs
+
       # The commit identity is set per-repo on the maintainer's machine; the
       # runner has no git identity at all, and the sync's commit must read
       # "Black Study" — never the account that happens to own this repo.
@@ -85,3 +92,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun run sync:cdn
+
+      # Section 7 lane: approved contribution PDFs leave D1 for blackstudy-pdfs.
+      # The script clears a blob only after fetching the file back from GitHub
+      # and matching SHA-256, and exits non-zero if any verification fails, so
+      # a broken push shows up here rather than silently losing a file.
+      - name: Archive approved PDFs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun run sync:pdfs

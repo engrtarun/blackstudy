@@ -20,6 +20,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply blackstudy --remote",
     "db:seed:remote": "wrangler d1 execute blackstudy --remote --file=seed/seed.sql",
     "sync:cdn": "node scripts/export-cdn.mjs",
+    "sync:pdfs": "node scripts/archive-pdfs.mjs",
     "security:scan": "node scripts/security-scan.mjs",
     "security:audit": "bun audit",
     "security:verify": "bun run security:scan && bun run security:audit",
