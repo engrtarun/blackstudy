@@ -37,6 +37,11 @@ browser                fetched directly — 0 Worker requests, 0 D1 reads
 
 Contributions that stay `pending` or get `rejected` never leave D1.
 
+Published articles ride the same export lane into `articles/<slug>.md`. That
+lane is an **archive**: nothing on the site reads it back — it exists so that
+one approval in admin is durably saved to git. Only `status = 'published'`
+rows are exported, the same bar the site's own reader uses.
+
 ## 3. Export algorithm
 
 Runs against the working clone at `blackstudy-cdn/blackstudy-resources`.
@@ -46,6 +51,8 @@ Runs against the working clone at `blackstudy-cdn/blackstudy-resources`.
    ```sql
    SELECT * FROM subjects ORDER BY programme, semester, name;
    SELECT * FROM resources WHERE status = 'published' ORDER BY slug;
+   SELECT … FROM articles a JOIN users … LEFT JOIN subjects …
+     WHERE a.status = 'published' ORDER BY a.slug;
    ```
 
 2. **Group** resources by `subject_id`, attach to their subject.
@@ -55,10 +62,19 @@ Runs against the working clone at `blackstudy-cdn/blackstudy-resources`.
    (or whose subject is no longer exportable) is removed. **This is the only
    mechanism by which a deletion reaches the CDN** — without it, removed
    content stays live forever.
-6. **Validate**: `npm run validate`. On failure, stop. Nothing is committed,
-   nothing is pushed, D1 is untouched.
-7. **Index**: `npm run index`.
-8. **Commit and push only if** `git status --porcelain` is non-empty.
+6. **Write** `articles/<slug>.md` — YAML frontmatter (title, author, subject,
+   tags, cover, series, timestamps) plus the markdown body. Rendered only from
+   published rows; a slug that is not filename-safe fails the run rather than
+   writing a path into the repo.
+7. **Delete article orphans**: any `articles/*.md` whose slug is no longer
+   published is removed — unpublishing must reach the archive for the same
+   reason a subject deletion must reach the CDN.
+8. **Validate**: `npm run validate`. On failure, stop. Nothing is committed,
+   nothing is pushed, D1 is untouched. (The validator walks `subjects/` only;
+   the article lane's gate is the export itself — published-only, slug check,
+   orphan deletion.)
+9. **Index**: `npm run index`.
+10. **Commit and push only if** `git status --porcelain` is non-empty.
 
 ### Idempotency
 
@@ -69,6 +85,9 @@ otherwise every run dirties the working tree and creates empty commits.
   `max(subject.updated_at, max(resources.updated_at))`
 - No `generatedAt` wall-clock field anywhere.
 - Deterministic key order and sorting (already enforced by `build-index.mjs`).
+- Article files: frontmatter `updatedAt` is the row's `updated_at`, and the
+  body is line-ending normalised, so an unchanged article renders
+  byte-identical — no `generatedAt`, no wall clock.
 
 ### Freshness signal
 
