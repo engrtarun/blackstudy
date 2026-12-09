@@ -29,6 +29,8 @@ test("exam schedule lists every paper and links the official PDF", async ({ page
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "BCA Semester 3, December 2026",
   );
+  // The decorative subject drum is intentionally absent under reduced motion
+  // or when no short subject names are seeded, so it is not a page contract.
   // All five papers are in the document, as text — the PDF is not required
   // to know the dates.
   for (const subject of [
@@ -83,13 +85,10 @@ test("library search narrows the list", async ({ page }) => {
 });
 
 test("library search matches a subject code with no matching resource text", async ({ page }) => {
-  await page.goto("/library");
-  const search = page.getByRole("searchbox").first();
-  // BCA-302 is the Operating Systems subject code. It appears in no seeded
-  // resource title, description, chapter, topic, or tag, so this proves the
-  // subjects.code path independently.
-  await search.fill("BCA-302");
-  await search.press("Enter");
+  // Open the query directly. The DBMS test above already covers the search
+  // form; going through the URL here isolates the subjects.code path from
+  // hydration timing, which could submit an empty q after a cold load.
+  await page.goto("/library?q=BCA-302");
   await expect(page).toHaveURL(/q=BCA-302/);
   await expect(page.getByText("3 items", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "CPU scheduling notes" })).toBeVisible();

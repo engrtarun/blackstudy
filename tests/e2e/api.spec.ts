@@ -114,7 +114,9 @@ test("search groups subjects, resources and articles", async ({ request }) => {
 test("missing profile is not found and carries no personal data", async ({
   request,
 }) => {
-  const response = await request.get("/api/v1/profiles/__missing_user__");
+  // A syntactically valid username that no row owns, so the request reaches
+  // the profile lookup instead of stopping at format validation.
+  const response = await request.get("/api/v1/profiles/zz-missing-profile-9f3a");
   expect(response.status()).toBe(404);
 
   const text = await response.text();
@@ -123,6 +125,14 @@ test("missing profile is not found and carries no personal data", async ({
   for (const banned of ["email", "phone", "password", "session", "notifyEmail"]) {
     expect(text.toLowerCase()).not.toContain(banned);
   }
+});
+
+test("malformed profile username is a 400 envelope", async ({ request }) => {
+  const response = await request.get("/api/v1/profiles/__missing_user__");
+  expect(response.status()).toBe(400);
+
+  const body = await response.json();
+  expect(body.error.code).toBe("invalid_username");
 });
 
 test("OpenAPI is 3.1 and covers every implemented path", async ({ request }) => {
