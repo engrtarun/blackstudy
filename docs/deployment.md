@@ -32,8 +32,10 @@ other Worker.
 
 `pages-proxy/_worker.js` forwards requests to the Worker, rewrites a matching
 `Origin`/`Referer` so the Worker's same-origin guard accepts form posts, and
-passes cookies, redirects, and streaming bodies through. The Worker remains
-the backend that owns D1, secrets, and the OpenNext bundle.
+forwards the visitor's hostname in a private `x-blackstudy-public-host` header
+(the Worker would otherwise only see its own `workers.dev` host). It passes
+cookies, redirects, and streaming bodies through. The Worker remains the
+backend that owns D1, secrets, and the OpenNext bundle.
 
 Deploy the proxy after the Worker:
 

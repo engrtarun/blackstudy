@@ -117,11 +117,11 @@ Rules:
 - **Buttons**: 4px radius, 32/40/48px heights, sentence case. Primary is lime
   on ink. Outline is a hairline. No icon-only buttons without an accessible
   name.
-- **AI button (topbar)**: the old search launcher is an external link to
-  Duck.ai, labelled "Vedixa AI", always visible — at every width and scroll
-  position (it used to hide behind the compact search field on phones, which
-  made it vanish on scroll; the compact field yields instead, narrower from
-  `w-28` up). A port of the reference glass-button preview: a frosted pill
+- **AI button (topbar)**: the old search launcher now opens `/subscription`,
+  labelled "Vedixa AI", always visible — at every width and scroll position
+  (it used to hide behind the compact search field on phones, which made it
+  vanish on scroll; the compact field yields instead, narrower from `w-28`
+  up). A port of the reference glass-button preview: a frosted pill
   (`blur(19px) saturate(1.55)` via Tailwind utilities — handwritten
   `backdrop-filter` is dropped by the CSS pipeline) with baked colour
   washes, a sheen and five colour orbs orbiting behind it — Indian flag
@@ -129,9 +129,9 @@ Rules:
   glows are scaled to ~40% of the preview so orb + glow stay inside the 56px
   bar, clear of the wordmark and "Share a link"; `prefers-reduced-motion`
   freezes the orbs at their spread ring. Text label always shown (the
-  reference's whole point is text on moving colour), no icon. Opens in a
-  new tab per the links rule; the search dialog and its `/` shortcut stay
-  mounted, visually hidden, and the More menu keeps a visible search row.
+  reference's whole point is text on moving colour), no icon. It stays in
+  the same tab, and the search dialog and its `/` shortcut stay mounted,
+  visually hidden, with a visible search row in the More menu.
 - **Rise cells**: square hairline cells for icon-only links and controls
   (footer socials, mobile menu). On hover a fill rises from the bottom edge
   over 200ms and the icon flips to ink; cells in a row share one hairline box.
@@ -231,6 +231,127 @@ Rules:
   Saves slot. A Collab tab joins the registry when co-authored articles have
   a data source.
 
+- **Subscription page (`/subscription`)**: a standalone plan-selection window
+  built from the plan-select reference, not a normal site page. The site rail,
+  topbar, footer, mobile tab bar and their padding are all skipped on this
+  route. Reference 01's frame is literal: a thin strip of 18px-blurred portrait
+  runs around the top/left/right of a top-rounded window (8–16px gaps), and the
+  window's bottom runs off-screen. Inside that window the vintage portrait is
+  fixed (T9EditorLIT's background-video pattern) as a full-bleed cover: the PC
+  frame fills landscape screens (PC: `moody-vintage-pc.webp`, 1920x1080) and the
+  tall frame fills phones (mobile: `moody-vintage-mobile.webp`, 900x1600),
+  switching on viewport aspect ratio rather than width and cropped only as far
+  as the aspect demands, so the head, face and lighter stay in view with mild
+  vintage grading and a light readability gradient; the face stays clear and
+  never moves. There is no blurred letterbox: the photo fills the window. The
+  portrait owns the whole first screen: the `Select a
+  [wordmark] plan.` heading (the navbar mark set inline in the serif line), a
+  13px supporting line and the billing switch sit bottom-centre at the fold,
+  and the cards wait below the fold. A pair of soft scroll chevrons drawn in
+  code sits centred directly under the billing switch in normal flow, so it
+  lands in the right place on every screen, and breathes downward in a visible
+  loop as the only scroll cue; it hides below 740px-tall viewports so it never
+  crowds the copy. The cards are
+  not wrapped in an inner sheet; they sit directly on the portrait and
+  scroll up over the face. They use reference 02's neutral
+  `#0d0d0d` at 58–72% opacity with `backdrop-blur`, so the photo shows between
+  and through them while prices stay readable. A fixed X close button top-right
+  returns to the referring page (same-origin previous entry or referrer) and
+  falls back to `/` on a direct visit. The statutory smoking warning
+  (English / Hindi / Tamil) is pinned to the window's bottom-right corner as
+  plain amber text with a dark shadow: right-aligned, small (a `clamp()` that
+  tracks the viewport but stays 8.5–11px), no card, chip, dot or close button
+  and no corner watermark. One line shows at a time on a slow GSAP crossfade
+  loop; reduced motion stacks all three statically.
+  A two-state Yearly / Monthly control
+  (`aria-pressed`, yearly shows the 30% saving; Monthly is the default) feeds
+  five 10px-radius cards: Free, Ultra, Pro, Max, Vedixa Unlock. The Vedixa card
+  is the only lime-bordered one and carries a translucent dark-to-green
+  gradient. Each card shows its hard quotas first (articles/24h, Vedixa
+  messages, images, video, T9 cloud/RAM), then a lime-check feature list and one
+  full-width pill action; Ultra/Pro carry a yellow verified check, Max/Vedixa a
+  blue one. Pro adds Creator MCP, Max adds Developer MCP plus Vedixa Basic in
+  the T9 apps, and Vedixa Unlock adds T9 Basic plus 2000 GB cloud and 20 GB T9
+  RAM. Pill CTAs are allowed on this page only, because the reference cards are
+  pill-shaped; the Vedixa action is the animated `AiButton` glass pill from the
+  topbar, sized to match the 44px card CTAs. The grid is 3+2 from 640px (last
+  two centred), 2-up on smaller phones with the last card spanning the row. GSAP
+  runs one stagger entrance — the headline enters in three distinct moves:
+  `Select a` rises on transform, the wordmark focuses in from an 8px blur,
+  `plan.` wipes up under a clip-path mask, staggered 0 / 0.1 / 0.2s in the
+  same 600–700ms power-out family so it reads as one composed title — plus
+  the chevron loop and the warning crossfade; everything is static under
+  `prefers-reduced-motion`. Prices are 199 / 499 /
+  999 / 1,999,
+  anchored to
+  India AI plans; paid actions open a prefilled email until billing exists, and
+  the footer's Articles link is replaced by Subscription.
+
+- **Password gate for Google-only accounts (`/start`)**: the same standalone
+  window as `/subscription`, used as a gate rather than an optional nudge.
+  A session whose `passwordHash` is null (Google created it) is redirected here
+  by the OAuth callback and by every member page that requires an account;
+  setting a password is the only way through, and the only exit is sign-out.
+  The window frame and desktop bottom-anchored column are shared with
+  `/subscription`. Landscape keeps the older wide 16:9 `patric-pc.webp`
+  portrait behind the card — the framing the user approved, with the room,
+  lamp and raised hand around the column. Portrait screens use the newer
+  logo-free portrait (`result_0.png`, the 4x edit of the Gemini frame) as one
+  tall 1530x1750 crop: the top is cut 40px below the old head line so the
+  dark ceiling band is gone, the face and raised right hand grow slightly,
+  and the crop runs full width to the window's bottom edge so the torso
+  continues behind the card and there is no black gap under it. It is
+  exported at 2295x2625 (1.5x) so the background stays sharp on retina
+  phones; there is no CSS brightness/contrast filter on it. The 55% focal
+  column and the `stage / 0.875` height measurement (and its
+  `ResizeObserver`) are gone, because the tall crop already carries the
+  subject down the full window. The card is 72% ink with a backdrop blur —
+  the same translucent-card language as `/subscription` — so the torso shows
+  through it instead of a black slab, and the bottom wash is a light vignette
+  (32% max) that seats the edge rather than a blackout. The card never covers
+  the face at widths from 320 to 412px, and the page does not scroll at those
+  sizes. The photo above the card stays untouched.
+  Screens 340px and narrower get a tighter card (smaller padding, 21px
+  heading, 40px field and action, no footer line). The card holds the heading,
+  the signed-in address, a single password field with a Show/Hide toggle and a
+  `10+ characters` hint, the four-segment strength meter, a two-by-two checklist
+  of the hints that lift it, one lime action and the "signing out other
+  devices" line. The checklist shares one fixed-height slot with the Google
+  backup note ("Google works without one. A password adds a backup way in."):
+  the note shows first, and focusing or typing in the field — or a server
+  error — fades it out and slides the checklist into the same cell, so the
+  card height does not change on the swap. Reduced motion swaps the two
+  instantly. It is 420px on phones and widens in steps
+  (460 / 540 / 600px) so the desktop card can keep the long security phrase on
+  a single line; the wide sizes sit on the chest, below the mouth. The hidden
+  confirm field mirrors the visible one and the existing `changeUserPassword`
+  action does the write. The heading alternates every 3s between "Add a
+  password?" and "Hackers can't easily access BlackStudy." with "Hackers" in
+  red; both phrases share one grid cell, so the taller one sets the height and
+  the form never shifts (two lines on a phone, one on the wide card), and
+  reduced motion keeps the first phrase. A four-segment strength bar under the
+  field labels the password Weak / Okay / Good / Strong from the same policy
+  the action enforces. The music control is one floating notch pill,
+  top-centre 3-4px from the screen edge inside its own soft blur halo: note
+  tile, `Music off/on` label, a four-bar waveform that animates only while
+  audio actually plays, and a speaker toggle (`aria-pressed`). The pill is
+  `bg-ink/70` with `backdrop-blur-2xl` and a soft lime glow; it sizes fluidly
+  (216-252px wide, 40-42px tall), drops in once with a blur, then sways 3px
+  across and 1px down over 5.5s while the taller halo breathes behind it — the
+  screen gap stays 3-4px and the halo is free to spill over the window frame.
+  This is the one intentional "phone notch" element, not a bar inside the
+  frame. Sign-out keeps `/subscription`'s fixed top-right X, so the pill stays
+  playback-only. That is a bounded exception to the translucent-card rule
+  already granted to `/subscription`.
+  Audio never autoplays with sound; the first tap unlocks `play()` inside the
+  gesture, fades to 0.45 over 600ms, loops the 56s mono track, pauses on
+  `visibilitychange`, and stops on mute, sign-out and unmount. The drift and
+  waveform both stop under `prefers-reduced-motion`.
+
+- **Write editor cover gallery (`/write`)**: the cover section manages 1–3 covers per article (`ArticleCoverManager`, `src/components/forms/article-cover-manager.tsx`, backed by `articles.cover_gallery_json` from `migrations/0019_article_cover_gallery.sql` and `src/lib/cover-gallery.ts`). Cover 1 is the hero (article header, card tint, share preview) and covers 2–3 join it as a swipeable gallery (`ArticleCoverGallery`), so the editor mirrors the reader exactly. Each slot carries its own URL, credit, fill/fit mode, 100–180% zoom, and a tap-to-set focal point shown as a lime crosshair; ordering is explicit (`Make primary`, move up/down). Paste is first-class: a clipboard image (Windows Ctrl/Cmd+V or Android Gboard) lands in the first empty slot, an image URL fills it as text, and drag-drop does the same. The editor posts `coverGalleryJson` next to the legacy `coverImageUrl`, so older single-cover rows keep working untouched.
+- **Notion-style blocks & post chime**: the body toolbar inserts `:::callout` (note/tip/warn tone), `:::toggle` spoiler blocks, and a GFM/Notion to-do checklist (`- [ ]` / `- [x]`, rendered as native disabled checkboxes tinted with the article accent and struck through once done) — all parsed by `markdownToTiptapDoc` and rendered by `TiptapRenderer` — and the Schedule/Publish buttons unlock Web Audio then queue a Facebook-style two-note chime (`src/lib/sound-effects.ts`) that plays on the destination article page (`ArticleMotionLayer`); a failed submit clears the queued tone.
+- **Embeds, marks & inline TOC (`/write`)**: a body line that is exactly a YouTube/Vimeo URL becomes a responsive 16:9 `video` block (`youtube-nocookie.com` and `player.vimeo.com` only — `sanitizeVideoSrc` re-whitelists the src at parse, sanitize and render time, so no raw iframe src is ever trusted; CSP `frame-src` lists both hosts). Any other bare URL line becomes a `bookmark` card (favicon-less: accent icon, host + path, opens in a new tab with `nofollow`). `:::toc` inserts an inline "In this article" nav built from the same deterministic headings as the sidebar TOC. Inline marks: `~~strikethrough~~` (`<del>`, muted) and `==highlight==` (`<mark>` tinted 22% of the article accent), both in the toolbar next to Bold/Italic. The parser gained a progress guarantee — an unknown `:::marker` or a rejected image URL line is skipped instead of spinning, fixing a pre-existing event-loop hang in `markdownToTiptapDoc` that autosave/publish both run through.
+
 ## Links
 
 - Internal links use `next/link` and stay in the same tab.
@@ -306,11 +427,23 @@ The voice sheet, reading level, and before/after examples live in
 
 - **Reading is open; posting requires an ID**: viewing notes, papers, search, articles, reviews, and comment threads never requires login. Posting reviews (`reviews`), article comments, or thread replies (`comments`) requires a signed-in user session.
 - **Reply and Report only**: discussions on `/articles/[slug]`, `/reviews`, and `/library/[slug]` use Reddit-style collapsible nested thread trunks with circular DPs, `@username`, `VerifiedBadge`, `OP`/`Verified` pills, and timestamps, but deliberately omit likes, dislikes, upvotes, and downvotes.
-- **Article action pills**: published articles include compact pill controls (`ArticleActionPills`) for `Comments` (count linking to `#discussion`), `Repost` (saved to `article_reposts` and shown under the creator's `Reposts` tab), `Share` (native share / copy permalink), and `Save` (saved locally without login into `/bookmarks`).
+- **Article action pills & collaborative reading skin (`/articles/[slug]`)**: published articles include compact pill controls (`ArticleActionPills`) for `Comments` (count linking to `#discussion`), `Repost` (opens an X-style portaled menu offering `Repost` / `Undo repost` and `Quote`, with a native `<dialog>` composer saving up to 280-char commentary onto `article_reposts.quote_note` displayed cleanly above quoted guides inside the creator `Reposts` tab), `Share` (native share / copy permalink), and `Save` (saved locally without login into `/bookmarks`). Article tags inside `/articles/[slug]` render flat YouTube-style borderless inline hashtags styled in `Plus Jakarta Sans` (`--font-tag-sans`, capped to 5), `@mentions` in article bodies/comments are capped at 10, and multi-author guides (`1` lead author + up to `4` co-authors = max `5` contributors in `article_collaborators`) render YouTube-style stacked overlapping circular DPs (`ArticleCollaboratorsByline` + expandable collaborator popover), feed each co-author's profile `Collab` tab (`/u/[username]?tab=collab`), and propagate cover-derived background (`background`), cover-tinted sidebar ink (`sidebarBackground` + active accent icon), vibrant +20% boosted cover-matched footer wordmark gradients (`wordmarkTop` >= 7.2:1 / `wordmarkMid` / `wordmarkBot` + matching `drop-shadow` glow preserving the classic glowing fade without `clipPath` cropping), and WCAG-safe accents (`article-theme.ts` olive/magenta saturation guardrails) across the full `/articles/[slug]` `<main>` canvas, left desktop `SiteSidebar`, and flush bottom `SiteFooter` (`pb-0`) via `:has(#article-page-root)` (while `Topbar` and `BottomTabBar` keep dark chrome), paired with a visible `z-20` `pointer-events-none` finger/pointer water-ripple canvas + GSAP `ScrollTrigger` prose/cover/table/card choreography (`ArticleMotionLayer`, idle-sleeping when untouched and disabled under `prefers-reduced-motion`).
 - **Verified account perks**: accounts with `verifiedBadge = 1` rank first in search results (`/api/search`, `listArticles`, creator search), reviews, and top-level discussion comments, display `VerifiedBadge`, publish articles directly without holding in the first-article moderation queue, and receive higher hourly write quotas.
 - **Error & missing routes**: `(site)/error.tsx`, `(site)/not-found.tsx`, and `app/not-found.tsx` render a full-screen `ErrorRobotScreen` (`fixed inset-0 z-[70]`, `data-error-screen="true"` hiding background chrome) pairing `Try again` and `Go home` (`/`) controls with `GlassShatterCanvas` (dual desktop/mobile break patterns) and shoulder-locked ceramic mini-bot animation (static settled state under `prefers-reduced-motion`).
 - **Phone-only bottom floating pill (`BottomTabBar`, `< 1024px`)**: renders a floating frosted dock (`px-4`, `h-[60px]`, `max-w-[440px]`, ~92% phone viewport width matching Pixel/Instagram proportions: 414x60px on 449px width, 18px bottom inset) carrying the 5 primary tabs (`Home`, `Library`, `Articles`, `Exams`, `Profile [DP]`) with the same Lucide SVG family (`Home`, `LibraryBig`, `FileText`, `CalendarDays`, `User`/DP) as the desktop rail, an optimistic-tap GPU-accelerated `w-1/5` moving `<ul>` carrier (`translate3d`, fast smooth `260ms cubic-bezier(0.22, 1, 0.36, 1)`) holding the `84px` `2.mp4` conical spotlight polygon (`clip-path: polygon(30% 0, 70% 0, 100% 100%, 0% 100%)`) + `34px × 4px` top glowing lime indicator bar (`.bs-dock-spotlight-track` + `.bs-dock-spotlight-beam` + `.bs-dock-icon-active` bounce), live signed-in avatar DP + unread indicator, tap-to-top, and `sr-only` accessibility labels; `<MobileMenu />` opens cleanly from the mobile `Topbar` hamburger trigger while desktop (`lg+`) keeps its left icon rail unchanged.
 - **Isolated Developer & Reference Portal (`/developer`, `/docs`, `/api-docs`)**: `/developer` (with `/devloper` redirect), `/docs`, and `/api-docs` bypass BlackStudy's sidebar, topbar, lime theme, and editorial typography (`SiteFrame` renders `PortalShell` edge-to-edge under `.portal-universe`). They keep the BlackStudy name (paired with `Developers`, `Reference`, or `API v1` badges) inside a separate dark-carbon + orange palette (`#0A0A0B` / `#0E0E10` / `#F36712` / `#EDEDEF`) and scoped `next/font/google` families (`Archivo` + `Geist` + `JetBrains_Mono`), featuring `ProtocolMeshCanvas`, measured `ResizeObserver` sliding tier tabs, 4-stage live `POST /mcp` request tracer + `GET /api/v1/*` runner, downloadable `blackstudy-catalog` skill (`/api/v1/skills`), giant orange clipped `BLACKSTUDY` footer wordmark, and MDN-organized `/docs` with interactive `MdnDomainInspector`, animated TOC bar, and mobile-first cards + desktop tables (snappy `150–250ms` ease-out & tactile `scale(0.97)` press physics, all disabled cleanly under `prefers-reduced-motion`). Meanwhile main footer keeps a giant lime `BLACKSTUDY` wordmark and omits `/admin` public links (security stays enforced server-side by `getAdminSession()` + `assertSameOrigin()`).
+- **Rotating partner perspectives (`PartnerQuotesSection`)**: sits directly above `What students say` (`Student reviews`) on `/` (`src/components/partner-quotes-section.tsx`). Cycles cleanly every 3.8s via `IntersectionObserver` + `gsap.delayedCall` starting with **Harshit Sharma** (`AI Innovation Partner`, `public/avatars/harshit-sharma.jpg`, `#A855F7` violet ring + `#C8F169` lime highlight on `intelligent.`) and then **Aanchal Uttmani** (`Creative Experience Lead`, `public/avatars/aanchal-uttmani.jpg`, `#38BDF8` aqua ring + `#C8F169` lime highlight on `attention` before `. It earns it.`), framed with tight mobile spacing (`py-7 sm:py-12`), open borderless right-DP lockup (`50px`/`54px`), zero progress bar UI, full-section feathered cursor glow, decoupled `scrub` depth across scroll, 3D `gsap.quickTo` tilt, mobile swipe switching, and static reduced-motion fallback.
+- **Founder manifesto quote (`FounderQuoteSection`)**: sits right after the homepage `Share your study material` block above `SubjectFocusScroller` (`src/components/founder-quote-section.tsx`). Renders `"Nothing is new, everything is a combination of two or more things."` with pure `gsap` + `ScrollTrigger` (`gsap.context` + `gsap.matchMedia`, reset-replay on scroll entry): every word enters with 3D `rotationX` / `scale` / `skewY` spring and luminance flash (`#A8A7A0` slate -> `#F1F0E8` warm ivory), dual plates (`#E86A28` sunlit terracotta + `#C8F169` electric lime) collide onto `combination` releasing four micro-sparks + SVG stroke-drawn twin arcs, and an ongoing offscreen-paused ~3s rhythmic reading wave + hover/tap bounce keep every word kinetic. Below the quote sits an open borderless lockup (`Tarun Dilwal` / `Founder & Creative Director`) with the `50px`/`54px` portrait DP (`public/avatars/tarun-dilwal.jpg`) anchored on the **right** inside a pulsing terracotta ring (static immediate fallback under `prefers-reduced-motion`).
+
+## Creator MCP
+
+- **One identity source**: `src/lib/brand.ts` holds the founder (`Tarun Dilwal`, `Founder & Creative Director`, `"Nothing is new, everything is a combination of two or more things."`), `Vedixa AI`, and the two creative leads (`Harshit Sharma`, `AI Innovation Partner`; `Aanchal Uttmani`, `Creative Experience Lead`) with their exact homepage quotes. The homepage, JSON-LD, `get_studio_identity` and `get_setup_guide` all read from it, so an AI cannot quote a different founder or role.
+- **Logo**: a lime `#C8F169` rounded-square tile with a near-black `#0B0D0C` open-book glyph and a `#245C4A` sage page/edge. `public/creator-mcp/blackstudy-icon-512.png` is the primary `logo_uri` and first `serverInfo.icons` entry; `256`, `128` and `64` PNGs cover smaller connector surfaces; the SVG is secondary because some clients do not rasterise SVG. Provider-specific setup may still require uploading the icon in Google Connected Console or ChatGPT app settings; MCP metadata alone does not guarantee the client tile changes.
+- **Two servers, one URL shape**: public read-only `/mcp` (catalog) and authenticated `/mcp/creator` (writes + catalog). The creator server advertises OAuth 2.1 + PKCE with DCR, `WWW-Authenticate: … resource_metadata` on 401, RFC 9207 `iss`, and loopback redirects with variable ports for CLI clients. The access token is the only authority; the request never names a user.
+- **File submissions, not link-only**: `upload_study_file` accepts base64 PDF/JPG/PNG/WebP (PDF ≤ 1 MiB in D1; images ≤ 1 MiB, or 5 MiB with a CDN), `submit_study_material` writes a `pending` contribution with `source = mcp`, and `get_submission` returns `resource_link` blocks. Approval in `/admin/contributions` publishes the paper and inserts the paired `paper_solutions` row. Nothing is public before that approval.
+- **Full profile editing, without account-takeover levers**: `get_my_profile` returns the whole self-view (public fields, own email/phone, counts, views, followers), `update_my_profile` edits display name, @username, bio, location, website, GitHub/LinkedIn/Instagram/YouTube/X, custom links and avatar with partial semantics (omitted keeps, empty clears, `customLinks: []` clears), and `upload_my_avatar` stores a base64 JPG/PNG/WebP and sets the DP in one call. Email and phone stay read-only through MCP: changing a login identifier needs a verified inbox flow, which a bearer token must not bypass. Username changes run the same reserved-word, regex and uniqueness checks as the web editor.
+- **Deliberate refusals**: no server-side URL import (SSRF and copyright), no PDF text extraction in the Worker (CPU/memory and rights), no AI comments/replies, no media deletion. Base64 upload plus a human review is the supported path; the AI is told to refuse paid textbook PDFs and scans it has no right to share.
+- **Honest client matrix**: Gemini, ChatGPT, Claude and Grok expose native custom MCP connectors. GitHub Copilot (VS Code), Qwen Code, Kimi Code and Mistral Vibe are MCP clients, not hosted connectors. DeepSeek, Microsoft 365 Copilot (outside Copilot Studio) and Arena AI have no native MCP host, so the setup page labels them as a bridge. Verified against vendor docs on 2026-12-08; plan and region gates are stated next to the steps instead of being hidden.
 
 ## Accessibility
 

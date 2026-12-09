@@ -15,6 +15,30 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   BlackStudy.
 - Keep generated scratch out of git (`__pycache__/`, `*.pyc` are ignored).
 
+## Shared Agent Skills: TODO and Timebox
+
+`todo-tracker` and `timeboxed-work` are **not copied into this repo**. They live
+in the global OpenCode vault and are already enabled. If a fresh agent does not
+see them in its `skill` tool, lease them for that agent:
+
+```powershell
+bun "C:\Users\pocot\.opencode\vault\wh.ts" on todo-tracker --owner <agent-name>
+bun "C:\Users\pocot\.opencode\vault\wh.ts" on timeboxed-work --owner <agent-name>
+```
+
+- **todo-tracker** — `C:\Users\pocot\.opencode\vault\items\skill\todo-tracker\SKILL.md`
+  Reads and writes `TODO.md` in the repo root (already exists, gitignored).
+  Script: `...\scripts\todo.ps1 add high "item"`, `done "item"`, `summary`.
+- **timeboxed-work** — `C:\Users\pocot\.opencode\vault\packs\timeboxed-work\skills\timeboxed-work\SKILL.md`
+  Scripts: `...\scripts\timebox.ps1` and `...\scripts\run_with_deadline.ps1`.
+  State: `%TEMP%\opencode\timebox\<id>\state.json`.
+  Every agent/session must use its own `--id` (for example
+  `--id blackstudy-<agent>`) and its own `state_file`; never reuse another
+  agent's timer.
+
+Use the bundled PowerShell ports for both skills; do not add Python just for
+them. `TODO.md` is shared, so read it before adding and keep entries dated.
+
 ## Production constraints
 
 - **Production budget: ₹0.** Do not add paid services, paid plans, paid SMS/email

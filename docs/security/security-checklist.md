@@ -57,7 +57,7 @@ Then fill `change-review-template.md`. No merge with open Critical/High.
 | --- | --- | --- | --- |
 | SEC-4.1 | Critical | Every query is parameterized; no string-built SQL from input. | Grep `sql.raw`, template literals in queries; DAL review. |
 | SEC-4.2 | Medium | Public URLs use random/UUID-backed slugs, not sequential IDs. | Inspect `resources.slug` and route params. |
-| SEC-4.3 | High | No file uploads in v1. If added: server-side type/size checks, private storage, signed URLs, renamed files. | Feature audit; threat model. |
+| SEC-4.3 | High | Uploads are type/size checked by magic bytes, capped (PDF 1 MiB; image 1 MiB in D1 or 5 MiB on the CDN), rate-limited, reviewed before publication and served with `nosniff` + `Content-Disposition`; the server never fetches a user-supplied URL. | `src/lib/media-storage.ts`, `/api/media/[id]`, MCP `upload_study_file`. |
 | SEC-4.4 | Medium | Least-privilege Cloudflare token; separate preview/prod D1 databases. | Deployment guide; token permissions. |
 | SEC-4.5 | Medium | Backups/exports exist and restore steps are documented. | `wrangler d1 export` runbook; test restore date. |
 | SEC-4.6 | Medium | Rate-limit and IP-hash rows are pruned; raw IPs are never stored. | Inspect `rate_limits`; retention note. |
@@ -125,18 +125,34 @@ Then fill `change-review-template.md`. No merge with open Critical/High.
 | ID | Sev | Rule | How to verify |
 | --- | --- | --- | --- |
 | SEC-10.1 | Medium | Privacy and terms pages linked in the footer; explain what is collected and why. | `/privacy`, footer. |
-| SEC-10.2 | Medium | Data minimisation: no email required, no raw IP, no analytics by default. | Schema + forms. |
-| SEC-10.3 | Medium | Retention/deletion: hidden reviews/contributions can be purged; IP hash rows pruned. | Admin purge action + cron/runbook. |
+| SEC-10.2 | Medium | Data minimisation: email only for accounts/alerts, no raw IP, no analytics by default. | Schema + forms. |
+| SEC-10.3 | Medium | Retention/deletion: hidden reviews/contributions can be purged; IP hash rows pruned; users can permanently delete their own account from Account & Password (username + password/acknowledgement; cascades content, anonymises reviews). | Admin purge action + cron/runbook; account deletion in `deleteUserAccount`. |
 | SEC-10.4 | Low | Under-18 note in privacy; no targeted ads or tracking. | `/privacy`. |
 
-## 11. Not applicable in v1 (re-check before adding)
+## 11. Visitor authentication (added 2026-12-07)
+
+| ID | Sev | Rule | How to verify |
+| --- | --- | --- | --- |
+| SEC-11.1 | High | Passwords are PBKDF2-SHA256 (100k), at least 8 characters, never logged. | `src/lib/auth.ts`; profile action. |
+| SEC-11.2 | High | Sessions are server-side; cookie is HttpOnly/SameSite=Lax/Secure; D1 stores only `sha256(token)`; expiry is enforced. | `user_sessions`, `getCurrentUser`. |
+| SEC-11.3 | High | Signup requires a 6-digit Gmail OTP: hashed, 10-minute TTL, 5 attempts, 60-second resend cooldown, atomic counters. | `signup_challenges`, `user-auth.ts`. |
+| SEC-11.4 | High | Google OAuth uses PKCE + state; only `email_verified` Gmail accounts; ambiguous Gmail matches refuse auto-link. | `api/auth/google/*`, `google-oauth.ts`. |
+| SEC-11.5 | High | Post-login redirects use `sanitizeNextPath`; reject external, `//`, `/\`, control characters and encoded separators. | `src/lib/next-path.ts`, `tests/unit/next-path.test.ts`. |
+| SEC-11.6 | High | Account email is a login identifier and stays frozen in the profile until a verified change flow ships. | `updateProfile`; profile form `readOnly`. |
+| SEC-11.7 | Medium | Login/signup/OTP limits key on IP + account/challenge, so one campus NAT cannot lock everyone out. | `rateLimit` call sites. |
+| SEC-11.8 | Medium | Turnstile fails closed for a missing token in production; service outages keep the honeypot + rate-limit fallback. | `verifyTurnstile`. |
+| SEC-11.9 | Medium | Password change revokes every other session. | `changeUserPassword`, `revokeOtherUserSessions`. |
+| SEC-11.10 | Medium | Phone numbers are identifiers, not verified identities; UI/docs say so. | `docs/security/phone-verification.md`. |
+| SEC-11.11 | High | Password reset is a Gmail OTP: 15-minute hashed code, 5 attempts, one live challenge per email, generic response for unknown addresses, all sessions revoked on success. | `password_reset_challenges`, `src/lib/actions/password-reset.ts`. |
+| SEC-11.12 | High | Diary pages, writes, export, and Creator MCP tools filter by authenticated owner ID; public MCP never exposes diary rows. | `src/lib/actions/diary.ts`, `/diary`, `/diary/export`, `src/lib/mcp/creator-tools.ts`. |
+| SEC-11.13 | High | Diary sharing defaults off, changes only through same-origin owner action, and is checked before every MCP read/write; off-state returns no diary content. | `diary_ai_sharing`, `/settings/ai-access`, Creator MCP diary handlers. |
+
+## 12. Not applicable in v1 (re-check before adding)
 
 | Area | Why N/A |
 | --- | --- |
-| Login, OTP, password reset, OAuth | No visitor accounts. Only the admin password. |
 | Payments | No paid features, no checkout. |
-| AI features | No model calls, no user prompts sent anywhere. |
-| File uploads | Links only; no R2 bucket, no malware surface. |
+| External AI processing | No background AI/model calls; diary text reaches a connected MCP provider only while the owner enables the explicit sharing switch and asks for a diary action. |
 | Mobile app | Web only. |
 
 ---
@@ -144,6 +160,8 @@ Then fill `change-review-template.md`. No merge with open Critical/High.
 ## Release blockers
 
 - Any open **Critical** or **High**.
+- Open High auth findings in `docs/security/auth-logic-bug-list.md` (currently AUTH-01/02/03 are partial).
+- Missing a Gmail OTP password-reset flow (AUTH-03) before inviting password-only users at scale.
 - Missing Turnstile keys in production.
 - Missing `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, or `RATE_LIMIT_SALT`.
 - `bun run verify` failing.
