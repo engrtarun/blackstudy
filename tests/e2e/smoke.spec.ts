@@ -47,6 +47,32 @@ test("exam schedule lists every paper and links the official PDF", async ({ page
   await expect(page.getByRole("link", { name: /Add all papers to your calendar/ })).toBeVisible();
 });
 
+test("BCA exam tab carries the DBMS question paper and answer key", async ({ page, context }) => {
+  await page.goto("/");
+  const origin = new URL(page.url()).origin;
+  await context.addCookies([
+    {
+      name: "blackstudy.course.v1",
+      value: "bca",
+      url: origin,
+      sameSite: "Lax",
+    },
+  ]);
+
+  await page.goto("/exams");
+  await page.getByRole("button", { name: "Question paper" }).click();
+  await expect(page.getByRole("link", { name: /Download \(\d+ KB\)/ })).toHaveAttribute(
+    "href",
+    "/exams/bca-iii-dbms-2026.pdf",
+  );
+
+  await page.getByRole("button", { name: "Answer key" }).click();
+  await expect(page.getByRole("link", { name: /Download \(\d+ KB\)/ })).toHaveAttribute(
+    "href",
+    "/exams/bca-iii-dbms-2026-answer-key.pdf",
+  );
+});
+
 test("library search narrows the list", async ({ page }) => {
   await page.goto("/library");
   const search = page.getByRole("searchbox").first();

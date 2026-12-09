@@ -257,7 +257,7 @@ test("modern MCP server/discover returns versions and cache hints", async ({
   ).toBe("blackstudy");
 });
 
-test("modern MCP tools/list exposes fifteen read-only tools", async ({ request }) => {
+test("modern MCP tools/list exposes eighteen read-only tools", async ({ request }) => {
   const response = await request.post("/mcp", {
     headers: modernHeaders("tools/list"),
     data: {
@@ -270,7 +270,7 @@ test("modern MCP tools/list exposes fifteen read-only tools", async ({ request }
   expect(response.status()).toBe(200);
 
   const body = await response.json();
-  expect(body.result.tools).toHaveLength(15);
+  expect(body.result.tools).toHaveLength(18);
   for (const tool of body.result.tools) {
     expect(tool.name).toBeTruthy();
     expect(tool.inputSchema.type).toBe("object");
@@ -278,6 +278,184 @@ test("modern MCP tools/list exposes fifteen read-only tools", async ({ request }
   }
   expect(body.result.ttlMs).toBeGreaterThan(0);
   expect(body.result.cacheScope).toBe("public");
+});
+
+test("exam paper tool returns extracted text and a PDF link", async ({ request }) => {
+  const response = await request.post("/mcp", {
+    headers: modernHeaders("tools/call", "get_exam_paper"),
+    data: {
+      jsonrpc: "2.0",
+      id: 16,
+      method: "tools/call",
+      params: {
+        _meta: META,
+        name: "get_exam_paper",
+        arguments: {
+          documentId: "bca-iii-dbms-2026",
+          includePdf: false,
+        },
+      },
+    },
+  });
+  expect(response.status()).toBe(200);
+
+  const body = await response.json();
+  const result = body.result;
+  expect(result.structuredContent.document.paperCode).toBe("0322302");
+  expect(result.structuredContent.embeddedPdf).toBe(false);
+  expect(result.structuredContent.document.viewerUrl).toContain("/paper/bca-iii-dbms-2026");
+
+  const text = result.content.find(
+    (block: { type: string }) => block.type === "text",
+  )?.text;
+  expect(text).toContain("Course Code: 0322302");
+  expect(text).toContain("Explain two-phase locking");
+
+  const link = result.content.find(
+    (block: { type: string }) => block.type === "resource_link",
+  );
+  expect(link.uri).toContain("/exams/bca-iii-dbms-2026.pdf");
+  expect(link.mimeType).toBe("application/pdf");
+
+  expect(result.structuredContent.embeddedImages).toBe(1);
+  const image = result.content.find(
+    (block: { type: string }) => block.type === "image",
+  );
+  expect(image.mimeType).toBe("image/png");
+  expect(image.data.length).toBeGreaterThan(1000);
+  expect(result.structuredContent.document.attachmentUrl).toContain(
+    "/api/download/bca-iii-dbms-2026.pdf",
+  );
+});
+
+test("exam paper tool can return page images or link-only mode", async ({ request }) => {
+  const images = await request.post("/mcp", {
+    headers: modernHeaders("tools/call", "get_exam_paper"),
+    data: {
+      jsonrpc: "2.0",
+      id: 17,
+      method: "tools/call",
+      params: {
+        _meta: META,
+        name: "get_exam_paper",
+        arguments: {
+          documentId: "bca-iii-dbms-2026",
+          format: "images",
+          page: 2,
+          imageFormat: "jpg",
+        },
+      },
+    },
+  });
+  expect(images.status()).toBe(200);
+  const imageBody = await images.json();
+  expect(imageBody.result.structuredContent.embeddedImages).toBe(1);
+  expect(imageBody.result.structuredContent.embeddedImageResources).toBe(1);
+  const jpg = imageBody.result.content.find(
+    (block: { type: string }) => block.type === "image",
+  );
+  expect(jpg.mimeType).toBe("image/jpeg");
+  expect(jpg.data.length).toBeGreaterThan(1000);
+  const jpgResource = imageBody.result.content.find(
+    (block: { type: string; resource?: { mimeType?: string } }) =>
+      block.type === "resource" && block.resource?.mimeType === "image/jpeg",
+  );
+  expect(jpgResource).toBeTruthy();
+  expect(jpgResource.resource.blob.length).toBeGreaterThan(1000);
+
+  const imageText = imageBody.result.content.find(
+    (block: { type: string }) => block.type === "text",
+  )?.text;
+  expect(imageText).toContain("![");
+  expect(imageText).toContain("page-02.jpg");
+  // Image mode stays compact: the full extracted text belongs to format:"file".
+  expect(imageText).not.toContain("Explain two-phase locking");
+
+  const viewer = await request.get("/paper/bca-iii-dbms-2026");
+  expect(viewer.status()).toBe(200);
+  const viewerHtml = await viewer.text();
+  expect(viewerHtml).toContain("page-01.png");
+  expect(viewerHtml).toContain("Download PDF");
+
+  const links = await request.post("/mcp", {
+    headers: modernHeaders("tools/call", "get_exam_paper"),
+    data: {
+      jsonrpc: "2.0",
+      id: 18,
+      method: "tools/call",
+      params: {
+        _meta: META,
+        name: "get_exam_paper",
+        arguments: {
+          documentId: "bca-iii-dbms-2026-answer-key",
+          format: "link",
+        },
+      },
+    },
+  });
+  expect(links.status()).toBe(200);
+  const linkBody = await links.json();
+  expect(linkBody.result.structuredContent.embeddedPdf).toBe(false);
+  expect(linkBody.result.structuredContent.embeddedImages).toBe(0);
+  expect(
+    linkBody.result.content.some(
+      (block: { type: string }) => block.type === "resource" || block.type === "image",
+    ),
+  ).toBe(false);
+  expect(
+    linkBody.result.content.some(
+      (block: { type: string; uri?: string }) =>
+        block.type === "resource_link" && block.uri?.includes("/api/download/"),
+    ),
+  ).toBe(true);
+});
+
+test("MCP Apps paper viewer is discoverable and serves HTML", async ({ request }) => {
+  const tools = await request.post("/mcp", {
+    headers: modernHeaders("tools/list"),
+    data: { jsonrpc: "2.0", id: 19, method: "tools/list", params: { _meta: META } },
+  });
+  expect(tools.status()).toBe(200);
+  const toolsBody = await tools.json();
+  const paperTool = toolsBody.result.tools.find(
+    (tool: { name: string }) => tool.name === "get_exam_paper",
+  );
+  expect(paperTool._meta.ui.resourceUri).toBe("ui://blackstudy/paper-viewer");
+
+  const list = await request.post("/mcp", {
+    headers: modernHeaders("resources/list"),
+    data: { jsonrpc: "2.0", id: 20, method: "resources/list", params: { _meta: META } },
+  });
+  expect(list.status()).toBe(200);
+  const listBody = await list.json();
+  const resource = listBody.result.resources.find(
+    (item: { uri: string }) => item.uri === "ui://blackstudy/paper-viewer",
+  );
+  expect(resource.mimeType).toBe("text/html;profile=mcp-app");
+
+  const read = await request.post("/mcp", {
+    headers: modernHeaders("resources/read"),
+    data: {
+      jsonrpc: "2.0",
+      id: 21,
+      method: "resources/read",
+      params: { _meta: META, uri: "ui://blackstudy/paper-viewer" },
+    },
+  });
+  expect(read.status()).toBe(200);
+  const readBody = await read.json();
+  const content = readBody.result.contents[0];
+  expect(content.mimeType).toBe("text/html;profile=mcp-app");
+  expect(content.text).toContain("BlackStudy / exam paper");
+  expect(content._meta.ui.csp.resourceDomains[0]).toContain("http");
+});
+
+test("exam paper attachment route sends the real PDF as a download", async ({ request }) => {
+  const response = await request.get("/api/download/bca-iii-dbms-2026.pdf");
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toBe("application/pdf");
+  expect(response.headers()["content-disposition"]).toContain("attachment");
+  expect((await response.body()).byteLength).toBe(104569);
 });
 
 test("modern tools/call needs Mcp-Name and matches it to the body", async ({
