@@ -106,6 +106,8 @@ export default async function AdminContributionsPage({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="quiet">{kindLabel(item.kind)}</Badge>
+                    {item.source === "mcp" ? <Badge tone="quiet">MCP</Badge> : null}
+                    {item.examYear ? <Badge tone="quiet">{item.examYear}</Badge> : null}
                     <span className="label text-muted/50">
                       {item.subjectName ? `${item.subjectName} · Sem ${item.semester ?? "—"}` : "No subject"}
                     </span>
@@ -121,6 +123,28 @@ export default async function AdminContributionsPage({
                     {item.url}
                     <ExternalLink className="size-3 shrink-0" aria-hidden />
                   </a>
+                  {item.fileUrl && item.fileUrl !== item.url ? (
+                    <a
+                      href={item.fileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-flex items-center gap-1.5 break-all font-mono text-xs text-lime/80 hover:text-lime"
+                    >
+                      Uploaded {item.fileMimeType === "application/pdf" ? "PDF" : "image"}
+                      <ExternalLink className="size-3 shrink-0" aria-hidden />
+                    </a>
+                  ) : null}
+                  {item.solutionUrl || item.solutionFileUrl ? (
+                    <a
+                      href={item.solutionUrl ?? item.solutionFileUrl ?? "#"}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="mt-2 ml-0 inline-flex items-center gap-1.5 break-all font-mono text-xs text-[#e6b36a] hover:text-lime sm:ml-3"
+                    >
+                      Answer key
+                      <ExternalLink className="size-3 shrink-0" aria-hidden />
+                    </a>
+                  ) : null}
                   <p className="mt-3 text-xs text-muted/60">
                     From {item.contributorName} · {formatDate(item.createdAt)}
                     {item.reviewedAt ? ` · Reviewed ${formatDate(item.reviewedAt)}` : ""}

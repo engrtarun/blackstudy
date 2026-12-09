@@ -1,6 +1,8 @@
 "use client";
 
-import { Download, ExternalLink } from "lucide-react";
+import { useState } from "react";
+import Link from "next/link";
+import { Download, ExternalLink, Maximize2 } from "lucide-react";
 import { CourseSelect } from "@/components/course-select";
 import { ExamSchedule } from "@/components/exam-schedule";
 import { PdfViewerLazy } from "@/components/pdf-viewer-lazy";
@@ -8,10 +10,12 @@ import { Eyebrow } from "@/components/ui/section";
 import {
   cbseExamDocument,
   cbseExamSession,
+  examDocumentLabel,
   type ExamDocument,
   type ExamSession,
 } from "@/data/exams";
 import { useCourseSelection } from "@/lib/course-selection";
+import { cn } from "@/lib/utils";
 
 /**
  * One layout for both courses. BCA and CBSE differ only in the session and the
@@ -19,17 +23,24 @@ import { useCourseSelection } from "@/lib/course-selection";
  */
 function SchedulePage({
   session,
-  document,
+  documents,
   intro,
   notes,
   calendarHref,
 }: {
   session: ExamSession;
-  document: ExamDocument;
+  documents: ExamDocument[];
   intro: string;
   notes: string[];
   calendarHref?: string;
 }) {
+  const [activeId, setActiveId] = useState(documents[0]?.id ?? "");
+  const activeDocument =
+    documents.find((item) => item.id === activeId) ?? documents[0];
+  const dateSheet = documents[0];
+
+  if (!activeDocument || !dateSheet) return null;
+
   return (
     <div className="px-5 py-12 md:px-10 md:py-16">
       <div className="mx-auto max-w-6xl">
@@ -45,8 +56,8 @@ function SchedulePage({
           </h2>
           <ExamSchedule
             session={session}
-            documentHref={document.href}
-            documentSourceHref={document.sourceHref}
+            documentHref={dateSheet.href}
+            documentSourceHref={dateSheet.sourceHref}
             calendarHref={calendarHref}
           />
         </section>
@@ -55,15 +66,15 @@ function SchedulePage({
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 id="document-heading" className="font-serif text-2xl text-paper md:text-3xl">
-                Official date sheet
+                {documents.length > 1 ? "Official documents" : "Official date sheet"}
               </h2>
               <p className="mt-2 max-w-xl text-base leading-relaxed text-muted">
-                {document.source}. {document.pages} pages. Opens here, with no third-party viewer
-                and no tracking.
+                {activeDocument.source}. {activeDocument.pages} pages. Opens here, with no
+                third-party viewer and no tracking.
               </p>
-              {document.sourceHref ? (
+              {activeDocument.sourceHref ? (
                 <a
-                  href={document.sourceHref}
+                  href={activeDocument.sourceHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="label mt-2 inline-flex items-center gap-1.5 text-muted underline underline-offset-4 transition-colors hover:text-paper"
@@ -73,21 +84,57 @@ function SchedulePage({
                 </a>
               ) : null}
             </div>
-            <a
-              href={document.href}
-              download
-              className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-lime/40 bg-lime/10 px-4 text-sm font-medium text-lime transition-colors hover:bg-lime hover:text-ink"
-            >
-              <Download className="size-3.5" aria-hidden />
-              Download ({Math.round(document.bytes / 1024)} KB)
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeDocument.previews ? (
+                <Link
+                  href={`/paper/${activeDocument.id}`}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-line px-4 text-sm font-medium text-paper transition-colors hover:border-paper/40"
+                >
+                  <Maximize2 className="size-3.5" aria-hidden />
+                  All pages
+                </Link>
+              ) : null}
+              <a
+                href={activeDocument.href}
+                download
+                className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-lime/40 bg-lime/10 px-4 text-sm font-medium text-lime transition-colors hover:bg-lime hover:text-ink"
+              >
+                <Download className="size-3.5" aria-hidden />
+                Download ({Math.round(activeDocument.bytes / 1024)} KB)
+              </a>
+            </div>
           </div>
+
+          {documents.length > 1 ? (
+            <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Exam documents">
+              {documents.map((item) => {
+                const selected = item.id === activeDocument.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setActiveId(item.id)}
+                    className={cn(
+                      "min-h-10 rounded-sm border px-3 text-sm font-medium transition-colors",
+                      selected
+                        ? "border-lime/50 bg-lime/10 text-lime"
+                        : "border-line text-muted hover:border-paper/40 hover:text-paper",
+                    )}
+                  >
+                    {examDocumentLabel(item)}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           <div className="mt-6 h-[75svh] min-h-[420px] md:h-[70vh] md:min-h-[540px]">
             <PdfViewerLazy
-              href={document.href}
-              title={document.title}
-              declaredPages={document.pages}
+              key={activeDocument.id}
+              href={activeDocument.href}
+              title={activeDocument.title}
+              declaredPages={activeDocument.pages}
             />
           </div>
         </section>
@@ -137,8 +184,9 @@ export function ExamsPageView({
   if (course === "cbse-12") {
     return (
       <SchedulePage
+        key={cbseExamSession.id}
         session={cbseExamSession}
-        document={cbseExamDocument}
+        documents={[cbseExamDocument]}
         intro="Seven papers, all in the morning shift. Dates come from the official CBSE date sheet. Fine Arts is a two-hour paper; the rest are three hours. If something changes, the PDF is the final word."
         notes={cbseNotes}
         calendarHref="/exams/calendar?course=cbse-12"
@@ -151,8 +199,9 @@ export function ExamsPageView({
     if (class10) {
       return (
         <SchedulePage
+          key={class10.id}
           session={class10}
-          document={cbseExamDocument}
+          documents={[cbseExamDocument]}
           intro="Class 10 CBSE Mathematics (041): 80 marks, three hours. Kya/kaise/kyon wala study plan subject page par hai; exam ka final word official date sheet hai."
           notes={[
             "Mathematics paper 041: 80 marks, 3 hours.",
@@ -206,8 +255,16 @@ export function ExamsPageView({
 
   return (
     <SchedulePage
+      key={bca.id}
       session={bca}
-      document={bcaDocument}
+      documents={[
+        bcaDocument,
+        ...documents.filter(
+          (item) =>
+            item.paperCode !== undefined &&
+            bca.papers.some((paper) => paper.code === item.paperCode),
+        ),
+      ]}
       intro="Five papers, all in the morning shift. Dates come from the official date sheet. If something changes, the PDF is the final word."
       notes={bcaNotes}
     />

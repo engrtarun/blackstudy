@@ -13,9 +13,24 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     theme_color: "#0B0D0C",
     icons: [
       {
+        src: "/creator-mcp/blackstudy-logo.svg",
+        sizes: "512x512",
+        type: "image/svg+xml",
+      },
+      {
         src: "/icon.svg",
         sizes: "any",
         type: "image/svg+xml",
+      },
+      {
+        src: "/creator-mcp/blackstudy-icon-128.png",
+        sizes: "128x128",
+        type: "image/png",
+      },
+      {
+        src: "/creator-mcp/blackstudy-icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
       },
     ],
   };

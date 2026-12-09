@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ExternalLink, Loader2, Plus, Trash2, X as XIcon } from "lucide-react";
-import { changeUserPassword, updateProfile } from "@/lib/actions/profile";
+import { changeUserPassword, deleteUserAccount, signOutEverywhere, updateProfile } from "@/lib/actions/profile";
 import { idleState } from "@/lib/validation";
 import type { UserSocialLinks } from "@/lib/validation/articles";
 import { FieldError, FormMessage } from "@/components/forms/form-parts";
@@ -30,6 +30,8 @@ export function ProfileSettingsForm({
     username: string;
     email: string | null;
     bio: string | null;
+    gender: string | null;
+    pronouns: string | null;
     location: string | null;
     website: string | null;
     socialLinks: UserSocialLinks;
@@ -48,6 +50,8 @@ export function ProfileSettingsForm({
   const [usernameInput, setUsernameInput] = useState(initial.username);
   const [emailInput, setEmailInput] = useState(initial.email ?? "");
   const [bioInput, setBioInput] = useState(initial.bio ?? "");
+  const [genderInput, setGenderInput] = useState(initial.gender ?? "");
+  const [pronounsInput, setPronounsInput] = useState(initial.pronouns ?? "");
   const [locationInput, setLocationInput] = useState(initial.location ?? "");
   const [asyncCheck, setAsyncCheck] = useState<AsyncCheckResult | null>(null);
 
@@ -234,7 +238,7 @@ export function ProfileSettingsForm({
 
       <div>
         <label htmlFor="prof-email" className="field-label mb-2 block">
-          Gmail for drop alerts (private)
+          Gmail for drop alerts (locked)
         </label>
         <input
           id="prof-email"
@@ -243,13 +247,15 @@ export function ProfileSettingsForm({
           maxLength={120}
           value={emailInput}
           onChange={(e) => setEmailInput(e.target.value)}
+          readOnly
+          aria-readonly="true"
           placeholder="you@gmail.com"
-          className="field"
+          className="field cursor-not-allowed opacity-70"
           aria-describedby="prof-email-hint"
         />
         <p id="prof-email-hint" className="mt-1.5 text-xs text-muted">
-          Used only for new-article emails and as a second sign-in option. Never shown
-          on your public profile.
+          Email changes need verification and are locked for now. This address is
+          never shown on your public profile.
         </p>
         <FieldError errors={state.errors} name="email" id="prof-email-error" />
       </div>
@@ -269,6 +275,15 @@ export function ProfileSettingsForm({
           className="field resize-y"
         />
         <FieldError errors={state.errors} name="bio" id="prof-bio-error" />
+      </div>
+
+      <div className="rounded-lg border border-line/80 bg-ink/30 p-4">
+        <p className="text-sm font-medium text-paper">Identity (optional)</p>
+        <p className="mt-1 text-xs leading-5 text-muted">Anything you add here appears publicly on your profile. Leave either field blank if you prefer.</p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <div><label htmlFor="prof-gender" className="field-label mb-1.5 block">Gender</label><input id="prof-gender" name="gender" maxLength={80} value={genderInput} onChange={(e) => setGenderInput(e.target.value)} placeholder="Optional" className="field"/><FieldError errors={state.errors} name="gender" id="prof-gender-error" /></div>
+          <div><label htmlFor="prof-pronouns" className="field-label mb-1.5 block">Pronouns</label><input id="prof-pronouns" name="pronouns" maxLength={40} value={pronounsInput} onChange={(e) => setPronounsInput(e.target.value)} placeholder="e.g. they/them" className="field"/><FieldError errors={state.errors} name="pronouns" id="prof-pronouns-error" /></div>
+        </div>
       </div>
 
       <div className="grid gap-5 sm:grid-cols-2">
@@ -463,7 +478,7 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
             name="newPassword"
             type="password"
             required
-            minLength={8}
+            minLength={10}
             maxLength={128}
             autoComplete="new-password"
             className="field"
@@ -477,7 +492,7 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
             name="confirmPassword"
             type="password"
             required
-            minLength={8}
+            minLength={10}
             maxLength={128}
             autoComplete="new-password"
             className="field"
@@ -490,5 +505,111 @@ export function ChangePasswordForm({ hasPassword }: { hasPassword: boolean }) {
         {hasPassword ? "Update password" : "Save password"}
       </SubmitButton>
     </form>
+  );
+}
+
+export function SignOutEverywhereForm() {
+  return (
+    <form
+      action={signOutEverywhere}
+      className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-line bg-forest/40 p-5"
+    >
+      <div>
+        <p className="text-sm font-medium text-paper">Sign out of every device</p>
+        <p className="text-xs text-muted">
+          Ends all active sessions, including this browser. Use this if a device was lost.
+        </p>
+      </div>
+      <SubmitButton pendingLabel="Signing out…" variant="outline" size="sm">
+        Sign out everywhere
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function DeleteAccountForm({
+  username,
+  hasPassword,
+}: {
+  username: string;
+  hasPassword: boolean;
+}) {
+  const [state, action, pending] = useActionState(deleteUserAccount, idleState);
+  const [confirmText, setConfirmText] = useState("");
+  const [password, setPassword] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
+  const matches = confirmText.trim().toLowerCase() === username.toLowerCase();
+  const canDelete =
+    matches && acknowledged && (!hasPassword || password.length > 0) && !pending;
+
+  return (
+    <details className="rounded-lg border border-[#4a2a25] bg-[#1b1211] p-5">
+      <summary className="cursor-pointer text-sm font-medium text-[#f0b4a6]">
+        Delete account
+      </summary>
+
+      <form action={action} className="mt-4 space-y-4">
+        <p className="text-xs leading-relaxed text-muted">
+          This permanently deletes your profile, sessions and published articles, and removes
+          your comments. Reviews keep their text but are no longer linked to your account. This
+          cannot be undone.
+        </p>
+
+        <input type="hidden" name="acknowledge" value={acknowledged ? "yes" : ""} />
+
+        <div>
+          <label htmlFor="delete-confirm" className="field-label mb-2 block">
+            Type <span className="font-mono text-paper">{username}</span> to confirm
+          </label>
+          <input
+            id="delete-confirm"
+            name="confirmUsername"
+            type="text"
+            value={confirmText}
+            onChange={(e) => setConfirmText(e.target.value)}
+            autoComplete="off"
+            maxLength={30}
+            className="field"
+          />
+          <FieldError errors={state.errors} name="confirmUsername" id="delete-confirm-error" />
+        </div>
+
+        {hasPassword ? (
+          <div>
+            <label htmlFor="delete-password" className="field-label mb-2 block">
+              Current password
+            </label>
+            <input
+              id="delete-password"
+              name="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              maxLength={128}
+              className="field"
+            />
+            <FieldError errors={state.errors} name="password" id="delete-password-error" />
+          </div>
+        ) : null}
+
+        <label className="flex items-start gap-2 text-xs leading-relaxed text-muted">
+          <input
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(e) => setAcknowledged(e.target.checked)}
+            className="mt-0.5 size-3.5 accent-[#a4543f]"
+          />
+          <span>I understand this permanently deletes my account and content.</span>
+        </label>
+        <FieldError errors={state.errors} name="acknowledge" id="delete-acknowledge-error" />
+
+        <FormMessage state={state} />
+
+        <Button type="submit" variant="danger" size="sm" disabled={!canDelete}>
+          {pending ? "Deleting…" : "Delete my account permanently"}
+        </Button>
+      </form>
+    </details>
   );
 }

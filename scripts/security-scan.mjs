@@ -55,12 +55,24 @@ const rules = [
 const intentionalFindings = {
   // This extractor writes a local reference artifact; it does not render extracted HTML in the app.
   "raw-html": new Set(["skills/web-ui-extractor/scripts/extract-ui.mjs"]),
-  // These endpoints expose public, read-only data and do not accept credentials.
+  // Public read-only endpoints, OAuth discovery documents and the Creator MCP
+  // plane. The Creator endpoints authenticate with a bearer header, never a
+  // cookie, so `*` cannot ride an ambient session; browsers must be allowed to
+  // call them for the OAuth redirect and Streamable HTTP transport to work.
   "wildcard-cors": new Set([
     "src/app/api/v1/skills/[slug]/route.ts",
     "src/app/mcp/route.ts",
+    "src/app/mcp/creator/route.ts",
+    "src/app/mcp/creator/register/route.ts",
+    "src/app/mcp/creator/revoke/route.ts",
+    "src/app/mcp/creator/token/route.ts",
+    "src/app/.well-known/oauth-authorization-server/route.ts",
+    "src/app/.well-known/openid-configuration/route.ts",
+    "src/app/.well-known/oauth-protected-resource/route.ts",
+    "src/app/.well-known/oauth-protected-resource/mcp/creator/route.ts",
     "src/app/openapi.json/route.ts",
     "src/lib/api/response.ts",
+    "src/lib/mcp/protocol.ts",
   ]),
 };
 
@@ -81,8 +93,14 @@ for (const file of files) {
       warnings.push(`${rel}: ${match[0]} is public — confirm it is not a secret`);
     }
   }
-  if (/x-forwarded-for/i.test(text) && rel.startsWith("src")) {
-    warnings.push(`${rel}: X-Forwarded-For referenced — rate limits must use cf-connecting-ip`);
+  if (
+    /x-forwarded-for/i.test(text) &&
+    rel.startsWith("src") &&
+    !/cf-connecting-ip/i.test(text)
+  ) {
+    warnings.push(
+      `${rel}: X-Forwarded-For referenced without cf-connecting-ip — only use it as a documented proxy fallback`,
+    );
   }
 }
 

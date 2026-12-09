@@ -10,7 +10,7 @@ interface ProtocolMeshCanvasProps {
 }
 
 const TIER_PILLS: { id: McpTierId; label: string; tag: string; detail: string }[] = [
-  { id: "live", label: "Catalog /mcp", tag: "LIVE", detail: "12 read-only tools, zero auth" },
+  { id: "live", label: "Catalog /mcp", tag: "LIVE", detail: "18 read-only tools, zero auth" },
   { id: "creator", label: "Creator MCP", tag: "PLANNED", detail: "OAuth PKCE article drafts" },
   { id: "developer", label: "Developer MCP", tag: "PLANNED", detail: "Catalog + OpenAPI + Skills" },
   { id: "admin", label: "Admin MCP", tag: "RESTRICTED", detail: "Cloudflare Access + HMAC only" },
@@ -139,7 +139,7 @@ export function ProtocolMeshCanvas({
       const hub = { label: "BlackStudy Edge", sub: "D1 + Workers", x: width * 0.5, y: height * 0.5, r: 26 };
 
       const targets: { tier: McpTierId; label: string; sub: string; x: number; y: number; color: string }[] = [
-        { tier: "live", label: "POST /mcp", sub: "Live · 12 tools", x: width * 0.83, y: height * 0.17, color: "#f36712" },
+        { tier: "live", label: "POST /mcp", sub: "Live · 18 tools", x: width * 0.83, y: height * 0.17, color: "#f36712" },
         { tier: "creator", label: "Creator MCP", sub: "OAuth PKCE · Planned", x: width * 0.83, y: height * 0.39, color: "#ff9352" },
         { tier: "developer", label: "Developer MCP", sub: "Schema + Skills · Planned", x: width * 0.83, y: height * 0.61, color: "#ff9352" },
         { tier: "admin", label: "Admin MCP", sub: "Restricted · Not public", x: width * 0.83, y: height * 0.83, color: "#f59e0b" },

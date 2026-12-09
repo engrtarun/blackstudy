@@ -123,6 +123,7 @@ export const STATIC_SEO_ROUTES = [
   { path: "/videos", changeFrequency: "weekly", priority: 0.7, lastModified: "2026-12-06" },
   { path: "/resources", changeFrequency: "weekly", priority: 0.7, lastModified: "2026-12-06" },
   { path: "/reviews", changeFrequency: "daily", priority: 0.6, lastModified: "2026-12-06" },
+  { path: "/subscription", changeFrequency: "monthly", priority: 0.5, lastModified: "2026-12-07" },
   { path: "/contribute", changeFrequency: "monthly", priority: 0.6, lastModified: "2026-12-06" },
   { path: "/about", changeFrequency: "monthly", priority: 0.4, lastModified: "2026-12-06" },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.3, lastModified: "2026-12-06" },
@@ -130,5 +131,6 @@ export const STATIC_SEO_ROUTES = [
   { path: "/security", changeFrequency: "yearly", priority: 0.3, lastModified: "2026-12-06" },
   { path: "/api-docs", changeFrequency: "monthly", priority: 0.5, lastModified: "2026-12-06" },
   { path: "/developer", changeFrequency: "weekly", priority: 0.6, lastModified: "2026-12-06" },
+  { path: "/creator-mcp", changeFrequency: "weekly", priority: 0.6, lastModified: "2026-12-07" },
   { path: "/docs", changeFrequency: "weekly", priority: 0.6, lastModified: "2026-12-06" },
 ] as const;

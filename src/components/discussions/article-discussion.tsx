@@ -31,11 +31,15 @@ export function ArticleDiscussion({
     >
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <MessageSquare className="size-4 text-lime" aria-hidden />
+          <MessageSquare
+            className="size-4"
+            style={{ color: "var(--article-accent, var(--color-lime))" }}
+            aria-hidden
+          />
           <h2 id="discussion-heading" className="text-lg font-medium text-paper">
             Discussion
           </h2>
-          <span className="rounded-full border border-line bg-card px-2 py-0.5 font-mono text-xs text-muted">
+          <span className="article-panel-subtle rounded-full border px-2 py-0.5 font-mono text-xs text-muted">
             {thread.totalCount}
           </span>
         </div>

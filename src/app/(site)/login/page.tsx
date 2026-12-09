@@ -21,12 +21,13 @@ export default async function LoginPage({
   const sp = await searchParams;
   const nextPath = sanitizeNextPath(typeof sp.next === "string" ? sp.next : undefined, "/articles");
   const oauthError = typeof sp.error === "string" ? sp.error : undefined;
+  const allowAccountSwitch = sp.switch === "1";
   const [user, siteKey, googleConfig] = await Promise.all([
     getCurrentUser(),
     getTurnstileSiteKey(),
     getGoogleOAuthConfig(),
   ]);
-  if (user) redirect(nextPath);
+  if (user && !allowAccountSwitch) redirect(nextPath);
 
   return (
     <AuthStage
@@ -37,6 +38,7 @@ export default async function LoginPage({
       siteKey={siteKey}
       googleEnabled={googleConfig.enabled}
       oauthError={oauthError}
+      allowAccountSwitch={allowAccountSwitch}
     />
   );
 }

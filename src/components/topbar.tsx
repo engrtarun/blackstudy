@@ -128,7 +128,7 @@ export function Topbar({
   }, [pathname]);
 
   return (
-    <header className="sticky top-0 z-30 w-full max-w-full overflow-x-clip border-b border-line bg-ink/85 backdrop-blur-md">
+    <header className="site-topbar sticky top-0 z-30 w-full max-w-full overflow-x-clip border-b border-[#2a2b28] bg-[#0b0d0c]/85 backdrop-blur-md">
       <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 md:px-8">
         <p className="label flex items-center gap-2 text-paper">
           <Link
@@ -183,11 +183,11 @@ export function Topbar({
           {/* The old search launcher is now the AI shortcut — the reference
               glass button lives in its own component (five colour orbs —
               Indian flag + site accents — drifting behind a frosted pill).
-              Shown at every width and at every scroll position: it used to
-              hide behind the compact search field on phones, which made it
-              vanish on scroll. The compact field itself yields instead
-              (narrower on phones), search survives on "/" and in More. */}
-          <AiButton />
+              It opens the subscription page now, not Duck.ai. Shown at every
+              width and at every scroll position: it used to hide behind the
+              compact search field on phones, which made it vanish on scroll.
+              The compact field itself yields instead (narrower on phones). */}
+          <AiButton href="/subscription" external={false} />
           {/* Keeps the search dialog and its "/" shortcut alive, invisibly. */}
           <SearchLauncher shortcut className="hidden" />
           <TopbarAccountActions />

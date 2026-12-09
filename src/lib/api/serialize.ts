@@ -1,6 +1,7 @@
 import type { ArticleRow, Resource, Subject } from "@/db/schema";
 import type { CatalogResource } from "@/db/queries";
 import type { PublicArticle, PublicProfile } from "@/db/article-queries";
+import { absoluteUrl, siteBase } from "@/lib/seo/site";
 
 /**
  * Public shapes for /api/v1. These strip internal-only columns (for example
@@ -35,6 +36,14 @@ export function publicSubject(subject: Subject, extra: SubjectResourceCount = {}
 
 export function publicResource(resource: CatalogResource | (Resource & { subject?: Subject })) {
   const subject = resource.subject;
+  // A video is downloaded through our own endpoint (yt-dlp), everything else
+  // points at the file the catalog recorded. Relative catalog paths become
+  // absolute so an API or MCP client can fetch them directly.
+  const externalUrl = resource.externalUrl ? absoluteUrl(resource.externalUrl) : null;
+  const downloadUrl =
+    resource.kind === "video" && resource.youtubeId
+      ? `${siteBase()}/api/videos/${resource.youtubeId}/download`
+      : externalUrl;
   return {
     id: resource.id,
     slug: resource.slug,
@@ -64,8 +73,10 @@ export function publicResource(resource: CatalogResource | (Resource & { subject
       : null,
     links: {
       html: `/library/${resource.slug}`,
+      markdown: `/library/${resource.slug}/index.md`,
       api: `/api/v1/resources/${resource.slug}`,
-      external: resource.externalUrl,
+      external: externalUrl,
+      download: downloadUrl,
       youtubeId: resource.youtubeId,
       channel: resource.channel,
     },

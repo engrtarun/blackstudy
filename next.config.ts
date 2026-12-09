@@ -22,7 +22,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   `connect-src 'self' https://challenges.cloudflare.com${agentationEndpoint}`,
-  "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com",
+  "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com",
   // pdf.js spawns its worker from a same-origin URL; blob: covers the
   // fallback path when the module URL worker cannot be constructed.
   "worker-src 'self' blob:",

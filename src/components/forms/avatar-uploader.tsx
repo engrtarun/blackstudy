@@ -17,9 +17,11 @@ import { initials } from "@/lib/utils";
 export function AvatarUploader({
   name,
   currentAvatarUrl,
+  target = "primary",
 }: {
   name: string;
   currentAvatarUrl: string | null;
+  target?: "primary" | "secondary";
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(updateAvatar, idleState);
@@ -156,7 +158,7 @@ export function AvatarUploader({
         ) : null}
 
         <div className="space-y-2">
-          <p className="field-label">Profile picture</p>
+          <p className="field-label">{target === "primary" ? "Profile picture" : "Second profile picture"}</p>
           <p className="text-xs text-muted">
             JPG, PNG or WebP. Crop and preview before saving.
           </p>
@@ -266,6 +268,7 @@ export function AvatarUploader({
 
       <form ref={formRef} action={action} className="hidden">
         <input type="hidden" name="avatarUrl" value={avatarUrl} />
+        <input type="hidden" name="avatarTarget" value={target} />
       </form>
     </div>
   );

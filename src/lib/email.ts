@@ -346,3 +346,62 @@ export async function sendSignupOtpEmail(params: {
     return "failed";
   }
 }
+
+/**
+ * Password reset code and direct link. The link carries the challenge id, but
+ * the code is still required, so a forwarded email alone cannot take over the
+ * account.
+ */
+export async function sendPasswordResetEmail(params: {
+  toEmail: string;
+  recipientName: string;
+  code: string;
+  expiresMinutes: number;
+  resetUrl: string;
+}): Promise<"sent" | "failed"> {
+  const config = readEmailConfig();
+  if (!config.configured || !config.provider) {
+    if (!warnedAboutMissingConfig) {
+      warnedAboutMissingConfig = true;
+      console.warn(
+        "[email] Password resets are disabled: set BREVO_API_KEY (or SMTP2GO_API_KEY/SENDGRID_API_KEY/RESEND_API_KEY) and EMAIL_FROM on the Worker.",
+      );
+    }
+    return "failed";
+  }
+
+  const subject = `Your BlackStudy password reset code: ${params.code}`;
+  const text = [
+    `Hi ${params.recipientName},`,
+    "",
+    `Your BlackStudy password reset code is ${params.code}.`,
+    "",
+    `Enter it at ${params.resetUrl} to choose a new password. The code expires in ${params.expiresMinutes} minutes.`,
+    "",
+    "If you did not ask for this, ignore the email. Your current password still works.",
+  ].join("\n");
+
+  const html = `
+    <div style="background:#0b0d0c;color:#f1f0e8;padding:32px;font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #2a2b28;border-radius:8px;">
+      <p style="color:#c8f169;font-size:12px;letter-spacing:1px;text-transform:uppercase;margin:0 0 12px;">BlackStudy password reset</p>
+      <h1 style="font-size:24px;line-height:1.25;margin:0 0 12px;color:#f1f0e8;">Your 6-digit code</h1>
+      <p style="font-family:monospace;font-size:34px;letter-spacing:8px;font-weight:700;color:#c8f169;margin:0 0 16px;">${escapeHtml(params.code)}</p>
+      <p style="font-size:15px;line-height:1.6;color:#f1f0e8;margin:0 0 20px;">Enter this code to choose a new password. It expires in ${params.expiresMinutes} minutes.</p>
+      <a href="${escapeHtml(params.resetUrl)}" style="display:inline-block;background:#c8f169;color:#0b0d0c;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:4px;">Reset password</a>
+      <p style="font-size:13px;line-height:1.6;color:#96958f;margin:20px 0 0;">If you did not ask for this, ignore the email. Your current password still works.</p>
+    </div>
+  `.trim();
+
+  try {
+    const sent = await sendWithProvider(config, {
+      toEmail: params.toEmail,
+      toName: params.recipientName,
+      subject,
+      text,
+      html,
+    });
+    return sent ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
+}

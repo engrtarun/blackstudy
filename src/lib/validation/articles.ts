@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { ARTICLE_ACCENTS, ARTICLE_THEMES } from "@/lib/article-theme";
 import { isHexColor, normaliseHex } from "@/lib/article-color";
+import { passwordPolicyIssue } from "@/lib/password-policy";
 
 const controlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const articleControlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+
+export const strongPasswordSchema = z
+  .string()
+  .max(128, "Password must be under 128 characters.")
+  .superRefine((value, ctx) => {
+    const issue = passwordPolicyIssue(value);
+    if (issue) ctx.addIssue({ code: "custom", message: issue });
+  });
 
 const hexColour = z
   .string()
@@ -28,6 +37,9 @@ export function isSafeMediaOrHttpUrl(value: string) {
   const trimmed = value.trim();
   if (!trimmed) return false;
   if (/^\/api\/media\/[0-9a-f-]{36}$/i.test(trimmed)) return true;
+  if (/^\/(?:subjects|avatars)\/[a-z0-9._-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(trimmed)) {
+    return true;
+  }
   try {
     const parsed = new URL(trimmed);
     return (
@@ -138,10 +150,7 @@ export const signupSchema = z
         (v) => parseGmailOrPhone(v) !== null,
         "Only @gmail.com addresses or valid phone numbers are allowed.",
       ),
-    password: z
-      .string()
-      .min(8, "Password needs at least 8 characters.")
-      .max(128, "Password must be under 128 characters."),
+    password: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Confirm your password."),
     // Phone sign-ups use this Gmail for the verification code, article drop
     // alerts, and as a second way to sign in later.
@@ -200,6 +209,37 @@ export const loginSchema = z.object({
   next: z.string().max(200).optional(),
 });
 
+export const passwordResetRequestSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .min(7, "Enter your @gmail.com address.")
+      .max(120, "That address is too long.")
+      .refine(
+        (v) => parseGmailOrPhone(v)?.kind === "email",
+        "Only @gmail.com addresses can reset a password.",
+      ),
+    next: z.string().max(200).optional(),
+  })
+  .extend(spamFields);
+
+export const passwordResetConfirmSchema = z
+  .object({
+    challengeId: uuid,
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "Enter the 6-digit code from the email."),
+    password: strongPasswordSchema,
+    confirmPassword: z.string().min(1, "Confirm your new password."),
+    next: z.string().max(200).optional(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
 export const articleSubmissionSchema = z
   .object({
     articleId: z.union([uuid, z.literal("")]).optional(),
@@ -227,6 +267,12 @@ export const articleSubmissionSchema = z
       .string()
       .trim()
       .max(200, "Keep tags under 200 characters.")
+      .optional()
+      .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
+    collaborators: z
+      .string()
+      .trim()
+      .max(240, "Collaborator list is too long.")
       .optional()
       .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
     seoTitle: z
@@ -257,6 +303,12 @@ export const articleSubmissionSchema = z
       .max(200, "Image credit must be under 200 characters.")
       .optional()
       .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
+    coverGalleryJson: z
+      .string()
+      .trim()
+      .max(6000, "Cover gallery data is too long.")
+      .optional()
+      .transform((v) => v ?? ""),
     theme: z.enum(ARTICLE_THEMES).default("auto"),
     accent: z.enum(ARTICLE_ACCENTS).default("auto"),
     coverColor: hexColour,
@@ -296,6 +348,27 @@ export const articleSubmissionSchema = z
   .superRefine((data, ctx) => {
     // A cover is mandatory for anything that can become public. Drafts are the
     // only state allowed to wait for one.
+    if (countRawCommaTokens(data.tags ?? "") > MAX_ARTICLE_TAGS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["tags"],
+        message: `Use at most ${MAX_ARTICLE_TAGS} hashtags per article.`,
+      });
+    }
+    if (extractMentionUsernames(data.content).length > MAX_ARTICLE_MENTIONS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["content"],
+        message: `Use at most ${MAX_ARTICLE_MENTIONS} unique @mentions per article.`,
+      });
+    }
+    if (parseRawCollaboratorList(data.collaborators ?? "").length > MAX_ARTICLE_COAUTHORS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["collaborators"],
+        message: `You can add at most ${MAX_ARTICLE_COAUTHORS} co-authors (${MAX_ARTICLE_COLLABORATORS} creators total per article).`,
+      });
+    }
     if (data.intent !== "draft" && !data.coverImageUrl) {
       ctx.addIssue({
         code: "custom",
@@ -439,6 +512,10 @@ export const profileUpdateSchema = z.object({
     .max(280, "Bio must be under 280 characters.")
     .optional()
     .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
+  gender: z.string().trim().max(80, "Gender must be under 80 characters.").optional()
+    .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
+  pronouns: z.string().trim().max(40, "Pronouns must be under 40 characters.").optional()
+    .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
   location: z
     .string()
     .trim()
@@ -467,21 +544,35 @@ export const avatarUpdateSchema = z.object({
       (v) => v === "" || isSafeMediaOrHttpUrl(v),
       "Use a valid uploaded image or https:// URL.",
     ),
+  avatarTarget: z.enum(["primary", "secondary"]).optional(),
 });
 
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().max(128).optional().transform((v) => v ?? ""),
-    newPassword: z
-      .string()
-      .min(8, "New password needs at least 8 characters.")
-      .max(128, "Password must be under 128 characters."),
+    newPassword: strongPasswordSchema,
     confirmPassword: z.string().min(1, "Confirm your new password."),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {
     message: "Passwords do not match.",
     path: ["confirmPassword"],
   });
+
+export const deleteAccountSchema = z.object({
+  confirmUsername: z
+    .string()
+    .trim()
+    .min(1, "Type your username to confirm.")
+    .max(30, "That username is too long."),
+  password: z
+    .string()
+    .max(128)
+    .optional()
+    .transform((v) => v ?? ""),
+  acknowledge: z
+    .string()
+    .refine((v) => v === "yes", "Confirm that you understand this is permanent."),
+});
 
 export const articleDeleteSchema = z.object({
   id: uuid,
@@ -508,10 +599,7 @@ export const adminCreateUserSchema = z.object({
       (v) => parseGmailOrPhone(v) !== null,
       "Only @gmail.com addresses or valid phone numbers are allowed.",
     ),
-  password: z
-    .string()
-    .min(8, "Password needs at least 8 characters.")
-    .max(128, "Password must be under 128 characters."),
+  password: strongPasswordSchema,
   bio: z
     .string()
     .trim()
@@ -571,7 +659,11 @@ export const adminUpdateUserSchema = z.object({
     .max(128)
     .optional()
     .transform((v) => v ?? "")
-    .refine((v) => v === "" || v.length >= 8, "New password needs at least 8 characters."),
+    .superRefine((value, ctx) => {
+      if (!value) return;
+      const issue = passwordPolicyIssue(value);
+      if (issue) ctx.addIssue({ code: "custom", message: issue });
+    }),
 });
 
 export const adminToggleVerifiedSchema = z.object({
@@ -579,8 +671,22 @@ export const adminToggleVerifiedSchema = z.object({
   nextVerified: z.enum(["0", "1"]),
 });
 
+export const adminToggleYellowBadgeSchema = z.object({
+  id: uuid,
+  nextYellow: z.enum(["0", "1"]),
+});
+
 export const adminDeleteUserSchema = z.object({
   id: uuid,
+});
+
+export const adminRevokeUserSessionSchema = z.object({
+  userId: uuid,
+  sessionId: uuid,
+});
+
+export const adminRevokeAllUserSessionsSchema = z.object({
+  userId: uuid,
 });
 
 export const articleModerationSchema = z.object({
@@ -593,6 +699,56 @@ export const articleModerationSchema = z.object({
     .optional()
     .transform((v) => (v ? v.replace(controlCharacters, "") : "")),
 });
+
+export const MAX_ARTICLE_TAGS = 5;
+export const MAX_ARTICLE_MENTIONS = 10;
+/** Lead author + up to 4 co-authors = max 5 collaborators on one article. */
+export const MAX_ARTICLE_COLLABORATORS = 5;
+export const MAX_ARTICLE_COAUTHORS = 4;
+
+const MENTION_PATTERN = /(^|[^A-Za-z0-9_.-])@([A-Za-z0-9][A-Za-z0-9_-]{2,29})(?![A-Za-z0-9_-])/g;
+
+function countRawCommaTokens(raw: string): number {
+  const seen = new Set<string>();
+  for (const part of raw.split(",")) {
+    const clean = part
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "-")
+      .slice(0, 28);
+    if (clean.length >= 2) seen.add(clean);
+  }
+  return seen.size;
+}
+
+export function extractMentionUsernames(raw: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const match of raw.matchAll(MENTION_PATTERN)) {
+    const handle = match[2]?.toLowerCase();
+    if (!handle || seen.has(handle)) continue;
+    seen.add(handle);
+    result.push(handle);
+  }
+  return result;
+}
+
+export function parseRawCollaboratorList(raw: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const handles: string[] = [];
+  for (const token of raw.split(/[\s,]+/)) {
+    const handle = token.replace(/^@+/, "").trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9_-]{2,29}$/.test(handle)) continue;
+    if (!seen.has(handle)) {
+      seen.add(handle);
+      handles.push(handle);
+    }
+  }
+  return handles;
+}
 
 export function normalizeArticleTags(raw: string): string[] {
   if (!raw) return [];
@@ -608,7 +764,7 @@ export function normalizeArticleTags(raw: string): string[] {
     if (clean.length >= 2 && !seen.has(clean)) {
       seen.add(clean);
       result.push(clean);
-      if (result.length >= 6) break;
+      if (result.length >= MAX_ARTICLE_TAGS) break;
     }
   }
   return result;

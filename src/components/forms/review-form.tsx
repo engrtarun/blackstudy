@@ -77,7 +77,7 @@ export function ReviewForm({
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-forest/45 px-3.5 py-2.5">
         <div className="flex items-center gap-2.5">
-          <AvatarCircle name={viewer.name} avatarUrl={viewer.avatarUrl} size={32} />
+          <AvatarCircle name={viewer.name} avatarUrl={viewer.avatarUrl} avatarUrlSecondary={viewer.avatarUrlSecondary} size={32} />
           <div>
             <p className="inline-flex items-center gap-1.5 text-sm font-medium text-paper">
               <span>{viewer.name}</span>

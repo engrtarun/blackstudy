@@ -37,6 +37,7 @@ export async function GET() {
             name: user.name,
             username: user.username,
             avatarUrl: user.avatarUrl,
+            avatarUrlSecondary: user.verifiedBadge ? user.avatarUrlSecondary : null,
             unreadNotifications,
           }
         : null,

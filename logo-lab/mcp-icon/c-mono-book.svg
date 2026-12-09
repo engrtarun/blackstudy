@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="BlackStudy Creator MCP">
+  <rect width="512" height="512" rx="112" fill="#0B0D0C"/>
+  <g transform="translate(32 29) scale(7)">
+    <path d="M13 15h15c4.4 0 8 3.6 8 8v27c0-4.4-3.6-8-8-8H13V15Z" fill="#C8F169"/>
+    <path d="M51 15H36c-4.4 0-8 3.6-8 8v27c0-4.4 3.6-8 8-8h15V15Z" fill="#C8F169"/>
+  </g>
+</svg>

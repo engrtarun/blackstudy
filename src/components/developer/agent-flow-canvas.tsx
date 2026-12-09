@@ -160,13 +160,13 @@ export function AgentFlowCanvas({ activeTier, onSelectTier }: AgentFlowCanvasPro
 
       const targets: NodeDef[] = compact
         ? [
-            { id: "live", tier: "live", label: "/mcp", sublabel: "LIVE · 12 tools", x: width * 0.14, y: height - 52, radius: 13, accent: "#C8F169" },
+            { id: "live", tier: "live", label: "/mcp", sublabel: "LIVE · 18 tools", x: width * 0.14, y: height - 52, radius: 13, accent: "#C8F169" },
             { id: "creator", tier: "creator", label: "Creator", sublabel: "OAuth PKCE", x: width * 0.38, y: height - 52, radius: 13, accent: "#C8F169" },
             { id: "developer", tier: "developer", label: "Dev MCP", sublabel: "Superset", x: width * 0.62, y: height - 52, radius: 13, accent: "#C8F169" },
             { id: "admin", tier: "admin", label: "Admin", sublabel: "Restricted", x: width * 0.86, y: height - 52, radius: 13, accent: "#F59E0B" },
           ]
         : [
-            { id: "live", tier: "live", label: "Catalog MCP (/mcp)", sublabel: "LIVE · 12 read tools", x: width * 0.83, y: height * 0.17, radius: 15, accent: "#C8F169" },
+            { id: "live", tier: "live", label: "Catalog MCP (/mcp)", sublabel: "LIVE · 18 read tools", x: width * 0.83, y: height * 0.17, radius: 15, accent: "#C8F169" },
             { id: "creator", tier: "creator", label: "Creator MCP", sublabel: "OAuth PKCE · Planned", x: width * 0.83, y: height * 0.39, radius: 15, accent: "#C8F169" },
             { id: "developer", tier: "developer", label: "Developer MCP", sublabel: "Live + OpenAPI + Skills", x: width * 0.83, y: height * 0.61, radius: 15, accent: "#C8F169" },
             { id: "admin", tier: "admin", label: "Admin MCP", sublabel: "CF Access · Restricted", x: width * 0.83, y: height * 0.83, radius: 15, accent: "#F59E0B" },

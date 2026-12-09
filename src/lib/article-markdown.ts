@@ -8,6 +8,8 @@ export type InlineNode =
   | { type: "text"; value: string }
   | { type: "strong"; children: InlineNode[] }
   | { type: "em"; children: InlineNode[] }
+  | { type: "strikethrough"; children: InlineNode[] }
+  | { type: "highlight"; children: InlineNode[] }
   | { type: "code"; value: string }
   | { type: "link"; label: string; href: string; external: boolean }
   | { type: "image"; alt: string; src: string };
@@ -56,6 +58,58 @@ export function sanitizeImageSrc(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Whitelists a pasted video URL and returns the privacy-enhanced embed src.
+ * Only YouTube and Vimeo are accepted; everything else (arbitrary hosts,
+ * credentials, non-http protocols) returns null so no raw src is ever trusted.
+ */
+export function sanitizeVideoSrc(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+
+  // YouTube: watch, youtu.be, shorts, live and existing embed URLs.
+  if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com" || host === "youtu.be") {
+    let id = "";
+    if (host === "youtu.be") {
+      id = parsed.pathname.split("/")[1] ?? "";
+    } else if (parsed.pathname === "/watch") {
+      id = parsed.searchParams.get("v") ?? "";
+    } else if (parsed.pathname.startsWith("/embed/")) {
+      id = parsed.pathname.slice("/embed/".length);
+    } else if (parsed.pathname.startsWith("/shorts/")) {
+      id = parsed.pathname.slice("/shorts/".length);
+    } else if (parsed.pathname.startsWith("/live/")) {
+      id = parsed.pathname.slice("/live/".length);
+    }
+    id = (id.split(/[?&#]/)[0] ?? "").trim();
+    if (/^[A-Za-z0-9_-]{6,20}$/.test(id)) {
+      return `https://www.youtube-nocookie.com/embed/${id}`;
+    }
+    return null;
+  }
+
+  // Vimeo: vimeo.com/<id> and player.vimeo.com/video/<id>.
+  if (host === "vimeo.com" || host === "player.vimeo.com") {
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    const id = segments[segments.length - 1] ?? "";
+    if (/^\d{5,12}$/.test(id)) {
+      return `https://player.vimeo.com/video/${id}`;
+    }
+    return null;
+  }
+
+  return null;
 }
 
 export function parseInline(input: string, depth = 0): InlineNode[] {
@@ -133,6 +187,32 @@ export function parseInline(input: string, depth = 0): InlineNode[] {
       }
     }
 
+    // Strikethrough: ~~text~~
+    if (rest.startsWith("~~")) {
+      const end = rest.indexOf("~~", 2);
+      if (end > 2) {
+        nodes.push({
+          type: "strikethrough",
+          children: parseInline(rest.slice(2, end), depth + 1),
+        });
+        cursor += end + 2;
+        continue;
+      }
+    }
+
+    // Highlight: ==text==
+    if (rest.startsWith("==")) {
+      const end = rest.indexOf("==", 2);
+      if (end > 2) {
+        nodes.push({
+          type: "highlight",
+          children: parseInline(rest.slice(2, end), depth + 1),
+        });
+        cursor += end + 2;
+        continue;
+      }
+    }
+
     // Italic: *text* or _text_
     if ((rest.startsWith("*") || rest.startsWith("_")) && !rest.startsWith("**") && !rest.startsWith("__")) {
       const marker = rest[0]!;
@@ -167,7 +247,7 @@ export function parseInline(input: string, depth = 0): InlineNode[] {
     }
 
     // Advance one character (or up to next special token) so scanning stays fast.
-    const nextSpecial = rest.slice(1).search(/[`!*_[\]]|https?:\/\//);
+    const nextSpecial = rest.slice(1).search(/[`!*_[\]=~]|https?:\/\//);
     if (nextSpecial === -1) {
       pushText(rest);
       break;
@@ -317,6 +397,8 @@ export function plainTextExcerpt(markdown: string, maxLength = 200) {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[-*+]\s*\[[ xX]\]\s*/gm, " ")
+    .replace(/==/g, " ")
     .replace(/[*_`>~-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

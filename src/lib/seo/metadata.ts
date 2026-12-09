@@ -9,6 +9,10 @@ export type PageMetadataInput = {
   path: string;
   type?: "website" | "article" | "profile";
   image?: string;
+  /** Intrinsic size of a real image (a page scan), not the default 1200x630 card. */
+  imageWidth?: number;
+  imageHeight?: number;
+  imageAlt?: string;
   ogEyebrow?: string;
   ogCode?: string;
   noindex?: boolean;
@@ -69,7 +73,14 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
       description,
       url: canonical,
       locale: "en_IN",
-      images: [{ url: resolvedImage, width: 1200, height: 630, alt: input.title }],
+      images: [
+        {
+          url: resolvedImage,
+          width: input.imageWidth ?? 1200,
+          height: input.imageHeight ?? 630,
+          alt: input.imageAlt ?? input.title,
+        },
+      ],
       ...(input.publishedTime ? { publishedTime: input.publishedTime } : {}),
       ...(input.modifiedTime ? { modifiedTime: input.modifiedTime } : {}),
     },

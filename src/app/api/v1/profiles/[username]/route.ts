@@ -16,8 +16,9 @@ export async function GET(_request: Request, context: { params: Params }) {
   if (limited) return limited;
 
   const { username } = await context.params;
-  if (!/^[a-z0-9_.]{3,30}$/i.test(username)) {
-    return apiError(400, "invalid_username", "Usernames are 3-30 letters, numbers, dots or underscores.");
+  // Must match signup: letters, numbers, underscores and hyphens.
+  if (!/^[a-z0-9][a-z0-9_-]{2,29}$/i.test(username)) {
+    return apiError(400, "invalid_username", "Usernames are 3-30 letters, numbers, underscores or hyphens.");
   }
 
   const profile = await getPublicProfileByUsername(username);

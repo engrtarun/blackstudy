@@ -1,0 +1,56 @@
+{
+  "bca-iii-dbms-2026": {
+    "dpi": 144,
+    "jpgQuality": 82,
+    "pages": [
+      {
+        "height": 1684,
+        "page": 1,
+        "width": 1190
+      },
+      {
+        "height": 1684,
+        "page": 2,
+        "width": 1190
+      }
+    ],
+    "pdf": "/exams/bca-iii-dbms-2026.pdf"
+  },
+  "bca-iii-dbms-2026-answer-key": {
+    "dpi": 144,
+    "jpgQuality": 82,
+    "pages": [
+      {
+        "height": 1684,
+        "page": 1,
+        "width": 1190
+      },
+      {
+        "height": 1684,
+        "page": 2,
+        "width": 1190
+      },
+      {
+        "height": 1684,
+        "page": 3,
+        "width": 1190
+      },
+      {
+        "height": 1684,
+        "page": 4,
+        "width": 1190
+      },
+      {
+        "height": 1684,
+        "page": 5,
+        "width": 1190
+      },
+      {
+        "height": 1684,
+        "page": 6,
+        "width": 1190
+      }
+    ],
+    "pdf": "/exams/bca-iii-dbms-2026-answer-key.pdf"
+  }
+}

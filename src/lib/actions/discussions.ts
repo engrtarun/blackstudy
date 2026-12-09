@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
-import { articleReposts, articles, comments, contentReports, resources, reviews } from "@/db/schema";
+import { articles, comments, contentReports, resources, reviews } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import {
   assertSameOrigin,
@@ -15,6 +15,8 @@ import {
   turnstileRejected,
 } from "@/lib/security";
 import { fieldErrors, type ActionState } from "@/lib/validation";
+import { executeArticleRepost, type ToggleRepostResult } from "@/lib/reposts";
+export type { ToggleRepostResult } from "@/lib/reposts";
 import {
   adminReportDecisionSchema,
   commentDeleteSchema,
@@ -76,7 +78,11 @@ export async function postCommentOrReply(
     return { status: "error", message: "Sign in with your account to join the discussion." };
   }
 
-  if (looksAutomated(formData.get("website"), formData.get("startedAt"))) {
+  // Signed-in accounts check honeypot directly instead of failing after reading an
+  // article for > 2h or typing a fast reply (looksAutomated's strict time window stays
+  // for public anonymous forms).
+  const honeypot = formData.get("website");
+  if (typeof honeypot === "string" && honeypot.trim().length > 0) {
     return { status: "error", message: "That submission looked automated. Reload and try again." };
   }
 
@@ -101,14 +107,9 @@ export async function postCommentOrReply(
     };
   }
 
-  // Top-level comments are the public entry point and stay behind Turnstile.
-  // Replies are already gated by sign-in, a shared per-user/IP hourly quota,
-  // the honeypot and the minimum fill time; requiring a second widget inside
-  // every inline reply composer made replies fail when no token was mounted.
-  const isReply = Boolean(input.parentId);
-  if (!isReply && (await turnstileRejected(formData.get("cf-turnstile-response"), ip))) {
-    return { status: "error", message: "The spam check did not pass. Please try again." };
-  }
+  // Comments and replies already require an authenticated active account, same-origin
+  // check, honeypot check, and per-user/IP rate limits. Do not block signed-in users
+  // with Turnstile token expiry/proxy mismatches while reading long guides.
 
   const db = await getDb();
 
@@ -426,89 +427,15 @@ export async function decideContentReport(formData: FormData) {
   revalidatePath("/admin/reviews");
 }
 
-const REPOST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type ToggleRepostResult = {
-  ok: boolean;
-  authRequired?: boolean;
-  reposted?: boolean;
-  repostCount?: number;
-  message?: string;
-};
-
 export async function toggleArticleRepost(
   articleId: string,
   pathname?: string,
+  options?: { mode?: "repost" | "quote" | "remove"; quoteNote?: string },
 ): Promise<ToggleRepostResult> {
-  if (!(await assertSameOrigin())) {
-    return { ok: false, message: "Request origin could not be verified." };
-  }
-
-  const user = await getCurrentUser();
-  if (!user) {
-    return { ok: false, authRequired: true, message: "Sign in to repost articles to your profile." };
-  }
-
-  if (!REPOST_UUID_RE.test(articleId)) {
-    return { ok: false, message: "Unknown article." };
-  }
-
-  const ip = await getClientIp();
-  const limit = await rateLimit("article-repost", `${user.id}:${ip}`, 40, 3600);
-  if (!limit.allowed) {
-    return { ok: false, message: "Too many reposts right now. Try again shortly." };
-  }
-
-  const db = await getDb();
-  const [article] = await db
-    .select({ id: articles.id, slug: articles.slug, status: articles.status })
-    .from(articles)
-    .where(and(eq(articles.id, articleId), eq(articles.status, "published")))
-    .limit(1);
-
-  if (!article) {
-    return { ok: false, message: "Only published articles can be reposted." };
-  }
-
-  const [existing] = await db
-    .select({ id: articleReposts.id })
-    .from(articleReposts)
-    .where(and(eq(articleReposts.articleId, article.id), eq(articleReposts.userId, user.id)))
-    .limit(1);
-
-  let reposted = false;
-  if (existing) {
-    await db.delete(articleReposts).where(eq(articleReposts.id, existing.id));
-    reposted = false;
-  } else {
-    await db
-      .insert(articleReposts)
-      .values({
-        id: crypto.randomUUID(),
-        articleId: article.id,
-        userId: user.id,
-        createdAt: new Date().toISOString(),
-      })
-      .onConflictDoNothing();
-    reposted = true;
-  }
-
-  const [countRow] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(articleReposts)
-    .where(eq(articleReposts.articleId, article.id));
-
-  revalidatePath("/articles");
-  revalidatePath(`/articles/${article.slug}`);
-  revalidatePath(`/u/${user.username}`);
-  if (pathname && pathname.startsWith("/") && !pathname.startsWith("//")) {
-    revalidatePath(pathname);
-  }
-
-  return {
-    ok: true,
-    reposted,
-    repostCount: Number(countRow?.count ?? 0),
-    message: reposted ? "Reposted to your profile." : "Removed repost.",
-  };
+  return executeArticleRepost({
+    articleId,
+    pathname,
+    mode: options?.mode,
+    quoteNote: options?.quoteNote,
+  });
 }

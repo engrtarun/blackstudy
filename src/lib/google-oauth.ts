@@ -2,6 +2,9 @@ import "server-only";
 import { eq, or, sql } from "drizzle-orm";
 import { getDb, getEnv } from "@/db";
 import { users } from "@/db/schema";
+import { gmailCanonicalLocal } from "@/lib/gmail";
+import { isCanonicalOAuthHost, requestPublicHost } from "@/lib/oauth-host";
+import { usernameSchema } from "@/lib/validation/articles";
 
 const encoder = new TextEncoder();
 
@@ -36,8 +39,18 @@ export async function getGoogleOAuthConfig() {
   };
 }
 
+/**
+ * OAuth state lives in a cookie scoped to the host that started the flow.
+ * Redirecting a preview deploy through the production callback URL would land
+ * on a host where that cookie does not exist, so Google sign-in is limited to
+ * the configured canonical host (plus localhost for development).
+ */
+export function isGoogleOAuthHostAllowed(request: Request, configuredSiteUrl?: string) {
+  return isCanonicalOAuthHost(requestPublicHost(request), configuredSiteUrl);
+}
+
 export function resolveGoogleCallbackUrl(request: Request, configuredSiteUrl?: string) {
-  const host = request.headers.get("host") ?? "";
+  const host = requestPublicHost(request);
   if (host.startsWith("localhost") || host.startsWith("127.0.0.1")) {
     return `http://${host}/api/auth/google/callback`;
   }
@@ -69,11 +82,14 @@ async function allocateUniqueUsername(name: string, email: string): Promise<stri
     .slice(0, 22);
   const base = seed.length >= 3 ? seed : "student";
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
     const candidate =
       attempt === 0
         ? base
         : `${base}-${crypto.randomUUID().slice(0, 4)}`;
+    // Google sign-up must follow the same public username rules as the form:
+    // no reserved route names, no leading underscore, no all-digit handles.
+    if (!usernameSchema.safeParse(candidate).success) continue;
     const [existing] = await db
       .select({ id: users.id })
       .from(users)
@@ -81,7 +97,14 @@ async function allocateUniqueUsername(name: string, email: string): Promise<stri
       .limit(1);
     if (!existing) return candidate;
   }
-  return `user-${crypto.randomUUID().slice(0, 8)}`;
+
+  const fallback = `student-${crypto.randomUUID().slice(0, 8)}`;
+  const [taken] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.username}) = ${fallback}`)
+    .limit(1);
+  return taken ? `${fallback}-${crypto.randomUUID().slice(0, 4)}` : fallback;
 }
 
 export async function findOrCreateGoogleUser({
@@ -94,25 +117,29 @@ export async function findOrCreateGoogleUser({
   email: string;
   name: string;
   avatarUrl: string | null;
-}): Promise<{ userId: string; banned: boolean }> {
+}): Promise<{
+  userId: string | null;
+  banned: boolean;
+  conflict?: boolean;
+  hasPassword: boolean;
+}> {
   const db = await getDb();
   const normalizedEmail = email.trim().toLowerCase();
   const cleanName = name.trim().slice(0, 50) || normalizedEmail.split("@")[0] || "Student";
   const now = new Date().toISOString();
-  // Gmail ignores dots in the local part, so engr.tarundilwal@gmail.com and
-  // engrtarundilwal@gmail.com are the same mailbox. Link either spelling to the
-  // same BlackStudy account instead of creating a duplicate on Google sign-in.
-  const gmailKey = normalizedEmail.endsWith("@gmail.com")
-    ? normalizedEmail.slice(0, -"@gmail.com".length).replace(/\./g, "")
-    : null;
+  // Gmail ignores dots in the local part and everything after a +tag, so
+  // john.doe+notes@gmail.com and johndoe@gmail.com are the same mailbox.
+  const gmailKey = gmailCanonicalLocal(normalizedEmail);
 
-  const [existing] = await db
+  const rows = await db
     .select({
       id: users.id,
+      email: users.email,
       role: users.role,
       googleId: users.googleId,
       avatarUrl: users.avatarUrl,
       name: users.name,
+      passwordHash: users.passwordHash,
     })
     .from(users)
     .where(
@@ -121,14 +148,32 @@ export async function findOrCreateGoogleUser({
         eq(users.email, normalizedEmail),
         gmailKey === null
           ? undefined
-          : sql`replace(substr(lower(${users.email}), 1, instr(lower(${users.email}), '@') - 1), '.', '') = ${gmailKey}`,
+          : sql`lower(${users.email}) like '%@gmail.com' and replace(substr(lower(${users.email}), 1, case when instr(lower(${users.email}), '+') > 0 and instr(lower(${users.email}), '+') < instr(lower(${users.email}), '@') then instr(lower(${users.email}), '+') - 1 else instr(lower(${users.email}), '@') - 1 end), '.', '') = ${gmailKey}`,
       ),
     )
-    .limit(1);
+    .orderBy(
+      sql`case when ${users.googleId} = ${googleId} then 0 when lower(${users.email}) = ${normalizedEmail} then 1 else 2 end`,
+    )
+    .limit(2);
+
+  // Never auto-link when two accounts share one Gmail mailbox and neither row
+  // is the Google id or the exact spelling. Picking one at random is how a
+  // password account silently turns into the wrong Google account.
+  const strongMatch = rows.find(
+    (row) => row.googleId === googleId || row.email?.toLowerCase() === normalizedEmail,
+  );
+  if (!strongMatch && rows.length > 1) {
+    return { userId: null, banned: false, conflict: true, hasPassword: false };
+  }
+  const existing = strongMatch ?? rows[0];
 
   if (existing) {
     if (existing.role === "banned") {
-      return { userId: existing.id, banned: true };
+      return {
+        userId: existing.id,
+        banned: true,
+        hasPassword: Boolean(existing.passwordHash),
+      };
     }
     // Never replace a custom uploaded avatar with Google's low-res s96-c image
     // on every sign-in. Only fill the avatar when the account has none or is
@@ -145,7 +190,11 @@ export async function findOrCreateGoogleUser({
         updatedAt: now,
       })
       .where(eq(users.id, existing.id));
-    return { userId: existing.id, banned: false };
+    return {
+      userId: existing.id,
+      banned: false,
+      hasPassword: Boolean(existing.passwordHash),
+    };
   }
 
   const userId = crypto.randomUUID();
@@ -164,5 +213,5 @@ export async function findOrCreateGoogleUser({
     updatedAt: now,
   });
 
-  return { userId, banned: false };
+  return { userId, banned: false, hasPassword: false };
 }

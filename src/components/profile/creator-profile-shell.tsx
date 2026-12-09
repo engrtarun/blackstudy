@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
   ArrowUpRight,
   AtSign,
   Bell,
   Camera,
   CheckCircle2,
+  Info,
   Link2,
   MapPin,
   Settings,
@@ -19,6 +19,7 @@ import type {
 } from "@/db/article-queries";
 import { FollowButton } from "@/components/profile/follow-button";
 import { ProfileEditorDialog } from "@/components/profile/profile-editor-dialog";
+import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
 import {
   ProfileTabs,
   type CreatorSocialItem,
@@ -28,6 +29,8 @@ import {
 } from "@/components/profile/profile-tabs";
 import { ShareProfileButton } from "@/components/profile/share-profile-button";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { YellowVerifiedBadge } from "@/components/ui/yellow-verified-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { cn, formatCompactCount, formatDate, initials } from "@/lib/utils";
 
 export function CreatorProfileShell({
@@ -35,11 +38,15 @@ export function CreatorProfileShell({
   name,
   username,
   avatarSrc,
+  avatarSecondarySrc,
+  gender,
+  pronouns,
   bio,
   location,
   website,
   createdAt,
   verifiedBadge,
+  yellowBadge,
   publishedCount,
   followerCount,
   followingCount,
@@ -50,6 +57,7 @@ export function CreatorProfileShell({
   topics,
   socialItems,
   articles,
+  collabArticles = [],
   repostedArticles = [],
   comments = [],
   reviews = [],
@@ -63,11 +71,15 @@ export function CreatorProfileShell({
   name: string;
   username: string;
   avatarSrc: string | null;
+  avatarSecondarySrc: string | null;
+  gender: string | null;
+  pronouns: string | null;
   bio: string | null;
   location: string | null;
   website: string | null;
   createdAt: string;
   verifiedBadge: boolean;
+  yellowBadge: boolean;
   publishedCount: number;
   followerCount: number;
   followingCount: number;
@@ -78,6 +90,7 @@ export function CreatorProfileShell({
   topics: CreatorTopic[];
   socialItems: CreatorSocialItem[];
   articles: PublicArticle[];
+  collabArticles?: PublicArticle[];
   repostedArticles?: PublicArticle[];
   comments?: PublicProfileComment[];
   reviews?: PublicProfileReview[];
@@ -87,13 +100,14 @@ export function CreatorProfileShell({
   initialEditSection: "profile" | "account" | null;
   deletedNotice: boolean;
 }) {
-  // Owner-only tabs (Saves/Archive/Alerts) need studio data — the exact gate
+  // Owner-only tabs (Saves/Diary/Alerts) need studio data - the exact gate
   // the tab registry uses, so the initial tab can never point at a button
   // that does not exist.
   const ownerTabs = isOwner && ownerStudio !== null;
   const baseTab: ProfileTabKey =
     (!ownerTabs &&
-      (initialTab === "archive" || initialTab === "alerts" || initialTab === "saves")) ||
+      (initialTab === "diary" || initialTab === "alerts" || initialTab === "saves")) ||
+    (initialTab === "collab" && collabArticles.length === 0) ||
     (initialTab === "mentions" && mentions.length === 0)
       ? "articles"
       : initialTab;
@@ -131,8 +145,8 @@ export function CreatorProfileShell({
     setEditorOpen(true);
   };
 
-  const openArchiveTab = () => {
-    selectTab("archive");
+  const openDiaryTab = () => {
+    selectTab("diary");
     if (typeof document !== "undefined") {
       document.getElementById("profile-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -140,13 +154,7 @@ export function CreatorProfileShell({
 
   const renderAvatar = () => {
     const core = avatarSrc ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={avatarSrc}
-        alt={name}
-        referrerPolicy="no-referrer"
-        className="size-20 rounded-full border-2 border-line bg-forest object-cover sm:size-32 md:size-36"
-      />
+      <AvatarCycle src={avatarSrc} secondarySrc={avatarSecondarySrc} alt={name} className="size-20 rounded-full border-2 border-line bg-forest sm:size-32 md:size-36" />
     ) : (
       <div className="flex size-20 items-center justify-center rounded-full border-2 border-line bg-forest font-serif text-3xl text-lime sm:size-32 sm:text-4xl md:size-36">
         {initials(name)}
@@ -177,33 +185,27 @@ export function CreatorProfileShell({
           {/* Row 1 — Instagram-style handle bar */}
           <div className="flex h-11 items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
-              <h1 className="truncate font-sans text-base font-bold tracking-tight text-paper sm:text-lg">
-                {username}
-              </h1>
-              {verifiedBadge ? <VerifiedBadge size="md" /> : null}
+              {isOwner ? (
+                <ProfileAccountSwitcher
+                  account={{
+                    id: profileId,
+                    name,
+                    username,
+                    avatarUrl: avatarSrc,
+                    avatarUrlSecondary: avatarSecondarySrc,
+                  }}
+                />
+              ) : (
+                <h1 className="truncate font-sans text-base font-bold tracking-tight text-paper sm:text-lg">
+                  {username}
+                </h1>
+              )}
+              {verifiedBadge ? <VerifiedBadge size="md" /> : yellowBadge ? <YellowVerifiedBadge size="md" /> : null}
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
               {isOwner && ownerStudio ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => selectTab("alerts")}
-                    aria-label="Open drop alerts"
-                    className={cn(
-                      "relative inline-flex size-10 items-center justify-center rounded-sm border transition-colors",
-                      activeTab === "alerts"
-                        ? "border-lime/50 bg-lime/10 text-lime"
-                        : "border-line bg-forest/60 text-muted hover:text-paper",
-                    )}
-                  >
-                    <Bell className="size-4" aria-hidden />
-                    {(ownerStudio?.unreadNotifications ?? 0) > 0 ? (
-                      <span className="absolute right-1 top-1 inline-flex size-4 items-center justify-center rounded-full bg-lime font-mono text-[0.65rem] font-semibold text-ink">
-                        {ownerStudio!.unreadNotifications}
-                      </span>
-                    ) : null}
-                  </button>
                   <button
                     type="button"
                     onClick={() => openEditor("account")}
@@ -260,6 +262,7 @@ export function CreatorProfileShell({
                   {location}
                 </p>
               ) : null}
+              {gender || pronouns ? <p className="text-xs text-muted">{[gender, pronouns].filter(Boolean).join(" · ")}</p> : null}
             </div>
 
             {/* Bio */}
@@ -327,9 +330,9 @@ export function CreatorProfileShell({
           </div>
 
           {/* Row 6 — full-width action buttons (Instagram order) */}
-          <div className="mt-4 flex gap-2 sm:gap-3">
+          <div className="mt-4 flex items-center gap-2 sm:gap-3">
             {!isOwner ? (
-              <div className="grid flex-1">
+              <div className="grid min-w-0 flex-1">
                 <FollowButton
                   targetUserId={profileId}
                   targetUsername={username}
@@ -351,41 +354,64 @@ export function CreatorProfileShell({
                 </button>
                 <button
                   type="button"
-                  onClick={openArchiveTab}
-                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-card/85 px-2 text-sm font-semibold text-paper transition-colors hover:border-paper/30 hover:bg-card"
+                  id="tab-diary"
+                  aria-controls="panel-diary"
+                  aria-pressed={activeTab === "diary"}
+                  onClick={openDiaryTab}
+                  className={cn(
+                    "inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm font-semibold transition-colors",
+                    activeTab === "diary"
+                      ? "border-lime/50 bg-lime/10 text-lime"
+                      : "border-line bg-card/85 text-paper hover:border-paper/30 hover:bg-card",
+                  )}
                 >
-                  <span>Archive</span>
-                  {ownerStudio.counts.draft + ownerStudio.counts.pending > 0 ? (
-                    <span className="rounded-full bg-forest px-1.5 py-0.5 font-mono text-[0.6875rem] text-lime">
-                      {ownerStudio.counts.draft + ownerStudio.counts.pending}
-                    </span>
-                  ) : null}
+                  <span>Diary</span>
                 </button>
               </>
             ) : null}
+            {isOwner && ownerStudio ? (
+              <button
+                type="button"
+                id="tab-alerts"
+                aria-label="Notifications"
+                aria-controls="panel-alerts"
+                aria-pressed={activeTab === "alerts"}
+                title="Notifications"
+                onClick={() => selectTab("alerts")}
+                className={cn(
+                  "relative inline-flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors",
+                  activeTab === "alerts"
+                    ? "border-lime/50 bg-lime/10 text-lime"
+                    : "border-line bg-card/85 text-muted hover:border-paper/30 hover:text-paper",
+                )}
+              >
+                <Bell className="size-4" aria-hidden />
+                {ownerStudio.unreadNotifications > 0 ? (
+                  <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-lime px-1 font-mono text-[0.6rem] font-semibold leading-4 text-ink">
+                    {ownerStudio.unreadNotifications > 9 ? "9+" : ownerStudio.unreadNotifications}
+                  </span>
+                ) : null}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              id="tab-about"
+              aria-label="About this profile"
+              aria-controls="panel-about"
+              aria-pressed={activeTab === "about"}
+              title="About"
+              onClick={() => selectTab("about")}
+              className={cn(
+                "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors",
+                activeTab === "about"
+                  ? "border-lime/50 bg-lime/10 text-lime"
+                  : "border-line bg-card/85 text-muted hover:border-paper/30 hover:text-paper",
+              )}
+            >
+              <Info className="size-4" aria-hidden />
+            </button>
           </div>
 
-          {/* Row 7 — story-style topic highlights (Instagram highlights) */}
-          {topics.length > 0 ? (
-            <nav aria-label="Topics" className="mt-5 flex gap-4 overflow-x-auto pb-1">
-              {topics.map((topic) => (
-                <Link
-                  key={topic.id}
-                  href={`/subjects/${topic.slug}`}
-                  className="group flex w-16 shrink-0 flex-col items-center gap-1.5"
-                >
-                  <span className="flex size-16 items-center justify-center rounded-full border border-line bg-forest transition-colors group-hover:border-lime">
-                    <span className="block w-full truncate px-2 text-center font-mono text-xs text-paper transition-colors group-hover:text-lime">
-                      {topic.code}
-                    </span>
-                  </span>
-                  <span className="w-full truncate text-center text-xs text-muted transition-colors group-hover:text-paper">
-                    {topic.name}
-                  </span>
-                </Link>
-              ))}
-            </nav>
-          ) : null}
         </div>
       </section>
 
@@ -410,6 +436,7 @@ export function CreatorProfileShell({
           topics={topics}
           socialItems={socialItems}
           articles={articles}
+          collabArticles={collabArticles}
           repostedArticles={repostedArticles}
           comments={comments}
           reviews={reviews}

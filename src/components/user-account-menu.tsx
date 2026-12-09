@@ -5,43 +5,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogIn, LogOut, PenSquare, UserPlus } from "lucide-react";
 import { logoutUser } from "@/lib/actions/user-auth";
+import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
 import { buttonStyles } from "@/components/ui/button";
-import { initials } from "@/lib/utils";
 
 type AuthSummary = {
   id: string;
   name: string;
   username: string;
   avatarUrl: string | null;
+  avatarUrlSecondary: string | null;
   unreadNotifications?: number;
 };
-
-function UserAvatar({
-  user,
-  sizeClass = "size-6",
-}: {
-  user: AuthSummary;
-  sizeClass?: string;
-}) {
-  if (user.avatarUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={user.avatarUrl}
-        alt={user.name}
-        referrerPolicy="no-referrer"
-        className={`${sizeClass} shrink-0 rounded-full border border-line object-cover`}
-      />
-    );
-  }
-  return (
-    <span
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full border border-line bg-forest font-mono text-[0.65rem] text-lime`}
-    >
-      {initials(user.name)}
-    </span>
-  );
-}
 
 export function useAuthUser() {
   const pathname = usePathname();
@@ -170,14 +144,20 @@ export function SidebarAccountBox({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <Link href={`/u/${user.username}`} onClick={onNavigate} className="flex min-w-0 items-center gap-2.5 group">
-          <UserAvatar user={user} sizeClass="size-8" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-paper group-hover:text-lime">{user.name}</p>
-            <p className="label truncate text-muted">@{user.username}</p>
-          </div>
-        </Link>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <ProfileAccountSwitcher
+            variant="box"
+            account={{
+              id: user.id,
+              name: user.name,
+              username: user.username,
+              avatarUrl: user.avatarUrl,
+              avatarUrlSecondary: user.avatarUrlSecondary,
+            }}
+            onNavigate={onNavigate}
+          />
+        </div>
         <form action={logoutUser}>
           <input type="hidden" name="next" value={pathname === "/write" ? "/articles" : pathname} />
           <button
@@ -185,7 +165,7 @@ export function SidebarAccountBox({ onNavigate }: { onNavigate?: () => void }) {
             onClick={onNavigate}
             aria-label="Sign out"
             title="Sign out"
-            className="inline-flex size-8 items-center justify-center rounded-sm border border-line text-muted hover:border-paper/40 hover:text-paper"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-line text-muted hover:border-paper/40 hover:text-paper"
           >
             <LogOut className="size-3.5" aria-hidden />
           </button>

@@ -130,11 +130,14 @@ export async function setAdminSessionCookie(token: string) {
 }
 
 export async function clearAdminSessionCookie() {
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("host") ?? "";
+  const local = host.startsWith("localhost") || host.startsWith("127.0.0.1");
   const store = await cookies();
   store.set(ADMIN_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: true,
+    secure: !local,
     path: "/admin",
     maxAge: 0,
   });
@@ -158,11 +161,35 @@ export async function assertSameOrigin() {
   }
 }
 
+/**
+ * Origin-vs-Host check for cookie-authenticated POST routes that already hold
+ * a `Request`. Same rule as `assertSameOrigin` (which reads `next/headers`),
+ * but usable inside route handlers and testable without a request scope.
+ */
+export function requestIsSameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  if (!origin || !host) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host === host && (parsed.protocol === "https:" || parsed.protocol === "http:");
+  } catch {
+    return false;
+  }
+}
+
 export async function getClientIp() {
   const requestHeaders = await headers();
-  // Cloudflare overwrites this header at the edge. X-Forwarded-For is ignored
-  // on purpose because it is client-controlled outside Cloudflare.
-  return requestHeaders.get("cf-connecting-ip") ?? "unknown";
+  // Cloudflare overwrites cf-connecting-ip at the edge. On Render/containers
+  // the platform proxy sets x-forwarded-for; using the first hop avoids one
+  // shared "unknown" bucket that locks every visitor out at once.
+  const cfIp = requestHeaders.get("cf-connecting-ip");
+  if (cfIp) return cfIp;
+  const realIp = requestHeaders.get("x-real-ip");
+  if (realIp) return realIp;
+  const forwarded = requestHeaders.get("x-forwarded-for");
+  const first = forwarded?.split(",")[0]?.trim();
+  return first || "unknown";
 }
 
 export async function hashIp(ip: string) {
@@ -263,7 +290,10 @@ export async function verifyTurnstile(
     return process.env.NODE_ENV === "production" ? "failed" : "unavailable";
   }
   if (typeof token !== "string" || token.length < 10 || token.length > 2048) {
-    return "unavailable";
+    // With a configured secret in production the widget is expected. A missing
+    // token is then a failed challenge, not a free pass for a bot that simply
+    // omits the field. Service outages (fetch errors) still fall back below.
+    return process.env.NODE_ENV === "production" ? "failed" : "unavailable";
   }
   try {
     const body = new URLSearchParams({ secret, response: token });

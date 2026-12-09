@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { getSubjectHubData } from "@/db/catalog-queries";
 import { ResourceRow } from "@/components/resource-row";
+import { SubjectExamDocuments } from "@/components/subject-exam-documents";
+import { examDocuments } from "@/data/exams";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { EmptyState } from "@/components/ui/section";
@@ -125,6 +127,14 @@ export default async function SubjectPage({
   const papersList = filteredResources.filter((r) => r.kind === "paper");
   const videosList = filteredResources.filter((r) => r.kind === "video");
   const booksList = filteredResources.filter((r) => r.kind === "resource");
+
+  // The actual paper and its key live in code so /exams and the subject page
+  // read the same PDF. Match on the paper code, not the slug.
+  const subjectExamDocuments = examDocuments.filter(
+    (item) =>
+      item.paperCode === subject.code &&
+      (item.kind === "question-paper" || item.kind === "answer-key"),
+  );
 
   const filteredQuestions = solvedQuestions.filter((q) => {
     if (selectedUnit && q.syllabusUnitId !== selectedUnit.id) return false;
@@ -246,6 +256,11 @@ export default async function SubjectPage({
           </div>
 
           <nav aria-label="Subject sections" className="mt-7 flex flex-wrap gap-2 border-t border-line pt-4">
+            {subjectExamDocuments.length > 0 ? (
+              <a href="#exam-papers" className="rounded-full border border-line px-3 py-1 text-xs text-muted hover:border-paper/40 hover:text-paper">
+                Paper &amp; key ({subjectExamDocuments.length})
+              </a>
+            ) : null}
             <a href="#syllabus" className="rounded-full border border-line px-3 py-1 text-xs text-muted hover:border-paper/40 hover:text-paper">
               Syllabus ({visibleUnits.length})
             </a>
@@ -270,6 +285,36 @@ export default async function SubjectPage({
           </nav>
         </div>
       </section>
+
+      {/* This year's actual paper and its answer key, inline */}
+      {subjectExamDocuments.length > 0 ? (
+        <section id="exam-papers" className="border-b border-line px-5 py-10 md:px-10 md:py-14">
+          <div className="mx-auto max-w-6xl">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="eyebrow">This year&apos;s paper</p>
+                <h2 className="mt-2 font-serif text-2xl text-paper md:text-3xl">
+                  Exam paper &amp; answer key
+                </h2>
+                <p className="mt-2 max-w-xl text-base leading-relaxed text-muted">
+                  The question paper for {subject.name} ({subject.code}) and the official model
+                  answers. Read both here, or open the full{" "}
+                  <Link href="/exams" className="text-lime hover:underline">
+                    exam schedule
+                  </Link>
+                  .
+                </p>
+              </div>
+              <span className="label text-muted">
+                {plural(subjectExamDocuments.length, "document")}
+              </span>
+            </div>
+            <div className="mt-6">
+              <SubjectExamDocuments documents={subjectExamDocuments} />
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       {/* Syllabus & Session Versioning */}
       {syllabusUnits.length > 0 ? (

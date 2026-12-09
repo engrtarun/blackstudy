@@ -1,12 +1,15 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
-import { Clock, Edit3 } from "lucide-react";
+import { Clock, Edit3, Images } from "lucide-react";
 import type { PublicArticle } from "@/db/article-queries";
+import { parseCoverGalleryJson } from "@/lib/cover-gallery";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { resolveArticleSkin } from "@/lib/article-theme";
 import { Badge } from "@/components/ui/badge";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { ArticleActionPills } from "@/components/article/article-action-pills";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 
 /**
  * Shared visual article card used on `/articles`, `/u/[username]`, and related
@@ -32,9 +35,13 @@ export function ArticleEditorialCard({
   const signedIn = viewerSignedIn ?? Boolean(viewerId);
   const minutes = readingTime(article.content);
   const displayDate = article.publishedAt ?? article.createdAt;
-  const coverSrc = article.coverImageUrl
-    ? optimizeImageUrl(article.coverImageUrl, { width: compact ? 640 : 840 })
-    : null;
+  const covers = parseCoverGalleryJson(
+    article.coverGalleryJson,
+    article.coverImageUrl,
+    article.coverImageCredit,
+  );
+  const primaryCover = covers[0] ?? null;
+  const coverSrc = primaryCover ? optimizeImageUrl(primaryCover.url, { width: compact ? 640 : 840 }) : null;
   const authorAvatar = article.author.avatarUrl
     ? optimizeImageUrl(article.author.avatarUrl, { width: 80, height: 80, face: true })
     : null;
@@ -57,20 +64,42 @@ export function ArticleEditorialCard({
         "group flex flex-col overflow-hidden rounded-lg border border-line transition-colors duration-150 hover:border-paper/30",
         className,
       )}
-      style={{ backgroundColor: skin.background }}
+      style={
+        {
+          backgroundColor: skin.background,
+          "--card-skin-bg": skin.background,
+        } as CSSProperties
+      }
     >
       <Link
         href={`/articles/${article.slug}`}
         className="relative block aspect-[16/9] overflow-hidden border-b border-line bg-ink"
       >
         {coverSrc ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={coverSrc}
-            alt={article.title}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-          />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={coverSrc}
+              alt={article.title}
+              loading="lazy"
+              style={
+                primaryCover
+                  ? {
+                      objectPosition: `${primaryCover.focusX}% ${primaryCover.focusY}%`,
+                      transform: primaryCover.zoom > 1.01 ? `scale(${primaryCover.zoom})` : undefined,
+                      transformOrigin: `${primaryCover.focusX}% ${primaryCover.focusY}%`,
+                    }
+                  : undefined
+              }
+              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+            />
+            {covers.length > 1 ? (
+              <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border border-paper/15 bg-ink/75 px-2 py-0.5 font-mono text-[10px] text-paper backdrop-blur-xs">
+                <Images className="size-3 text-lime" aria-hidden />
+                {covers.length}
+              </span>
+            ) : null}
+          </>
         ) : (
           <div className="dot-grid flex h-full w-full flex-col justify-between bg-forest/70 p-5">
             <div className="flex items-center justify-between gap-2">
@@ -135,13 +164,37 @@ export function ArticleEditorialCard({
               href={`/u/${article.author.username}`}
               className="inline-flex min-w-0 items-center gap-2 hover:text-paper"
             >
-              {authorAvatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
+              {article.collaborators.length > 0 ? (
+                <span className="flex shrink-0 items-center -space-x-2">
+                  {[article.author, ...article.collaborators].slice(0, 4).map((creator, idx) => {
+                    const src = creator.avatarUrl
+                      ? optimizeImageUrl(creator.avatarUrl, { width: 80, height: 80, face: true })
+                      : null;
+                    return src ? (
+                      <AvatarCycle
+                        key={creator.id}
+                        src={src}
+                        secondarySrc={creator.verifiedBadge === 1 && creator.avatarUrlSecondary ? optimizeImageUrl(creator.avatarUrlSecondary, { width: 80, height: 80, face: true }) : null}
+                        alt={creator.name}
+                        className="size-6 shrink-0 rounded-full ring-2 ring-[var(--card-skin-bg,var(--color-ink))]"
+                      />
+                    ) : (
+                      <span
+                        key={creator.id}
+                        style={{ zIndex: 5 - idx }}
+                        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-ink font-mono text-[0.58rem] text-lime ring-2 ring-[var(--card-skin-bg,var(--color-ink))]"
+                      >
+                        {initials(creator.name)}
+                      </span>
+                    );
+                  })}
+                </span>
+              ) : authorAvatar ? (
+                <AvatarCycle
                   src={authorAvatar}
+                  secondarySrc={article.author.verifiedBadge === 1 && article.author.avatarUrlSecondary ? optimizeImageUrl(article.author.avatarUrlSecondary, { width: 80, height: 80, face: true }) : null}
                   alt={article.author.name}
-                  referrerPolicy="no-referrer"
-                  className="size-6 shrink-0 rounded-full border border-line object-cover"
+                  className="size-6 shrink-0 rounded-full border border-line"
                 />
               ) : (
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-ink font-mono text-[0.6rem] text-lime">
@@ -150,11 +203,14 @@ export function ArticleEditorialCard({
               )}
               <span className="truncate font-medium text-paper/90">
                 {article.author.name}
+                {article.collaborators.length > 0 ? ` + ${article.collaborators.length}` : ""}
               </span>
               {article.author.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
-              <span className="label hidden truncate text-muted sm:inline">
-                @{article.author.username}
-              </span>
+              {article.collaborators.length === 0 ? (
+                <span className="label hidden truncate text-muted sm:inline">
+                  @{article.author.username}
+                </span>
+              ) : null}
             </Link>
           ) : (
             <span className="label">{formatDate(displayDate)}</span>
@@ -180,9 +236,12 @@ export function ArticleEditorialCard({
             title={article.title}
             subjectName={article.subject?.name ?? "Study Guide"}
             subjectCode={article.subject?.code ?? "General"}
+            authorName={article.author.name}
+            authorUsername={article.author.username}
             commentCount={article.commentCount}
             repostCount={article.repostCount}
             viewerReposted={article.viewerReposted}
+            viewerQuoteNote={article.viewerQuoteNote}
             viewerSignedIn={signedIn}
             pathname={pathname}
             className="mt-3 pt-1"

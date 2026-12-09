@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
 import {
+  abandonSignupChallenge,
   loginUser,
   resendSignupOtp,
   signupUser,
@@ -17,13 +18,18 @@ import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnsti
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   google_unconfigured:
-    "Google Sign-In is not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .dev.vars (callback: /api/auth/google/callback).",
+    "Google Sign-In is temporarily unavailable. Use Gmail or phone below.",
+  google_preview:
+    "Google Sign-In works on the live site only. Use Gmail or phone here.",
   google_cancelled: "Google Sign-In was cancelled. Try again or use Gmail or phone below.",
   google_state: "Your Google Sign-In session expired. Please try again.",
   google_unverified: "Your Google account email is not verified.",
   gmail_only: "Only @gmail.com Google accounts are allowed.",
   google_failed: "Could not sign in with Google right now. Please try again.",
+  google_account_conflict:
+    "This Gmail is linked to more than one account. Sign in with your password or contact support.",
   banned: "This account has been suspended by moderation.",
+  account_switch_expired: "That saved account session expired. Sign in again to add it back.",
 };
 
 function GoogleMark() {
@@ -76,12 +82,16 @@ function GoogleSection({
   nextPath,
   googleEnabled,
   oauthError,
+  allowAccountSwitch = false,
 }: {
   nextPath: string;
   googleEnabled: boolean;
   oauthError?: string;
+  allowAccountSwitch?: boolean;
 }) {
   const errorText = oauthError ? OAUTH_ERROR_MESSAGES[oauthError] : undefined;
+
+  if (!googleEnabled && !errorText) return null;
 
   return (
     <div className="space-y-2.5">
@@ -95,25 +105,23 @@ function GoogleSection({
         </div>
       ) : null}
 
-      <div className="flex items-center gap-2.5 text-[11px] uppercase tracking-[0.06em] text-muted">
-        <span className="h-px flex-1 bg-line" />
-        <span>or continue with</span>
-        <span className="h-px flex-1 bg-line" />
-      </div>
+      {googleEnabled ? (
+        <>
+          <div className="flex items-center gap-2.5 text-[11px] uppercase tracking-[0.06em] text-muted">
+            <span className="h-px flex-1 bg-line" />
+            <span>or continue with</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
 
-      <a
-        href={`/api/auth/google?next=${encodeURIComponent(nextPath)}`}
-        className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-card/90 px-4 text-sm font-medium text-paper transition-colors duration-150 hover:border-lime/60 hover:bg-forest"
-      >
-        <GoogleMark />
-        <span>Continue with Google</span>
-      </a>
-
-      {googleEnabled ? null : (
-        <p className="sr-only">
-          Google Sign-In requires GOOGLE_CLIENT_ID in configuration.
-        </p>
-      )}
+          <a
+            href={`/api/auth/google?next=${encodeURIComponent(nextPath)}${allowAccountSwitch ? "&switch=1" : ""}`}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-md border border-line bg-card/90 px-4 text-sm font-medium text-paper transition-colors duration-150 hover:border-lime/60 hover:bg-forest"
+          >
+            <GoogleMark />
+            <span>Continue with Google</span>
+          </a>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -130,16 +138,23 @@ export function LoginForm({
   googleEnabled = false,
   oauthError,
   onSwitchToSignup,
+  allowAccountSwitch = false,
   active = true,
 }: {
   nextPath: string;
   googleEnabled?: boolean;
   oauthError?: string;
   onSwitchToSignup?: () => void;
+  allowAccountSwitch?: boolean;
   active?: boolean;
 }) {
   const [state, action, pending] = useActionState(loginUser, idleState);
   const [reveal, setReveal] = useState(false);
+  // React 19 resets an uncontrolled form after a server action, which made a
+  // failed sign-in wipe both fields. Keep them in state so a typo or a wrong
+  // password only costs the field that actually needs fixing.
+  const [identifierValue, setIdentifierValue] = useState("");
+  const [passwordValue, setPasswordValue] = useState("");
 
   return (
     <form action={action} className="space-y-3" aria-busy={pending}>
@@ -158,6 +173,8 @@ export function LoginForm({
           autoComplete="username"
           placeholder="name@gmail.com or username"
           className="field auth-field"
+          value={identifierValue}
+          onChange={(e) => setIdentifierValue(e.target.value)}
           aria-invalid={Boolean(state.errors?.identifier) || undefined}
           aria-describedby={state.errors?.identifier ? "login-identifier-error" : undefined}
         />
@@ -177,6 +194,8 @@ export function LoginForm({
             autoComplete="current-password"
             placeholder="Enter your password"
             className="field auth-field pr-11"
+            value={passwordValue}
+            onChange={(e) => setPasswordValue(e.target.value)}
             aria-invalid={Boolean(state.errors?.password) || undefined}
             aria-describedby={state.errors?.password ? "login-password-error" : undefined}
           />
@@ -192,6 +211,15 @@ export function LoginForm({
         <FieldError errors={state.errors} name="password" id="login-password-error" />
       </div>
 
+      <div className="-mt-1 flex justify-end">
+        <Link
+          href={`/forgot-password${nextPath !== "/articles" ? `?next=${encodeURIComponent(nextPath)}` : ""}`}
+          className="text-[0.75rem] text-muted transition-colors hover:text-lime"
+        >
+          Forgot password?
+        </Link>
+      </div>
+
       <SubmitButton
         pendingLabel="Signing in…"
         className="h-[42px] w-full justify-center rounded-md font-semibold"
@@ -200,7 +228,7 @@ export function LoginForm({
         <ArrowRight className="size-4" aria-hidden />
       </SubmitButton>
 
-      <GoogleSection nextPath={nextPath} googleEnabled={googleEnabled} oauthError={oauthError} />
+      <GoogleSection nextPath={nextPath} googleEnabled={googleEnabled} oauthError={oauthError} allowAccountSwitch={allowAccountSwitch} />
 
       <p className="pt-0.5 text-center text-[0.8125rem] text-muted">
         New here?{" "}
@@ -214,7 +242,7 @@ export function LoginForm({
           </button>
         ) : (
           <Link
-            href={`/signup${nextPath !== "/articles" ? `?next=${encodeURIComponent(nextPath)}` : ""}`}
+            href={`/signup${nextPath !== "/write" ? `?next=${encodeURIComponent(nextPath)}` : ""}`}
             className="font-medium text-lime hover:underline"
           >
             Create account
@@ -231,6 +259,8 @@ export function SignupForm({
   nextPath,
   googleEnabled = false,
   oauthError,
+  resumeChallenge,
+  allowAccountSwitch = false,
   onSwitchToLogin,
   active = true,
 }: {
@@ -239,10 +269,21 @@ export function SignupForm({
   nextPath: string;
   googleEnabled?: boolean;
   oauthError?: string;
+  resumeChallenge?: { challengeId: string; maskedEmail: string } | null;
+  allowAccountSwitch?: boolean;
   onSwitchToLogin?: () => void;
   active?: boolean;
 }) {
-  const [state, action, pending] = useActionState(signupUser, idleState);
+  const [state, action, pending] = useActionState(
+    signupUser,
+    resumeChallenge
+      ? {
+          status: "otp" as const,
+          challengeId: resumeChallenge.challengeId,
+          maskedEmail: resumeChallenge.maskedEmail,
+        }
+      : idleState,
+  );
   const turnstileResetKey = useTurnstileResetKey(state);
   const [reveal, setReveal] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -265,7 +306,10 @@ export function SignupForm({
       <SignupOtpStep
         challengeId={pendingChallenge}
         maskedEmail={state.maskedEmail ?? "your Gmail"}
-        onStartOver={() => setDismissedChallenge(pendingChallenge)}
+        onStartOver={() => {
+          setDismissedChallenge(pendingChallenge);
+          void abandonSignupChallenge().catch(() => undefined);
+        }}
       />
     );
   }
@@ -404,12 +448,12 @@ export function SignupForm({
               name="password"
               type={reveal ? "text" : "password"}
               required
-              minLength={8}
+              minLength={10}
               maxLength={128}
               autoComplete="new-password"
               value={passwordValue}
               onChange={(e) => setPasswordValue(e.target.value)}
-              placeholder="8+ characters"
+              placeholder="10+ characters"
               className="field auth-field pr-10"
               aria-invalid={Boolean(state.errors?.password) || undefined}
               aria-describedby={state.errors?.password ? "signup-password-error" : undefined}
@@ -435,7 +479,7 @@ export function SignupForm({
             name="confirmPassword"
             type={reveal ? "text" : "password"}
             required
-            minLength={8}
+            minLength={10}
             maxLength={128}
             autoComplete="new-password"
             value={confirmPasswordValue}
@@ -459,7 +503,7 @@ export function SignupForm({
         <ArrowRight className="size-4" aria-hidden />
       </SubmitButton>
 
-      <GoogleSection nextPath={nextPath} googleEnabled={googleEnabled} oauthError={oauthError} />
+      <GoogleSection nextPath={nextPath} googleEnabled={googleEnabled} oauthError={oauthError} allowAccountSwitch={allowAccountSwitch} />
 
       <p className="pt-0.5 text-center text-[0.8125rem] text-muted">
         Already registered?{" "}
@@ -473,7 +517,7 @@ export function SignupForm({
           </button>
         ) : (
           <Link
-            href={`/login${nextPath !== "/write" ? `?next=${encodeURIComponent(nextPath)}` : ""}`}
+            href={`/login${nextPath !== "/articles" ? `?next=${encodeURIComponent(nextPath)}` : ""}`}
             className="font-medium text-lime hover:underline"
           >
             Sign in

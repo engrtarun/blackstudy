@@ -40,8 +40,11 @@ export function ReadingProgress({ targetId }: { targetId: string }) {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-x-0 top-14 z-20 h-[2px] bg-transparent">
       <div
-        className="h-full origin-left bg-lime transition-transform duration-75"
-        style={{ transform: `scaleX(${progress})` }}
+        className="h-full origin-left transition-transform duration-75"
+        style={{
+          backgroundColor: "var(--article-accent, var(--color-lime))",
+          transform: `scaleX(${progress})`,
+        }}
       />
     </div>
   );

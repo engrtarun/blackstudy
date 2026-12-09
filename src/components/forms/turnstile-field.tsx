@@ -135,7 +135,10 @@ function TurnstileWidget({
             if (!cancelled) setStatus("rendered");
           },
           "expired-callback": () => {
-            if (!cancelled) setStatus("loading");
+            if (!cancelled) {
+              setStatus("loading");
+              onRetry();
+            }
           },
           "timeout-callback": () => {
             if (!cancelled) setStatus("error");

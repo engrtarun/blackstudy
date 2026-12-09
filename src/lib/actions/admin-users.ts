@@ -11,7 +11,10 @@ import { fieldErrors, type ActionState } from "@/lib/validation";
 import {
   adminCreateUserSchema,
   adminDeleteUserSchema,
+  adminRevokeAllUserSessionsSchema,
+  adminRevokeUserSessionSchema,
   adminToggleVerifiedSchema,
+  adminToggleYellowBadgeSchema,
   adminUpdateUserSchema,
   parseGmailOrPhone,
 } from "@/lib/validation/articles";
@@ -212,7 +215,9 @@ export async function updateAdminUser(
     })
     .where(eq(users.id, input.id));
 
-  if (input.role === "banned") {
+  // A reset or a ban must not leave old devices signed in. The password action
+  // for the account owner does the same thing.
+  if (input.role === "banned" || nextPasswordHash) {
     await db
       .delete(userSessions)
       .where(eq(userSessions.userId, input.id))
@@ -228,7 +233,9 @@ export async function updateAdminUser(
 
   return {
     status: "success",
-    message: `Saved @${input.username}${verified ? " (Verified)" : ""}.`,
+    message: `Saved @${input.username}${verified ? " (Verified)" : ""}${
+      nextPasswordHash ? ". Password reset; all their active sessions were signed out." : ""
+    }`,
   };
 }
 
@@ -259,6 +266,22 @@ export async function toggleUserVerifiedBadge(formData: FormData) {
   redirect(`/admin/users?done=${nextVal ? "verified" : "unverified"}`);
 }
 
+export async function toggleUserYellowBadge(formData: FormData) {
+  if (!(await assertSameOrigin())) redirect("/admin/users?error=origin");
+  if (!(await getAdminSession())) redirect("/admin/login");
+  const parsed = adminToggleYellowBadgeSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/users?error=invalid");
+  const db = await getDb();
+  const [target] = await db.select({ id: users.id, username: users.username }).from(users)
+    .where(eq(users.id, parsed.data.id)).limit(1);
+  if (!target) redirect("/admin/users?error=missing");
+  const nextVal = parsed.data.nextYellow === "1" ? 1 : 0;
+  await db.update(users).set({ yellowBadge: nextVal, updatedAt: new Date().toISOString() }).where(eq(users.id, target.id));
+  revalidatePath("/admin/users");
+  revalidatePath(`/u/${target.username}`);
+  redirect(`/admin/users?done=${nextVal ? "yellow-verified" : "yellow-unverified"}`);
+}
+
 export async function deleteAdminUser(formData: FormData) {
   if (!(await assertSameOrigin())) redirect("/admin/users?error=origin");
   if (!(await getAdminSession())) redirect("/admin/login");
@@ -278,4 +301,44 @@ export async function deleteAdminUser(formData: FormData) {
   revalidatePath("/articles");
   revalidatePath("/sitemap.xml");
   redirect("/admin/users?done=deleted");
+}
+
+/** Sign out one device for a user from the admin panel. */
+export async function revokeAdminUserSession(formData: FormData) {
+  if (!(await assertSameOrigin())) redirect("/admin/users?error=origin");
+  if (!(await getAdminSession())) redirect("/admin/login");
+
+  const parsed = adminRevokeUserSessionSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/users?error=invalid");
+
+  const db = await getDb();
+  const removed = await db
+    .delete(userSessions)
+    .where(
+      and(
+        eq(userSessions.id, parsed.data.sessionId),
+        eq(userSessions.userId, parsed.data.userId),
+      ),
+    )
+    .returning({ id: userSessions.id });
+
+  revalidatePath("/admin/users");
+  revalidatePath("/admin");
+  redirect(`/admin/users?done=${removed.length > 0 ? "session-revoked" : "session-missing"}`);
+}
+
+/** Sign out every device for a user from the admin panel. */
+export async function revokeAllAdminUserSessions(formData: FormData) {
+  if (!(await assertSameOrigin())) redirect("/admin/users?error=origin");
+  if (!(await getAdminSession())) redirect("/admin/login");
+
+  const parsed = adminRevokeAllUserSessionsSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) redirect("/admin/users?error=invalid");
+
+  const db = await getDb();
+  await db.delete(userSessions).where(eq(userSessions.userId, parsed.data.userId));
+
+  revalidatePath("/admin/users");
+  revalidatePath("/admin");
+  redirect("/admin/users?done=sessions-revoked");
 }

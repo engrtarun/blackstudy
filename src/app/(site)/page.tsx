@@ -8,12 +8,13 @@ import { buildAvailableCourses, courseIdFromProgrammeSlug, programmeSlug } from 
 import { ExamBanner } from "@/components/exam-schedule";
 import { SearchPill } from "@/components/search-pill";
 import { SiteUsers } from "@/components/site-users";
-import { SubjectFocusScroller } from "@/components/subject-focus-scroller";
 import { HomeReviews } from "@/components/home-reviews";
 import type { ReviewEntry } from "@/components/review-rotator";
 import { CourseHeading } from "@/components/course-heading";
 import { CourseSubjectCards, type HomeSubjectCard } from "@/components/course-subject-cards";
+import { FounderQuoteSection } from "@/components/founder-quote-section";
 import { GalaxyProjectsSection } from "@/components/galaxy-projects-section";
+import { PartnerQuotesSection } from "@/components/partner-quotes-section";
 import { Eyebrow, SectionHeading } from "@/components/ui/section";
 import { Reveal } from "@/components/reveal";
 import { buttonStyles } from "@/components/ui/button";
@@ -271,15 +272,6 @@ export default async function HomePage() {
     settings.counterBaseAt,
   );
 
-  // The band is decorative and its words fan out as they leave the focal
-  // line, so a long name would swing straight across its neighbours. Short
-  // labels only, spread across the list so the loop does not repeat itself.
-  const shortNames = subjects
-    .filter((subject) => subject.name.length <= 16)
-    .map((subject) => subject.name);
-  const stride = Math.max(1, Math.ceil(shortNames.length / 10));
-  const scrollerNames = shortNames.filter((_, index) => index % stride === 0).slice(0, 10);
-
   const homeJsonLd = jsonLdGraph([
     collectionPageJsonLd({
       name: "BlackStudy study library",
@@ -367,6 +359,8 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <PartnerQuotesSection />
+
       <section className="border-t border-line px-5 pt-12 pb-6 md:px-10 md:pt-14 md:pb-8">
         <div className="mx-auto max-w-6xl">
           <Reveal>
@@ -429,18 +423,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Subject band: one decorative animation and nothing else. The heading
-          survives for page structure but is visually hidden, and the band
-          itself is aria-hidden with no links in it. */}
-      <section
-        aria-labelledby="subject-index"
-        className="border-t border-line px-5 py-6 md:px-10 md:py-8"
-      >
-        <h2 id="subject-index" className="sr-only">
-          Browse all subjects
-        </h2>
-        <SubjectFocusScroller names={scrollerNames} className="-mx-5 md:-mx-10" />
-      </section>
+      <FounderQuoteSection />
+
     </>
   );
 }

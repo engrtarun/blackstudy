@@ -7,6 +7,8 @@ import type { UserSocialLinks } from "@/lib/validation/articles";
 import { AvatarUploader } from "@/components/forms/avatar-uploader";
 import {
   ChangePasswordForm,
+  DeleteAccountForm,
+  SignOutEverywhereForm,
   ProfileSettingsForm,
 } from "@/components/forms/profile-settings-form";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +22,10 @@ export type OwnerAccountDetails = {
   email: string | null;
   phone: string | null;
   avatarUrl: string | null;
+  avatarUrlSecondary: string | null;
   bio: string | null;
+  gender: string | null;
+  pronouns: string | null;
   location: string | null;
   website: string | null;
   socialLinks: UserSocialLinks;
@@ -28,6 +33,7 @@ export type OwnerAccountDetails = {
   hasPassword: boolean;
   role: "member" | "trusted" | "banned";
   verifiedBadge: boolean;
+  yellowBadge: boolean;
 };
 
 export function ProfileEditorDialog({
@@ -106,12 +112,20 @@ export function ProfileEditorDialog({
           {activeSection === "profile" ? (
             <>
               <AvatarUploader name={account.name} currentAvatarUrl={account.avatarUrl} />
+              {account.verifiedBadge ? (
+                <div className="space-y-3 rounded-lg border border-line bg-forest/30 p-4">
+                  <div><p className="text-sm font-medium text-paper">Animated profile picture</p><p className="mt-1 text-xs leading-5 text-muted">Upload a second photo. Blue-verified accounts show the two photos in a gentle 5-second crossfade across supported avatar surfaces.</p></div>
+                  <AvatarUploader name={account.name} currentAvatarUrl={account.avatarUrlSecondary} target="secondary" />
+                </div>
+              ) : null}
               <ProfileSettingsForm
                 initial={{
                   name: account.name,
                   username: account.username,
                   email: account.email,
                   bio: account.bio,
+                  gender: account.gender,
+                  pronouns: account.pronouns,
                   location: account.location,
                   website: account.website,
                   socialLinks: account.socialLinks,
@@ -177,6 +191,13 @@ export function ProfileEditorDialog({
                   </Button>
                 </form>
               </div>
+
+              <SignOutEverywhereForm />
+
+              <DeleteAccountForm
+                username={account.username}
+                hasPassword={account.hasPassword}
+              />
             </div>
           )}
         </div>

@@ -107,7 +107,12 @@ export type ArticleSkin = {
   theme: ArticleTheme;
   accent: ArticleAccent;
   background: string;
+  sidebarBackground: string;
   accentColor: string;
+  wordmarkTop: string;
+  wordmarkMid: string;
+  wordmarkBot: string;
+  wordmarkGlow: string;
   /** The raw dominant colour, useful for the editor swatch. */
   coverColor: string | null;
 };
@@ -123,23 +128,85 @@ export type ArticleSkinInput = {
 };
 
 /**
- * A custom background keeps its hue but is pushed to the dark end. A hex picked
- * for a button or a brand is routinely too light to carry body text; forcing
- * 8% lightness gives the author's colour without a readability bug.
+ * A custom background keeps its hue but is pushed to the dark end with editorial
+ * saturation guardrails so awkward/muddy cover hues (yellow-olive, neon pink,
+ * washed grey) stay calm and high-contrast across sidebar, article, and footer.
  */
 function backgroundFromColour(hex: string): string {
   const rgb = hexToRgb(hex);
   if (!rgb) return BACKGROUND.forest;
   const { h, s } = rgbToHsl(rgb);
-  return hslToHex(h, Math.min(0.26, Math.max(0.08, s)), 0.08);
+
+  // Near-achromatic greyscale images stay clean neutral graphite instead of tinting randomly.
+  if (s < 0.08) {
+    return hslToHex(h, Math.min(0.05, s), 0.078);
+  }
+
+  // Temper muddy yellow-olive (46..102 deg) and garish neon magenta (285..345 deg) covers.
+  const isMuddyOlive = h >= 46 && h <= 102;
+  const isNeonPink = h >= 285 && h <= 345;
+  const maxSat = isMuddyOlive ? 0.16 : isNeonPink ? 0.19 : 0.24;
+  const safeSat = Math.min(maxSat, Math.max(0.08, s * 0.85));
+  return hslToHex(h, safeSat, 0.082);
 }
 
-/** The accent keeps the cover's hue but is lifted to a link-friendly lightness. */
+/** The accent keeps the cover's hue in a calm, legible WCAG-ready pastel/tint. */
 function accentFromColour(hex: string): string {
   const rgb = hexToRgb(hex);
   if (!rgb) return FALLBACK_ACCENT;
   const { h, s } = rgbToHsl(rgb);
-  return hslToHex(h, Math.min(0.82, Math.max(0.45, s)), 0.72);
+
+  // Very neutral greyscale covers use the crisp BlackStudy lime accent cleanly.
+  if (s < 0.12) {
+    return FALLBACK_ACCENT;
+  }
+
+  const isMuddyYellow = h >= 52 && h <= 96;
+  const isNeonPink = h >= 285 && h <= 345;
+  const maxSat = isMuddyYellow ? 0.64 : isNeonPink ? 0.62 : 0.78;
+  return hslToHex(h, Math.min(maxSat, Math.max(0.42, s)), 0.73);
+}
+
+function blendHex(hexA: string, hexB: string, ratioB: number): string {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  if (!a || !b) return hexA;
+  const t = Math.max(0, Math.min(1, ratioB));
+  const red = Math.round(a.r * (1 - t) + b.r * t);
+  const green = Math.round(a.g * (1 - t) + b.g * t);
+  const blue = Math.round(a.b * (1 - t) + b.b * t);
+  return `#${[red, green, blue].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * Bright, vibrant, cover-matched footer wordmark palette (+20% presence boost)
+ * keeping the luminous fade of BlackStudy's original wordmark while guaranteeing
+ * high contrast and non-muddy saturation across any random cover image.
+ */
+function resolveWordmarkColors(background: string, hueSourceHex: string, accentHex: string) {
+  const srcRgb = hexToRgb(hueSourceHex) ?? hexToRgb(accentHex) ?? hexToRgb(background);
+  if (!srcRgb) {
+    return { top: "#dcfa86", mid: "#a7d34a", bot: "#6d8f29", glow: "rgba(200, 241, 105, 0.24)" };
+  }
+  const { h, s } = rgbToHsl(srcRgb);
+
+  // Neutral / greyscale cover: bright warm-ivory + lime signature punch.
+  if (s < 0.08) {
+    return { top: "#dcfa86", mid: "#aed656", bot: "#6a8a2b", glow: "rgba(200, 241, 105, 0.22)" };
+  }
+
+  const isMuddyOlive = h >= 46 && h <= 102;
+  const isNeonPink = h >= 285 && h <= 345;
+  const maxSat = isMuddyOlive ? 0.56 : isNeonPink ? 0.68 : 0.84;
+  const vividSat = Math.min(maxSat, Math.max(0.46, s * 1.15));
+
+  // +20% brighter crest & vibrant mid fade so every cover theme shines boldly
+  const top = ensureReadableAccent(hslToHex(h, vividSat, 0.78), background, 7.2);
+  const mid = ensureReadableAccent(hslToHex(h, vividSat * 0.94, 0.58), background, 4.6);
+  const bot = ensureReadableAccent(hslToHex(h, vividSat * 0.86, 0.42), background, 2.75);
+  const glowRgb = hexToRgb(top) ?? { r: 200, g: 241, b: 105 };
+  const glow = `rgba(${glowRgb.r}, ${glowRgb.g}, ${glowRgb.b}, 0.24)`;
+  return { top, mid, bot, glow };
 }
 
 export function resolveArticleSkin(input: ArticleSkinInput): ArticleSkin {
@@ -182,5 +249,20 @@ export function resolveArticleSkin(input: ArticleSkinInput): ArticleSkin {
     accent = fallbackAccent;
   }
 
-  return { theme, accent, background, accentColor, coverColor };
+  // Keep sidebar visibly matched to the article hue just like the frosted navbar/footer.
+  const sidebarBackground = blendHex(background, "#0b0d0c", 0.14);
+  const wordmark = resolveWordmarkColors(background, coverColor ?? accentColor, accentColor);
+
+  return {
+    theme,
+    accent,
+    background,
+    sidebarBackground,
+    accentColor,
+    wordmarkTop: wordmark.top,
+    wordmarkMid: wordmark.mid,
+    wordmarkBot: wordmark.bot,
+    wordmarkGlow: wordmark.glow,
+    coverColor,
+  };
 }

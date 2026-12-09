@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { desc, eq, sql } from "drizzle-orm";
 import {
   getPublicProfileByUsername,
   getUserDashboardArticles,
   getUserFollowingCreators,
   getUserNotifications,
 } from "@/db/article-queries";
+import { getDb } from "@/db";
+import { diaryBookSettings, diaryEntries } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { parseSocialLinks } from "@/lib/validation/articles";
@@ -13,6 +16,7 @@ import { CreatorProfileShell } from "@/components/profile/creator-profile-shell"
 import { JsonLd } from "@/components/seo/json-ld";
 import { breadcrumbJsonLd, jsonLdGraph, profilePageJsonLd } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/metadata";
+import { getDiaryStreak } from "@/lib/diary-streak";
 import type {
   CreatorSocialItem,
   CreatorTopic,
@@ -75,6 +79,9 @@ export default async function PublicProfilePage({
   const avatarSrc = profile.avatarUrl
     ? optimizeImageUrl(profile.avatarUrl, { width: 320, height: 320, face: true })
     : null;
+  const avatarSecondarySrc = profile.verifiedBadge && profile.avatarUrlSecondary
+    ? optimizeImageUrl(profile.avatarUrlSecondary, { width: 320, height: 320, face: true })
+    : null;
 
   const rawLinks = [
     ...(profile.website ? [{ label: "Website", href: profile.website }] : []),
@@ -121,6 +128,24 @@ export default async function PublicProfilePage({
       getUserNotifications(viewer.id),
       getUserFollowingCreators(viewer.id),
     ]);
+    const db = await getDb();
+    const [diaryCountRows, diaryBookRows, allDiaryDates] = await Promise.all([
+      viewer.hasPassword
+        ? db
+          .select({ count: sql<number>`count(*)` })
+          .from(diaryEntries).where(eq(diaryEntries.userId, viewer.id))
+        : Promise.resolve([]),
+      viewer.hasPassword
+        ? db.select({ title: diaryBookSettings.title, coverMimeType: diaryBookSettings.coverMimeType, updatedAt: diaryBookSettings.updatedAt })
+            .from(diaryBookSettings).where(eq(diaryBookSettings.userId, viewer.id)).limit(1)
+        : Promise.resolve([]),
+      viewer.hasPassword
+        ? db.select({ entryDate: diaryEntries.entryDate }).from(diaryEntries)
+            .where(eq(diaryEntries.userId, viewer.id)).orderBy(desc(diaryEntries.entryDate)).limit(10_000)
+        : Promise.resolve([]),
+    ]);
+    const diaryBook = diaryBookRows[0] ?? null;
+    const diaryStreak = getDiaryStreak(allDiaryDates.map((entry) => entry.entryDate));
     ownerStudio = {
       account: {
         id: viewer.id,
@@ -129,7 +154,10 @@ export default async function PublicProfilePage({
         email: viewer.email,
         phone: viewer.phone,
         avatarUrl: viewer.avatarUrl,
+        avatarUrlSecondary: viewer.avatarUrlSecondary,
         bio: viewer.bio,
+        gender: viewer.gender,
+        pronouns: viewer.pronouns,
         location: viewer.location,
         website: viewer.website,
         socialLinks: parseSocialLinks(viewer.socialLinks),
@@ -137,20 +165,25 @@ export default async function PublicProfilePage({
         hasPassword: viewer.hasPassword,
         role: viewer.role,
         verifiedBadge: viewer.verifiedBadge,
+        yellowBadge: viewer.yellowBadge,
       },
       allArticles: articlesData.items,
       counts: articlesData.counts,
       notifications: notificationFeed.items,
       unreadNotifications: notificationFeed.unreadCount,
       followingCreators,
+      diaryPageCount: diaryCountRows[0]?.count ?? 0,
+      diaryBook,
+      diaryStreak,
     };
   }
 
   const rawTab = typeof sp.tab === "string" ? sp.tab : "articles";
   const initialTab: ProfileTabKey =
+    rawTab === "collab" ||
     rawTab === "reposts" ||
     rawTab === "comments" ||
-    rawTab === "archive" ||
+    rawTab === "diary" ||
     rawTab === "alerts" ||
     rawTab === "about" ||
     rawTab === "mentions" ||
@@ -193,11 +226,15 @@ export default async function PublicProfilePage({
         name={profile.name}
         username={profile.username}
         avatarSrc={avatarSrc}
+        avatarSecondarySrc={avatarSecondarySrc}
+        gender={profile.gender}
+        pronouns={profile.pronouns}
         bio={profile.bio}
         location={profile.location}
         website={profile.website}
         createdAt={profile.createdAt}
         verifiedBadge={profile.verifiedBadge}
+        yellowBadge={profile.yellowBadge}
         publishedCount={profile.publishedCount}
         followerCount={profile.followerCount}
         followingCount={profile.followingCount}
@@ -208,6 +245,7 @@ export default async function PublicProfilePage({
         topics={topics}
         socialItems={socialItems}
         articles={profile.articles}
+        collabArticles={profile.collabArticles}
         repostedArticles={profile.repostedArticles}
         comments={profile.comments}
         reviews={profile.reviews}

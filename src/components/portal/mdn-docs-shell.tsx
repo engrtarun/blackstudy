@@ -348,7 +348,7 @@ export function MdnDocsShell() {
                     MCP Server
                   </dt>
                   <dd className="mt-0.5 text-xs font-medium text-[#ff9352]">
-                    POST /mcp (12 tools)
+                    POST /mcp (18 tools)
                   </dd>
                 </div>
                 <div>
@@ -783,7 +783,34 @@ export function MdnDocsShell() {
             </div>
           </section>
 
-          {/* 10. 3-TIER MCP ROADMAP */}
+          {/* 10. PRIVATE DIARY AND CREATOR MCP */}
+          <section id="diary-mcp" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
+            <div className="flex items-center gap-2.5">
+              <BookOpenText className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
+              <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">Personal Diary &amp; MCP Access</h2>
+            </div>
+            <p className="max-w-3xl text-sm leading-relaxed text-[#a1a1a8]">The personal diary is account-private and separate from public articles. Creator MCP keeps streak metadata and diary page content behind separate controls.</p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-4">
+                <strong className="text-white"><code className="portal-mono text-[#ff9352]">get_my_diary_streak</code></strong>
+                <p className="mt-2 text-xs leading-relaxed text-[#c6c6ce]">Returns current streak, personal best, today-written status and seven day marks only. It does not read page titles, bodies, tags, moods or media. This tool works while diary content sharing is off.</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-4">
+                <strong className="text-white">Diary content tools</strong>
+                <p className="mt-2 text-xs leading-relaxed text-[#c6c6ce]"><code className="portal-mono text-[#ff9352]">diary_sharing_status</code>, <code className="portal-mono text-[#ff9352]">search_my_diary</code> and <code className="portal-mono text-[#ff9352]">create_my_diary_entry</code> need the owner to enable “Share with my personal AI friends” at <code className="portal-mono text-white">/settings/ai-access</code>. Turning it off blocks MCP reads and writes again.</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-4">
+                <strong className="text-white">Verification and co-writing</strong>
+                <p className="mt-2 text-xs leading-relaxed text-[#c6c6ce]">Blue and yellow verification are administrator-assigned trust badges. A shared diary is a separate book; the invited friend must accept before they can read or add pages. It never turns the owner&apos;s private diary public or grants MCP access.</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-[#0e0e10] p-4">
+                <strong className="text-white">Profile identity and photos</strong>
+                <p className="mt-2 text-xs leading-relaxed text-[#c6c6ce]">Gender and pronouns are optional public profile fields. Profile pictures are public profile media; users can leave identity fields blank and can change or remove their pictures from Edit profile.</p>
+              </div>
+            </div>
+          </section>
+
+          {/* 11. 3-TIER MCP ROADMAP */}
           <section id="mcp-tiers" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
             <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
               3-Tier MCP Architecture
@@ -1169,6 +1196,7 @@ export function MdnDocsShell() {
                   { id: "error-boundary", label: "Error Boundary" },
                   { id: "rest-api-v1", label: "REST API v1" },
                   { id: "live-mcp", label: "12 Live /mcp Tools" },
+                  { id: "diary-mcp", label: "Diary & MCP Access" },
                   { id: "mcp-tiers", label: "3-Tier MCP" },
                   { id: "verified-perks", label: "Verified Perks" },
                   { id: "discussions", label: "Reddit & Bookmarks" },

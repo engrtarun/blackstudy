@@ -58,6 +58,11 @@ export const LIVE_MCP_TOOLS: { name: string; description: string; sampleArgs: Re
     sampleArgs: { slug: "normalisation-notes" },
   },
   {
+    name: "download_resource",
+    description: "Get a study file or a direct link; BlackStudy-hosted PDFs/images are embedded, external files return a URL.",
+    sampleArgs: { slug: "normalisation-notes" },
+  },
+  {
     name: "list_articles",
     description: "List published community study guides and tutorials sorted newest first.",
     sampleArgs: { limit: 5 },
@@ -73,6 +78,11 @@ export const LIVE_MCP_TOOLS: { name: string; description: string; sampleArgs: Re
     sampleArgs: { programme: "BCA" },
   },
   {
+    name: "get_exam_paper",
+    description: "Read a published paper or answer key as extracted text, an embedded PDF, and PNG/JPG page images; link mode when asked.",
+    sampleArgs: { documentId: "bca-iii-dbms-2026" },
+  },
+  {
     name: "get_paper_solutions",
     description: "Fetch previous-year question papers paired with official marking schemes and worked solutions.",
     sampleArgs: { subject: "dbms", limit: 5 },
@@ -86,6 +96,11 @@ export const LIVE_MCP_TOOLS: { name: string; description: string; sampleArgs: Re
     name: "get_profile",
     description: "Fetch public creator DP, bio, social links, published articles, approved comments, and reviews (zero PII).",
     sampleArgs: { username: "tarun" },
+  },
+  {
+    name: "get_studio_identity",
+    description: "Return the founder, studio and creative leads with their exact homepage names and quotes.",
+    sampleArgs: {},
   },
   {
     name: "get_site_index",
@@ -106,14 +121,14 @@ export const MCP_TIERS: McpTierSpec[] = [
     endpoint: "POST /mcp",
     rateLimit: "60 req/min per IP",
     summary:
-      "Existing read-only MCP endpoint supporting MCP 2026-07-28 server/discover plus legacy initialize & ping handshakes. Exposes 15 deterministic academic tools with strict input validation and zero private fields.",
+      "Existing read-only MCP endpoint supporting MCP 2026-07-28 server/discover plus legacy initialize & ping handshakes. Exposes 18 deterministic academic tools with strict input validation and zero private fields.",
     tools: LIVE_MCP_TOOLS.slice(0, 6).map((t) => ({
       name: t.name,
       scope: "read:public",
       description: t.description,
     })),
     guarantees: [
-      "Read-only annotations on all 15 tools (destructiveHint: false)",
+      "Read-only annotations on all 18 tools (destructiveHint: false)",
       "Zero emails, phone numbers, sessions, or admin data in responses",
       "Dual-era protocol negotiation (2026-07-28 + 2025-11-25 + 2025-06-18)",
     ],
@@ -128,47 +143,57 @@ export const MCP_TIERS: McpTierSpec[] = [
   },
   {
     id: "creator",
-    badge: "TIER 01 · CREATOR STUDIO",
-    name: "Creator MCP",
-    tagline: "Write, organize, and track study guides directly from an AI workspace.",
-    status: "PLANNED",
-    access: "Authenticated Student Creators & Verified Authors",
-    auth: "OAuth 2.1 PKCE / User-Scoped Bearer Token",
-    endpoint: "POST /mcp/creator (Planned)",
-    rateLimit: "40 writes/hr (Verified) · 20/hr (Member)",
+    badge: "ACTIVE · AUTHENTICATED",
+    name: "Creator MCP (/mcp/creator)",
+    tagline: "Draft and publish study guides from Gemini, ChatGPT, Claude Code, Grok or any MCP client.",
+    status: "LIVE NOW",
+    access: "Signed-in authors · OAuth consent once, then headless",
+    auth: "OAuth 2.1 + PKCE (S256) · Personal bearer token fallback",
+    endpoint: "POST /mcp/creator",
+    rateLimit: "120 requests/min per token · 20-40 saves/hr (same as web editor)",
     summary:
-      "Designed for student contributors who draft Markdown tutorials, series parts, and exam walkthroughs in local editors or agent chats. Preserves author moderation safeguards for new accounts while allowing verified authors direct publish.",
+      "The authenticated writing plane. A user connects an AI client with the MCP server URL, approves once on BlackStudy, and from then on their AI drafts, edits and (only when asked) publishes articles as that account. The web editor's moderation, quota, cover and first-post rules are the exact same code path.",
     tools: [
+      {
+        name: "whoami",
+        scope: "articles:read",
+        description: "Which account the token acts as, its role, scopes and hourly quota.",
+      },
+      {
+        name: "get_my_diary_streak",
+        scope: "diary:streak:read",
+        description: "Read current/best writing streak and seven daily marks only. Does not read diary content and does not require diary sharing to be enabled.",
+      },
+      {
+        name: "diary_sharing_status / search_my_diary / create_my_diary_entry",
+        scope: "diary:content (owner opt-in)",
+        description: "Read/write the connected account's private diary only after the owner turns on Share with my personal AI friends. Never grants another person access.",
+      },
+      {
+        name: "list_my_articles / get_my_article",
+        scope: "articles:read",
+        description: "Own drafts, pending, scheduled, published and rejected pieces with full Markdown.",
+      },
       {
         name: "save_article_draft",
         scope: "articles:write",
-        description: "Create or update a Markdown/Tiptap article draft tied to your @username.",
+        description: "Create or update a draft. Omitted fields keep their stored value; live pieces stay live.",
       },
       {
         name: "publish_article",
         scope: "articles:publish",
-        description: "Publish directly (verified/trusted) or submit first post into moderation.",
+        description: "Publish when the user asks. Fails with exact fixes if the editorial gate blocks.",
       },
       {
-        name: "list_my_articles",
-        scope: "articles:read",
-        description: "Inspect drafts, pending review notes, rejection reasons, and view metrics.",
-      },
-      {
-        name: "manage_series",
-        scope: "series:write",
-        description: "Attach articles to an ordered multi-part syllabus series.",
-      },
-      {
-        name: "reply_discussion",
-        scope: "discussions:write",
-        description: "Post threaded OP answers inside article discussions on your guides.",
+        name: "get_setup_guide + 15 catalog read tools",
+        scope: "read:public",
+        description: "Client configs plus the full public catalog for research while writing.",
       },
     ],
     guarantees: [
-      "Server derives authorId from verified session/token — never accepts spoofed userId",
-      "Banned accounts rejected cleanly at token introspection",
-      "First-article moderation gate enforced unless trusted or verifiedBadge === true",
+      "Access token is bound to the user: authorId always comes from the token, never from the request",
+      "Same editorial gate and moderation queue as the website, first article always reviewed",
+      "sha256-only token storage; revoke from Gemini, Claude Code or /creator-mcp instantly",
     ],
     configSnippet: `{
   "mcpServers": {
@@ -193,12 +218,12 @@ export const MCP_TIERS: McpTierSpec[] = [
     endpoint: "POST /mcp/developer (Builds on /mcp)",
     rateLimit: "120 req/min",
     summary:
-      "Unifies the live 12-tool read-only catalog server with schema contract inspection (/openapi.json), llms.txt tree planning, Markdown extraction, and BlackStudy UI/security skill lookup so agents build accurate integrations on the first pass.",
+      "Unifies the live 18-tool read-only catalog server with schema contract inspection (/openapi.json), llms.txt tree planning, Markdown extraction, and BlackStudy UI/security skill lookup so agents build accurate integrations on the first pass.",
     tools: [
       {
-        name: "search_catalog + 11 live tools",
+        name: "search_catalog + 17 live tools",
         scope: "catalog:read",
-        description: "Full access to all 12 production tools already active on POST /mcp.",
+        description: "Full access to all 18 production tools already active on POST /mcp.",
       },
       {
         name: "inspect_openapi",
@@ -428,7 +453,7 @@ export const WORKSPACE_SKILLS: SkillEntry[] = [
 export const DEV_FAQS = [
   {
     q: "Is an MCP server already live right now?",
-    a: "Yes. POST /mcp is live and read-only today with 12 tools (search_catalog, list_programmes, list_universities, list_subjects, get_subject, get_syllabus, get_question_papers, get_resource, list_articles, get_article, get_exam_schedule, get_site_index). It uses Streamable HTTP JSON-RPC 2.0 and needs no API key.",
+    a: "Yes. POST /mcp is live and read-only today with 18 tools (search_catalog, get_subject, get_question_papers, get_exam_schedule, get_exam_paper, get_paper_solutions, get_resource and more). It uses Streamable HTTP JSON-RPC 2.0 and needs no API key.",
   },
   {
     q: "Why split the roadmap into Creator MCP, Developer MCP, and Admin MCP?",

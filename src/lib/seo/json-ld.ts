@@ -1,3 +1,4 @@
+import { FOUNDER } from "@/lib/brand";
 import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME, siteBase } from "./site";
 
 type JsonLdNode = Record<string, unknown>;
@@ -48,7 +49,13 @@ export function organizationJsonLd(): JsonLdNode {
     description: SITE_DESCRIPTION,
     logo: {
       "@type": "ImageObject",
-      url: `${base}/icon.svg`,
+      url: `${base}/creator-mcp/blackstudy-icon-512.png`,
+    },
+    founder: {
+      "@type": "Person",
+      name: FOUNDER.name,
+      alternateName: FOUNDER.handle,
+      jobTitle: FOUNDER.role,
     },
   };
 }

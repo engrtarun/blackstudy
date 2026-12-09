@@ -2,12 +2,26 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ExternalLink, Plus, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ExternalLink,
+  Laptop,
+  LogOut,
+  MapPin,
+  Plus,
+  Smartphone,
+  Tablet,
+  Trash2,
+} from "lucide-react";
 import type { AdminUserItem } from "@/db/article-queries";
+import type { SessionDisplayItem } from "@/lib/session-display";
 import {
   createAdminUser,
   deleteAdminUser,
+  revokeAdminUserSession,
+  revokeAllAdminUserSessions,
   toggleUserVerifiedBadge,
+  toggleUserYellowBadge,
   updateAdminUser,
 } from "@/lib/actions/admin-users";
 import { idleState } from "@/lib/validation";
@@ -16,7 +30,19 @@ import { SubmitButton } from "@/components/forms/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
-import { formatDate, initials } from "@/lib/utils";
+import { YellowVerifiedBadge } from "@/components/ui/yellow-verified-badge";
+import { formatDate, formatRelativeTime, initials } from "@/lib/utils";
+
+export type AdminUserRowData = AdminUserItem & {
+  sessions: SessionDisplayItem[];
+};
+
+function SessionDeviceIcon({ device }: { device: SessionDisplayItem["device"] }) {
+  if (device === "mobile") return <Smartphone className="size-4" aria-hidden />;
+  if (device === "tablet") return <Tablet className="size-4" aria-hidden />;
+  return <Laptop className="size-4" aria-hidden />;
+}
+
 
 export function CreateAdminUserPanel() {
   const [open, setOpen] = useState(false);
@@ -98,7 +124,7 @@ export function CreateAdminUserPanel() {
                 name="password"
                 type="password"
                 required
-                minLength={8}
+                minLength={10}
                 maxLength={128}
                 className="field"
                 aria-invalid={Boolean(state.errors?.password) || undefined}
@@ -238,10 +264,14 @@ function AdminUserEditForm({ user }: { user: AdminUserItem }) {
             id={`u-pw-${user.id}`}
             name="newPassword"
             type="password"
-            minLength={8}
+            minLength={10}
             placeholder="Leave blank to keep current"
             className="field text-sm"
           />
+          <p className="mt-1.5 text-xs leading-5 text-muted">
+            Passwords are stored as PBKDF2 hashes and cannot be viewed. A new password signs the
+            user out of every active device.
+          </p>
           <FieldError errors={state.errors} name="newPassword" id={`u-pw-err-${user.id}`} />
         </div>
 
@@ -308,8 +338,80 @@ function AdminUserEditForm({ user }: { user: AdminUserItem }) {
   );
 }
 
-export function AdminUserRow({ user }: { user: AdminUserItem }) {
+function AdminUserSessions({ user }: { user: AdminUserRowData }) {
+  return (
+    <div className="mt-4 rounded-md border border-line bg-ink/60 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-medium text-paper">Active sign-ins</p>
+          <p className="mt-1 text-xs leading-5 text-muted">
+            Browser, approximate location and sign-in method from Cloudflare. Passwords are hashed
+            and cannot be viewed; use Edit to reset one.
+          </p>
+        </div>
+        {user.sessions.length > 0 ? (
+          <form
+            action={revokeAllAdminUserSessions}
+            onSubmit={(event) => {
+              if (!window.confirm(`Sign @${user.username} out of every device?`)) {
+                event.preventDefault();
+              }
+            }}
+          >
+            <input type="hidden" name="userId" value={user.id} />
+            <Button type="submit" size="sm" variant="danger">
+              <LogOut className="size-3.5" aria-hidden />
+              Sign out all devices
+            </Button>
+          </form>
+        ) : null}
+      </div>
+
+      {user.sessions.length > 0 ? (
+        <ul className="mt-3 divide-y divide-line border-t border-line">
+          {user.sessions.map((session) => (
+            <li key={session.id} className="flex flex-wrap items-start gap-3 py-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-sm border border-line bg-forest text-muted">
+                <SessionDeviceIcon device={session.device} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-paper">{session.deviceLabel}</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="size-3" aria-hidden />
+                    {session.locationLabel ?? "Location unavailable"}
+                  </span>
+                  <span aria-hidden>·</span>
+                  <span>{session.authLabel}</span>
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  Signed in {formatDate(session.createdAt)}
+                  {" · "}
+                  Last active {session.lastSeenAt ? formatRelativeTime(session.lastSeenAt) : "unknown"}
+                </p>
+              </div>
+              <form action={revokeAdminUserSession}>
+                <input type="hidden" name="userId" value={user.id} />
+                <input type="hidden" name="sessionId" value={session.id} />
+                <Button type="submit" size="sm" variant="outline">
+                  Sign out
+                </Button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 border-t border-line pt-3 text-sm text-muted">
+          No active sessions right now. Expired rows are pruned automatically.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function AdminUserRow({ user }: { user: AdminUserRowData }) {
   const [editing, setEditing] = useState(false);
+  const [signInsOpen, setSignInsOpen] = useState(false);
 
   return (
     <li className="border-t border-line py-5">
@@ -333,6 +435,7 @@ export function AdminUserRow({ user }: { user: AdminUserItem }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-serif text-lg text-paper">{user.name}</span>
               {user.verifiedBadge ? <VerifiedBadge size="sm" /> : null}
+              {user.yellowBadge ? <YellowVerifiedBadge size="sm" /> : null}
               <Link
                 href={`/u/${user.username}`}
                 target="_blank"
@@ -358,8 +461,11 @@ export function AdminUserRow({ user }: { user: AdminUserItem }) {
               {[
                 user.email,
                 user.phone,
+                user.location,
                 `${user.articleCount} articles`,
                 `${user.followerCount} followers`,
+                user.hasPassword ? "password set" : "Google-only",
+                `${user.sessions.length} active sign-in${user.sessions.length === 1 ? "" : "s"}`,
                 `Joined ${formatDate(user.createdAt)}`,
               ]
                 .filter(Boolean)
@@ -381,6 +487,24 @@ export function AdminUserRow({ user }: { user: AdminUserItem }) {
               {user.verifiedBadge ? "Remove blue tick" : "Grant blue tick"}
             </Button>
           </form>
+
+          <form action={toggleUserYellowBadge}>
+            <input type="hidden" name="id" value={user.id} />
+            <input type="hidden" name="nextYellow" value={user.yellowBadge ? "0" : "1"} />
+            <Button type="submit" size="sm" variant="outline">
+              {user.yellowBadge ? "Remove yellow tick" : "Grant yellow tick"}
+            </Button>
+          </form>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setSignInsOpen((v) => !v)}
+            aria-expanded={signInsOpen}
+          >
+            Sign-ins ({user.sessions.length})
+          </Button>
 
           <Button
             type="button"
@@ -410,6 +534,7 @@ export function AdminUserRow({ user }: { user: AdminUserItem }) {
       </div>
 
       {editing ? <AdminUserEditForm user={user} /> : null}
+      {signInsOpen ? <AdminUserSessions user={user} /> : null}
     </li>
   );
 }

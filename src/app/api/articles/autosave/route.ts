@@ -4,6 +4,8 @@ import { getDb } from "@/db";
 import { articles } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { plainTextExcerpt } from "@/lib/article-markdown";
+import { resolveCollaboratorsFromInput, syncArticleCollaborators } from "@/lib/collaborators";
+import { parseCoverGalleryJson } from "@/lib/cover-gallery";
 import { markdownToTiptapDoc, parseTiptapJson, tiptapDocToPlainText } from "@/lib/tiptap-doc";
 import { getClientIp, rateLimit } from "@/lib/security";
 import { slugify } from "@/lib/utils";
@@ -48,12 +50,14 @@ export async function POST(request: Request) {
     subjectId?: string;
     coverImageUrl?: string;
     coverImageCredit?: string;
+    coverGalleryJson?: string;
     theme?: string;
     accent?: string;
     coverColor?: string;
     themeHex?: string;
     accentHex?: string;
     tags?: string;
+    collaborators?: string;
     seoTitle?: string;
     metaDescription?: string;
     canonicalUrl?: string;
@@ -79,19 +83,23 @@ export async function POST(request: Request) {
   const contentJson = JSON.stringify(tiptapDoc);
   const plainBody = tiptapDocToPlainText(tiptapDoc).trim() || content;
   const summary = (body.summary ?? "").trim().slice(0, 300) || plainTextExcerpt(plainBody, 200);
-  const coverImageUrl =
+  const rawCoverCredit = (body.coverImageCredit ?? "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, 200);
+  const rawCoverUrl =
     body.coverImageUrl && isSafeMediaOrHttpUrl(body.coverImageUrl)
       ? body.coverImageUrl.trim()
       : null;
+  const resolvedCovers = parseCoverGalleryJson(body.coverGalleryJson, rawCoverUrl, rawCoverCredit);
+  const coverImageUrl = resolvedCovers[0]?.url ?? rawCoverUrl;
+  const coverImageCredit = resolvedCovers[0]?.credit || rawCoverCredit;
+  const coverGalleryJson = resolvedCovers.length > 0 ? JSON.stringify(resolvedCovers) : null;
   const canonicalUrl =
     body.canonicalUrl &&
     (isSafeHttpUrlOnly(body.canonicalUrl) || /^\/articles\/[a-z0-9-]+$/i.test(body.canonicalUrl))
       ? body.canonicalUrl.trim()
       : null;
-  const coverImageCredit = (body.coverImageCredit ?? "")
-    .replace(/[\u0000-\u001f\u007f]/g, "")
-    .trim()
-    .slice(0, 200);
   const theme = isArticleTheme(body.theme) ? body.theme : "auto";
   const accent = isArticleAccent(body.accent) ? body.accent : "auto";
   const coverColor = body.coverColor && isHexColor(body.coverColor) ? normaliseHex(body.coverColor) : null;
@@ -104,6 +112,13 @@ export async function POST(request: Request) {
       ? normaliseHex(body.accentHex)
       : null;
   const tags = JSON.stringify(normalizeArticleTags(body.tags ?? ""));
+  const collabResolution = await resolveCollaboratorsFromInput({
+    raw: body.collaborators,
+    leadAuthorId: user.id,
+    leadAuthorUsername: user.username,
+    strict: false,
+  });
+  const resolvedCollabs = collabResolution.ok ? collabResolution.collaborators : [];
   const rawSeries = (body.seriesTitle ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80);
   const seriesSlug = rawSeries ? slugify(rawSeries).slice(0, 70) || null : null;
   const seriesTitle = seriesSlug ? rawSeries : null;
@@ -143,6 +158,7 @@ export async function POST(request: Request) {
         subjectId: body.subjectId || null,
         coverImageUrl,
         coverImageCredit: coverImageCredit || null,
+        coverGalleryJson,
         theme,
         accent,
         coverColor,
@@ -159,6 +175,14 @@ export async function POST(request: Request) {
       })
       .where(and(eq(articles.id, existing.id), eq(articles.authorId, user.id)));
 
+    if (typeof body.collaborators === "string") {
+      await syncArticleCollaborators({
+        articleId: existing.id,
+        collaborators: resolvedCollabs,
+        now,
+      });
+    }
+
     return NextResponse.json({ articleId: existing.id, savedAt: now });
   }
 
@@ -173,6 +197,8 @@ export async function POST(request: Request) {
     title,
     summary,
     coverImageUrl,
+    coverImageCredit: coverImageCredit || null,
+    coverGalleryJson,
     content,
     contentJson,
     theme,
@@ -192,6 +218,14 @@ export async function POST(request: Request) {
     createdAt: now,
     updatedAt: now,
   });
+
+  if (resolvedCollabs.length > 0) {
+    await syncArticleCollaborators({
+      articleId: id,
+      collaborators: resolvedCollabs,
+      now,
+    });
+  }
 
   return NextResponse.json({ articleId: id, savedAt: now }, { status: 201 });
 }

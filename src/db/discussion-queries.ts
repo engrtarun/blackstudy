@@ -8,6 +8,7 @@ export type CommentAuthor = {
   name: string;
   username: string;
   avatarUrl: string | null;
+  avatarUrlSecondary: string | null;
   verifiedBadge: boolean;
 };
 
@@ -41,6 +42,7 @@ type FlatCommentRow = {
   authorName: string;
   authorUsername: string;
   authorAvatarUrl: string | null;
+  authorAvatarUrlSecondary: string | null;
   authorVerifiedBadge: number;
 };
 
@@ -84,6 +86,7 @@ export function buildCommentTree(rows: FlatCommentRow[]): ThreadBundle {
         name: row.authorName,
         username: row.authorUsername,
         avatarUrl: row.authorAvatarUrl,
+        avatarUrlSecondary: row.authorAvatarUrlSecondary,
         verifiedBadge: row.authorVerifiedBadge === 1,
       },
       replies: [],
@@ -134,6 +137,7 @@ export async function getCommentTree({
       authorName: users.name,
       authorUsername: users.username,
       authorAvatarUrl: users.avatarUrl,
+      authorAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       authorVerifiedBadge: users.verifiedBadge,
     })
     .from(comments)
@@ -179,6 +183,7 @@ export async function getCommentTreesForTargets({
       authorName: users.name,
       authorUsername: users.username,
       authorAvatarUrl: users.avatarUrl,
+      authorAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       authorVerifiedBadge: users.verifiedBadge,
     })
     .from(comments)

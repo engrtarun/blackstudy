@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { mediaUploads } from "@/db/schema";
-import { ALLOWED_MEDIA_MIME_TYPES, base64ToBytes } from "@/lib/media-storage";
+import { ALLOWED_MEDIA_MIME_TYPES, SERVABLE_MEDIA_MIME_TYPES, base64ToBytes } from "@/lib/media-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,7 @@ export async function GET(
   const [row] = await db
     .select({
       mimeType: mediaUploads.mimeType,
+      filename: mediaUploads.filename,
       url: mediaUploads.url,
       dataBase64: mediaUploads.dataBase64,
     })
@@ -27,23 +28,25 @@ export async function GET(
     .where(eq(mediaUploads.id, id))
     .limit(1);
 
-  if (!row || !ALLOWED_MEDIA_MIME_TYPES.has(row.mimeType)) {
+  if (!row || !SERVABLE_MEDIA_MIME_TYPES.has(row.mimeType)) {
     return new Response("Not found", { status: 404 });
   }
 
   if (!row.dataBase64) {
-    if (row.url && row.url.startsWith("https://")) {
+    if (row.url && row.url.startsWith("https://") && ALLOWED_MEDIA_MIME_TYPES.has(row.mimeType)) {
       return Response.redirect(row.url, 302);
     }
     return new Response("Not found", { status: 404 });
   }
 
   const bytes = base64ToBytes(row.dataBase64);
+  const safeName = row.filename.replace(/["\\\r\n]/g, "_").slice(0, 100);
   return new Response(bytes, {
     status: 200,
     headers: {
       "Content-Type": row.mimeType,
       "Content-Length": String(bytes.byteLength),
+      "Content-Disposition": `inline; filename="${safeName}"`,
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "public, max-age=31536000, immutable",
     },

@@ -14,6 +14,7 @@ export default async function DashboardRedirectPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/dashboard");
+  if (!user.hasPassword) redirect("/start?next=/dashboard");
 
   const sp = await searchParams;
   const rawTab = typeof sp.tab === "string" ? sp.tab : "";
@@ -32,9 +33,10 @@ export default async function DashboardRedirectPage({
     rawTab === "pending" ||
     rawTab === "published" ||
     rawTab === "archive" ||
+    rawTab === "diary" ||
     deleted
   ) {
-    params.set("tab", "archive");
+    params.set("tab", "articles");
   }
   if (deleted) {
     params.set("deleted", "1");

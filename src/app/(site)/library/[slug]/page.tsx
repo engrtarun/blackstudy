@@ -125,6 +125,7 @@ export default async function ResourcePage({ params }: { params: Params }) {
         name: user.name,
         username: user.username,
         avatarUrl: user.avatarUrl,
+        avatarUrlSecondary: user.verifiedBadge ? user.avatarUrlSecondary : null,
         verifiedBadge: user.verifiedBadge,
       }
     : null;

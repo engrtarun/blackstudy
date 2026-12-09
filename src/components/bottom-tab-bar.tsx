@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, FileText, Home, LibraryBig, User } from "lucide-react";
 import { useAuthUser } from "@/components/user-account-menu";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { cn, initials } from "@/lib/utils";
 
 type TabId = "home" | "library" | "articles" | "exams" | "profile";
@@ -18,7 +19,7 @@ const LIBRARY_PATHS = [
   "/subjects",
   "/courses",
 ];
-const PROFILE_PATHS = ["/u/", "/dashboard", "/write", "/login", "/signup"];
+const PROFILE_PATHS = ["/u/", "/dashboard", "/write", "/login", "/signup", "/accounts"];
 
 function resolveActiveTab(pathname: string, username?: string): TabId {
   if (pathname === "/") return "home";
@@ -124,87 +125,65 @@ export function BottomTabBar() {
               strokeWidth: active ? 2.15 : 1.85,
               "aria-hidden": true as const,
             };
+            const tabContent = (
+              <>
+                <span className="sr-only">{item.label}</span>
+
+                <span
+                  className={cn(
+                    "inline-flex items-center justify-center transition-transform duration-200 ease-out motion-reduce:transition-none",
+                    active && "bs-dock-icon-active",
+                  )}
+                >
+                  {item.id === "home" ? <Home {...iconProps} /> : null}
+                  {item.id === "library" ? <LibraryBig {...iconProps} /> : null}
+                  {item.id === "articles" ? <FileText {...iconProps} /> : null}
+                  {item.id === "exams" ? <CalendarDays {...iconProps} /> : null}
+
+                  {item.id === "profile" ? (
+                    user ? (
+                      <span
+                        className={cn(
+                          "relative flex size-[26px] items-center justify-center rounded-full transition-shadow",
+                          active ? "ring-2 ring-lime ring-offset-2 ring-offset-[#131714]" : "ring-1 ring-paper/45",
+                        )}
+                      >
+                        {user.avatarUrl ? (
+                          <AvatarCycle src={user.avatarUrl} secondarySrc={user.avatarUrlSecondary} alt={user.name} className="size-full rounded-full" />
+                        ) : (
+                          <span className="flex size-full items-center justify-center rounded-full bg-forest font-mono text-[0.62rem] font-semibold text-lime">{initials(user.name)}</span>
+                        )}
+                        {unreadCount > 0 ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[#131714] bg-lime" /> : null}
+                      </span>
+                    ) : (
+                      <span className={cn("flex size-[26px] items-center justify-center rounded-full border transition-colors", active ? "border-lime bg-lime/15 text-lime" : "border-paper/45 text-paper/75")}>
+                        <User className="size-4" strokeWidth={active ? 2.15 : 1.85} aria-hidden="true" />
+                      </span>
+                    )
+                  ) : null}
+                </span>
+              </>
+            );
+
             return (
               <li key={item.id} className="relative z-[2] h-full flex-1">
                 <Link
-                  href={item.href}
-                  aria-label={item.label}
-                  aria-current={active ? "page" : undefined}
-                  title={item.label}
-                  onPointerDown={() => {
-                    if (item.id !== activeTab) {
-                      setOptimisticSelection({ tab: item.id, path: pathname });
-                    }
-                  }}
-                  onClick={(e) => {
-                    if (item.id === routeTab && window.scrollY > 40) {
-                      e.preventDefault();
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }
-                  }}
-                  className={cn(
-                    "flex h-full w-full items-center justify-center transition-colors duration-200 active:[&>span]:scale-[0.88] motion-reduce:active:[&>span]:scale-100",
-                    active ? "text-lime" : "text-paper/75 hover:text-paper",
-                  )}
-                >
-                  <span className="sr-only">{item.label}</span>
-
-                  <span
-                    className={cn(
-                      "inline-flex items-center justify-center transition-transform duration-200 ease-out motion-reduce:transition-none",
-                      active && "bs-dock-icon-active",
-                    )}
+                    href={item.href}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    title={item.label}
+                    onPointerDown={() => {
+                      if (item.id !== activeTab) setOptimisticSelection({ tab: item.id, path: pathname });
+                    }}
+                    onClick={(e) => {
+                      if (item.id === routeTab && window.scrollY > 40) {
+                        e.preventDefault();
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                    }}
+                    className={cn("flex h-full w-full items-center justify-center transition-colors duration-200 active:[&>span]:scale-[0.88] motion-reduce:active:[&>span]:scale-100", active ? "text-lime" : "text-paper/75 hover:text-paper")}
                   >
-                    {item.id === "home" ? <Home {...iconProps} /> : null}
-                    {item.id === "library" ? <LibraryBig {...iconProps} /> : null}
-                    {item.id === "articles" ? <FileText {...iconProps} /> : null}
-                    {item.id === "exams" ? <CalendarDays {...iconProps} /> : null}
-
-                    {item.id === "profile" ? (
-                      user ? (
-                        <span
-                          className={cn(
-                            "relative flex size-[26px] items-center justify-center rounded-full transition-shadow",
-                            active
-                              ? "ring-2 ring-lime ring-offset-2 ring-offset-[#131714]"
-                              : "ring-1 ring-paper/45",
-                          )}
-                        >
-                          {user.avatarUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={user.avatarUrl}
-                              alt={user.name}
-                              referrerPolicy="no-referrer"
-                              className="size-full rounded-full object-cover"
-                            />
-                          ) : (
-                            <span className="flex size-full items-center justify-center rounded-full bg-forest font-mono text-[0.62rem] font-semibold text-lime">
-                              {initials(user.name)}
-                            </span>
-                          )}
-
-                          {unreadCount > 0 ? (
-                            <span
-                              aria-hidden="true"
-                              className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-[#131714] bg-lime"
-                            />
-                          ) : null}
-                        </span>
-                      ) : (
-                        <span
-                          className={cn(
-                            "flex size-[26px] items-center justify-center rounded-full border transition-colors",
-                            active
-                              ? "border-lime bg-lime/15 text-lime"
-                              : "border-paper/45 text-paper/75",
-                          )}
-                        >
-                          <User className="size-4" strokeWidth={active ? 2.15 : 1.85} aria-hidden="true" />
-                        </span>
-                      )
-                    ) : null}
-                  </span>
+                    {tabContent}
                 </Link>
               </li>
             );

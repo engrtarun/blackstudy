@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { getDb } from "./index";
 import {
+  articleCollaborators,
   articleReposts,
   articles,
   comments,
@@ -17,12 +18,20 @@ import {
 } from "./schema";
 import { parseTags } from "@/lib/utils";
 import { likePattern } from "@/lib/sql-like";
-import { parseSocialLinks, type UserSocialLinks } from "@/lib/validation/articles";
+import {
+  MAX_ARTICLE_COAUTHORS,
+  MAX_ARTICLE_TAGS,
+  parseSocialLinks,
+  type UserSocialLinks,
+} from "@/lib/validation/articles";
 
 export type ArticleAuthorSummary = Pick<
   UserRow,
-  "id" | "name" | "username" | "avatarUrl" | "bio" | "role" | "verifiedBadge"
+  "id" | "name" | "username" | "avatarUrl" | "avatarUrlSecondary" | "bio" | "role" | "verifiedBadge"
 >;
+export type ArticleCollaboratorSummary = ArticleAuthorSummary & {
+  collaboratorRole: string;
+};
 export type ArticleSubjectSummary = Pick<Subject, "id" | "slug" | "name" | "code" | "semester">;
 
 const authorSummarySelect = {
@@ -30,6 +39,7 @@ const authorSummarySelect = {
   name: users.name,
   username: users.username,
   avatarUrl: users.avatarUrl,
+  avatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
   bio: users.bio,
   role: users.role,
   verifiedBadge: users.verifiedBadge,
@@ -68,11 +78,15 @@ export type PublicProfile = {
   name: string;
   username: string;
   avatarUrl: string | null;
+  avatarUrlSecondary: string | null;
   bio: string | null;
+  gender: string | null;
+  pronouns: string | null;
   website: string | null;
   location: string | null;
   socialLinks: UserSocialLinks;
   verifiedBadge: boolean;
+  yellowBadge: boolean;
   role: "member" | "trusted" | "banned";
   createdAt: string;
   publishedCount: number;
@@ -81,6 +95,7 @@ export type PublicProfile = {
   viewerFollowing: boolean;
   viewerNotifyEmail: boolean;
   articles: PublicArticle[];
+  collabArticles: PublicArticle[];
   repostedArticles: PublicArticle[];
   comments: PublicProfileComment[];
   reviews: PublicProfileReview[];
@@ -91,10 +106,14 @@ export type PublicProfile = {
 export type PublicArticle = Omit<ArticleRow, "tags"> & {
   tags: string[];
   author: ArticleAuthorSummary;
+  collaborators: ArticleCollaboratorSummary[];
   subject: ArticleSubjectSummary | null;
   commentCount: number;
   repostCount: number;
   viewerReposted: boolean;
+  viewerQuoteNote?: string | null;
+  repostQuoteNote?: string | null;
+  repostedAt?: string | null;
 };
 
 export const ARTICLES_PAGE_SIZE = 12;
@@ -106,8 +125,9 @@ function mapArticleRow(row: {
 }): PublicArticle {
   return {
     ...row.article,
-    tags: parseTags(row.article.tags),
+    tags: parseTags(row.article.tags).slice(0, MAX_ARTICLE_TAGS),
     author: row.author,
+    collaborators: [],
     subject: row.subject?.id ? row.subject : null,
     commentCount: 0,
     repostCount: 0,
@@ -124,7 +144,7 @@ async function attachArticleEngagement(
   const db = await getDb();
   const ids = Array.from(new Set(items.map((item) => item.id)));
 
-  const [commentCounts, repostCounts, viewerReposts] = await Promise.all([
+  const [commentCounts, repostCounts, viewerReposts, collabRows] = await Promise.all([
     db
       .select({
         articleId: comments.targetId,
@@ -149,7 +169,10 @@ async function attachArticleEngagement(
       .groupBy(articleReposts.articleId),
     viewerUserId
       ? db
-          .select({ articleId: articleReposts.articleId })
+          .select({
+            articleId: articleReposts.articleId,
+            quoteNote: articleReposts.quoteNote,
+          })
           .from(articleReposts)
           .where(
             and(
@@ -158,6 +181,23 @@ async function attachArticleEngagement(
             ),
           )
       : Promise.resolve([]),
+    db
+      .select({
+        articleId: articleCollaborators.articleId,
+        collaboratorRole: articleCollaborators.role,
+        id: users.id,
+        name: users.name,
+        username: users.username,
+        avatarUrl: users.avatarUrl,
+        avatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
+        bio: users.bio,
+        role: users.role,
+        verifiedBadge: users.verifiedBadge,
+      })
+      .from(articleCollaborators)
+      .innerJoin(users, eq(articleCollaborators.userId, users.id))
+      .where(and(inArray(articleCollaborators.articleId, ids), ne(users.role, "banned")))
+      .orderBy(asc(articleCollaborators.position), asc(articleCollaborators.createdAt)),
   ]);
 
   const commentsByArticle = new Map(
@@ -166,13 +206,34 @@ async function attachArticleEngagement(
   const repostsByArticle = new Map(
     repostCounts.map((row) => [row.articleId, Number(row.count ?? 0)]),
   );
-  const viewerSet = new Set(viewerReposts.map((row) => row.articleId));
+  const viewerMap = new Map(viewerReposts.map((row) => [row.articleId, row.quoteNote ?? null]));
+  const collabsByArticle = new Map<string, ArticleCollaboratorSummary[]>();
+  for (const row of collabRows) {
+    const existing = collabsByArticle.get(row.articleId) ?? [];
+    if (existing.some((c) => c.id === row.id)) continue;
+    existing.push({
+      id: row.id,
+      name: row.name,
+      username: row.username,
+      avatarUrl: row.avatarUrl,
+      avatarUrlSecondary: row.avatarUrlSecondary,
+      bio: row.bio,
+      role: row.role,
+      verifiedBadge: row.verifiedBadge,
+      collaboratorRole: row.collaboratorRole,
+    });
+    collabsByArticle.set(row.articleId, existing);
+  }
 
   return items.map((item) => ({
     ...item,
+    collaborators: (collabsByArticle.get(item.id) ?? [])
+      .filter((c) => c.id !== item.author.id)
+      .slice(0, MAX_ARTICLE_COAUTHORS),
     commentCount: commentsByArticle.get(item.id) ?? 0,
     repostCount: repostsByArticle.get(item.id) ?? 0,
-    viewerReposted: viewerSet.has(item.id),
+    viewerReposted: viewerMap.has(item.id),
+    viewerQuoteNote: viewerMap.get(item.id) ?? null,
   }));
 }
 
@@ -346,9 +407,25 @@ export async function getEditableArticleById(articleId: string, authorId: string
     .where(and(eq(articles.id, articleId), eq(articles.authorId, authorId)))
     .limit(1);
   if (!row) return null;
+
+  const collabRows = await db
+    .select({ username: users.username })
+    .from(articleCollaborators)
+    .innerJoin(users, eq(articleCollaborators.userId, users.id))
+    .where(
+      and(
+        eq(articleCollaborators.articleId, row.id),
+        ne(users.id, authorId),
+        ne(users.role, "banned"),
+      ),
+    )
+    .orderBy(asc(articleCollaborators.position), asc(articleCollaborators.createdAt))
+    .limit(MAX_ARTICLE_COAUTHORS);
+
   return {
     ...row,
-    tags: parseTags(row.tags),
+    tags: parseTags(row.tags).slice(0, MAX_ARTICLE_TAGS),
+    collaboratorUsernames: collabRows.map((c) => c.username),
   };
 }
 
@@ -443,11 +520,15 @@ export async function getPublicProfileByUsername(
       name: users.name,
       username: users.username,
       avatarUrl: users.avatarUrl,
+      avatarUrlSecondary: users.avatarUrlSecondary,
       bio: users.bio,
+      gender: users.gender,
+      pronouns: users.pronouns,
       website: users.website,
       location: users.location,
       socialLinks: users.socialLinks,
       verifiedBadge: users.verifiedBadge,
+      yellowBadge: users.yellowBadge,
       followerOffset: users.followerOffset,
       role: users.role,
       createdAt: users.createdAt,
@@ -460,6 +541,7 @@ export async function getPublicProfileByUsername(
 
   const [
     rows,
+    collabRows,
     repostRows,
     commentRows,
     mentionRows,
@@ -485,6 +567,27 @@ export async function getPublicProfileByUsername(
         article: articles,
         author: authorSummarySelect,
         subject: subjectSummarySelect,
+      })
+      .from(articleCollaborators)
+      .innerJoin(articles, eq(articleCollaborators.articleId, articles.id))
+      .innerJoin(users, eq(articles.authorId, users.id))
+      .leftJoin(subjects, eq(articles.subjectId, subjects.id))
+      .where(
+        and(
+          eq(articleCollaborators.userId, userRow.id),
+          ne(articles.authorId, userRow.id),
+          eq(articles.status, "published"),
+        ),
+      )
+      .orderBy(desc(sql`coalesce(${articles.publishedAt}, ${articles.createdAt})`))
+      .limit(40),
+    db
+      .select({
+        article: articles,
+        author: authorSummarySelect,
+        subject: subjectSummarySelect,
+        repostQuoteNote: articleReposts.quoteNote,
+        repostedAt: articleReposts.createdAt,
       })
       .from(articleReposts)
       .innerJoin(articles, eq(articleReposts.articleId, articles.id))
@@ -569,10 +672,26 @@ export async function getPublicProfileByUsername(
       : Promise.resolve([]),
   ]);
 
-  const [mapped, mappedReposts] = await Promise.all([
+  const [mapped, mappedCollabs, mappedReposts] = await Promise.all([
     attachArticleEngagement(rows.map(mapArticleRow), viewerUserId),
+    attachArticleEngagement(collabRows.map(mapArticleRow), viewerUserId),
     attachArticleEngagement(repostRows.map(mapArticleRow), viewerUserId),
   ]);
+
+  const repostMetaByArticle = new Map(
+    repostRows.map((row) => [
+      row.article.id,
+      { quoteNote: row.repostQuoteNote ?? null, repostedAt: row.repostedAt },
+    ]),
+  );
+  const repostedArticlesWithQuotes = mappedReposts.map((item) => {
+    const meta = repostMetaByArticle.get(item.id);
+    return {
+      ...item,
+      repostQuoteNote: meta?.quoteNote ?? null,
+      repostedAt: meta?.repostedAt ?? null,
+    };
+  });
 
   const mapProfileComment = (row: (typeof commentRows)[number]): PublicProfileComment => ({
     id: row.id,
@@ -608,11 +727,15 @@ export async function getPublicProfileByUsername(
     name: userRow.name,
     username: userRow.username,
     avatarUrl: userRow.avatarUrl,
+    avatarUrlSecondary: userRow.avatarUrlSecondary,
     bio: userRow.bio,
+    gender: userRow.gender,
+    pronouns: userRow.pronouns,
     website: userRow.website,
     location: userRow.location,
     socialLinks: parseSocialLinks(userRow.socialLinks),
     verifiedBadge: userRow.verifiedBadge === 1,
+    yellowBadge: userRow.yellowBadge === 1,
     role: userRow.role,
     createdAt: userRow.createdAt,
     publishedCount: mapped.length,
@@ -621,7 +744,8 @@ export async function getPublicProfileByUsername(
     viewerFollowing: Boolean(viewerFollowRow[0]),
     viewerNotifyEmail: viewerFollowRow[0]?.notifyEmail === 1,
     articles: mapped,
-    repostedArticles: mappedReposts,
+    collabArticles: mappedCollabs,
+    repostedArticles: repostedArticlesWithQuotes,
     comments: publicComments,
     reviews: reviewRows,
     mentions: publicMentions,
@@ -911,6 +1035,8 @@ export type AdminUserItem = {
   website: string | null;
   role: "member" | "trusted" | "banned";
   verifiedBadge: boolean;
+  yellowBadge: boolean;
+  hasPassword: boolean;
   createdAt: string;
   articleCount: number;
   followerCount: number;
@@ -959,6 +1085,8 @@ export async function listAdminUsers({
         website: users.website,
         role: users.role,
         verifiedBadge: users.verifiedBadge,
+        yellowBadge: users.yellowBadge,
+        passwordHash: users.passwordHash,
         followerOffset: users.followerOffset,
         createdAt: users.createdAt,
       })
@@ -1008,6 +1136,8 @@ export async function listAdminUsers({
       website: row.website,
       role: row.role,
       verifiedBadge: row.verifiedBadge === 1,
+      yellowBadge: row.yellowBadge === 1,
+      hasPassword: Boolean(row.passwordHash),
       createdAt: row.createdAt,
       articleCount: articleMap.get(row.id) ?? 0,
       followerCount: (followerMap.get(row.id) ?? 0) + (row.followerOffset ?? 0),
@@ -1020,4 +1150,35 @@ export async function listAdminUsers({
       banned: st?.banned ?? 0,
     },
   };
+}
+
+export type CollaboratorCandidate = {
+  id: string;
+  name: string;
+  username: string;
+  avatarUrl: string | null;
+  verifiedBadge: number;
+};
+
+/** Active student accounts shown in the article editor's co-author picker. */
+export async function getCollaboratorCandidateUsers(
+  excludeUserId?: string,
+): Promise<CollaboratorCandidate[]> {
+  const db = await getDb();
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      avatarUrl: users.avatarUrl,
+      verifiedBadge: users.verifiedBadge,
+    })
+    .from(users)
+    .where(
+      excludeUserId
+        ? and(ne(users.id, excludeUserId), ne(users.role, "banned"))
+        : ne(users.role, "banned"),
+    )
+    .orderBy(desc(users.verifiedBadge), asc(users.name))
+    .limit(60);
 }

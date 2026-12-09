@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { contributions, resources, reviews, subjects } from "@/db/schema";
+import {
+  contributions,
+  mediaUploads,
+  paperSolutions,
+  resources,
+  reviews,
+  subjects,
+} from "@/db/schema";
 import { purgeHiddenContent } from "@/db/queries";
 import {
   adminConfig,
@@ -26,6 +33,7 @@ import {
 } from "@/lib/validation";
 import { slugify, youtubeId } from "@/lib/utils";
 import { queueIndexNow } from "@/lib/indexnow";
+import { absoluteUrl } from "@/lib/seo/site";
 
 const LOGIN_PATH = "/admin/login";
 
@@ -167,6 +175,41 @@ export async function decideContribution(formData: FormData) {
       createdAt: now,
       updatedAt: now,
     });
+
+    // A paper and its answer key are approved as one unit. The solution link
+    // is optional: a question paper is still useful on its own, so a failure
+    // here must not roll back the published resource.
+    if (contribution.kind === "paper") {
+      let solutionLink = contribution.solutionUrl;
+      if (!solutionLink && contribution.solutionMediaId) {
+        const [media] = await db
+          .select({ url: mediaUploads.url })
+          .from(mediaUploads)
+          .where(eq(mediaUploads.id, contribution.solutionMediaId))
+          .limit(1);
+        if (media?.url) solutionLink = absoluteUrl(media.url);
+      }
+      if (solutionLink) {
+        await db
+          .insert(paperSolutions)
+          .values({
+            id: `contribution-solution-${contribution.id}`,
+            resourceId,
+            subjectId: subject.id,
+            title: `${contribution.title} — answer key`,
+            solutionType: /marking|scheme/i.test(solutionLink)
+              ? "marking_scheme"
+              : "worked_pdf",
+            solutionUrl: solutionLink,
+            summary: "Community-submitted solution, reviewed with the question paper.",
+            examYear: contribution.examYear ?? null,
+            verifiedStatus: "unverified",
+            createdAt: now,
+            updatedAt: now,
+          })
+          .catch(() => undefined);
+      }
+    }
   } catch {
     // Roll the claim back so the suggestion stays actionable instead of being
     // marked approved with no published resource.

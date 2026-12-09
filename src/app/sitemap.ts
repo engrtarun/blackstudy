@@ -12,6 +12,7 @@ import {
   cbseSubjectPath,
 } from "@/lib/cbse-routes";
 import { CBSE_PROGRAMME, CLASS10_PROGRAMME } from "@/lib/courses";
+import { examDocuments } from "@/data/exams";
 import { STATIC_SEO_ROUTES, siteBase } from "@/lib/seo/site";
 
 export const dynamic = "force-dynamic";
@@ -80,11 +81,26 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
+  // The human-viewable paper gallery: the same scans MCP clients receive, so a
+  // link from an AI chat opens something a person can actually read.
+  const paperRoutes: MetadataRoute.Sitemap = examDocuments
+    .filter(
+      (document) =>
+        document.previews &&
+        (document.kind === "question-paper" || document.kind === "answer-key"),
+    )
+    .map((document) => ({
+      url: `${base}/paper/${document.id}`,
+      changeFrequency: "yearly" as const,
+      priority: 0.6,
+    }));
+
   return [
     ...staticRoutes,
     ...programmeRoutes,
     ...cbseRoutes,
     ...class10Routes,
+    ...paperRoutes,
     ...subjects.map((subject) => ({
       url: `${base}/subjects/${subject.slug}`,
       lastModified: validDate(subject.updatedAt || subject.createdAt),

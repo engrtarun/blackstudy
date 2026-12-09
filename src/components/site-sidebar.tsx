@@ -17,6 +17,7 @@ import {
   Menu,
   SquarePen,
 } from "lucide-react";
+import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
 import { useAuthUser } from "@/components/user-account-menu";
 import { Wordmark } from "@/components/wordmark";
 import { logoutUser } from "@/lib/actions/user-auth";
@@ -27,7 +28,7 @@ import {
   getServerShelfSnapshot,
   subscribeToShelf,
 } from "@/lib/shelf";
-import { cn, initials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 function BlackStudyMark() {
   return (
@@ -82,6 +83,7 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
   const [focusedWithin, setFocusedWithin] = useState(false);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const railRef = useRef<HTMLElement>(null);
   const pointerInteractedRef = useRef(false);
@@ -181,7 +183,7 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
           }
         }}
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line transition-[width,background-color,box-shadow] duration-200 ease-out",
+          "site-sidebar-rail fixed inset-y-0 left-0 z-40 flex flex-col border-r border-line transition-[width,background-color,box-shadow] duration-200 ease-out",
           expanded
             ? "w-[236px] bg-ink/95 backdrop-blur-md shadow-[18px_0_44px_-12px_rgba(0,0,0,0.8)]"
             : "w-[72px] bg-ink/95",
@@ -421,57 +423,23 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
           {/* Bottom account + More menu */}
           <div className="mt-auto space-y-1 pt-2">
             {user ? (
-              <Link
-                href={`/u/${user.username}`}
-                onClick={closeMenus}
-                aria-current={profileActive ? "page" : undefined}
-                title={!expanded ? `Profile (@${user.username})` : undefined}
-                className={cn(
-                  "flex h-11 w-full items-center gap-3 overflow-hidden rounded-lg pl-3 pr-3 text-sm transition-colors duration-150",
-                  profileActive
-                    ? "bg-card font-semibold text-paper"
-                    : "font-medium text-muted hover:bg-card/75 hover:text-paper",
-                )}
-              >
-                <span className="relative flex size-6 shrink-0 items-center justify-center">
-                  {user.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.name}
-                      referrerPolicy="no-referrer"
-                      className={cn(
-                        "size-6 rounded-full object-cover border",
-                        profileActive ? "border-lime" : "border-line",
-                      )}
-                    />
-                  ) : (
-                    <span
-                      className={cn(
-                        "flex size-6 items-center justify-center rounded-full border bg-forest font-mono text-[0.65rem] text-lime",
-                        profileActive ? "border-lime" : "border-line",
-                      )}
-                    >
-                      {initials(user.name)}
-                    </span>
-                  )}
-                  {unreadCount > 0 ? (
-                    <span
-                      aria-label={`${unreadCount} unread notifications`}
-                      className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-ink bg-lime"
-                    />
-                  ) : null}
-                </span>
-                <span
-                  className={cn(
-                    "flex-1 truncate whitespace-nowrap transition-opacity duration-150",
-                    expanded ? "opacity-100" : "opacity-0",
-                  )}
-                >
-                  @{user.username}
-                </span>
-              </Link>
-            ) : (
+              <ProfileAccountSwitcher
+                variant="sidebar"
+                expanded={expanded}
+                profileActive={profileActive}
+                unreadCount={unreadCount}
+                account={{
+                  id: user.id,
+                  name: user.name,
+                  username: user.username,
+                  avatarUrl: user.avatarUrl,
+                  avatarUrlSecondary: user.avatarUrlSecondary,
+                }}
+                onNavigate={closeMenus}
+              />
+            ) : null}
+
+            {!user ? (
               <Link
                 href="/login"
                 onClick={closeMenus}
@@ -500,7 +468,7 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
                   Sign in
                 </span>
               </Link>
-            )}
+            ) : null}
 
             {/* More popover button */}
             <div className="relative">
@@ -576,6 +544,8 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
 
                   {user ? (
                     <div className="border-t border-line pt-2 pb-1">
+                      <Link href="/diary" role="menuitem" onClick={closeMenus} className="block rounded-md px-2.5 py-2 text-sm text-paper transition-colors hover:bg-card">Private diary</Link>
+                      <Link href="/settings/ai-access" role="menuitem" onClick={closeMenus} className="block rounded-md px-2.5 py-2 text-sm text-paper transition-colors hover:bg-card">AI and MCP access</Link>
                       <Link
                         href={`/u/${user.username}?tab=alerts`}
                         role="menuitem"
@@ -596,11 +566,19 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
                         <button
                           type="submit"
                           role="menuitem"
-                          onClick={closeMenus}
-                          className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-sm text-muted transition-colors hover:bg-card hover:text-paper"
+                          // Closing the menu synchronously unmounts this form
+                          // during the click event, which cancels the submit
+                          // and makes Sign out do nothing. Let the submit fire
+                          // first, then collapse the menu.
+                          onClick={() => {
+                            setSigningOut(true);
+                            window.setTimeout(closeMenus, 150);
+                          }}
+                          disabled={signingOut}
+                          className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-sm text-muted transition-colors hover:bg-card hover:text-paper disabled:cursor-wait disabled:text-lime"
                         >
-                          <span>Sign out</span>
-                          <LogOut className="size-3.5" aria-hidden />
+                          <span>{signingOut ? "Signing out…" : "Sign out"}</span>
+                          <LogOut className={cn("size-3.5 transition-transform duration-200", signingOut && "translate-x-1 animate-pulse text-lime")} aria-hidden />
                         </button>
                       </form>
                     </div>

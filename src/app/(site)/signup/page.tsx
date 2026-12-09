@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser, sanitizeNextPath } from "@/lib/auth";
 import { getGoogleOAuthConfig } from "@/lib/google-oauth";
 import { getTurnstileSiteKey } from "@/lib/security";
+import {
+  parseSignupChallengeCookie,
+  SIGNUP_CHALLENGE_COOKIE,
+} from "@/lib/signup-challenge-cookie";
 import { AuthStage } from "@/components/auth/auth-stage";
 
 export const dynamic = "force-dynamic";
@@ -21,12 +26,17 @@ export default async function SignupPage({
   const sp = await searchParams;
   const nextPath = sanitizeNextPath(typeof sp.next === "string" ? sp.next : undefined, "/write");
   const oauthError = typeof sp.error === "string" ? sp.error : undefined;
+  const allowAccountSwitch = sp.switch === "1";
+  const store = await cookies();
+  const resumeChallenge = parseSignupChallengeCookie(
+    store.get(SIGNUP_CHALLENGE_COOKIE)?.value,
+  );
   const [user, siteKey, googleConfig] = await Promise.all([
     getCurrentUser(),
     getTurnstileSiteKey(),
     getGoogleOAuthConfig(),
   ]);
-  if (user) redirect(nextPath);
+  if (user && !allowAccountSwitch) redirect(nextPath);
 
   return (
     <AuthStage
@@ -37,6 +47,8 @@ export default async function SignupPage({
       siteKey={siteKey}
       googleEnabled={googleConfig.enabled}
       oauthError={oauthError}
+      resumeChallenge={resumeChallenge}
+      allowAccountSwitch={allowAccountSwitch}
     />
   );
 }

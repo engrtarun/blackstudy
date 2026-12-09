@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { getDb } from "./index";
 import {
   contributions,
+  mediaUploads,
   resources,
   reviews,
   subjects,
@@ -550,21 +551,33 @@ export type AdminContribution = Contribution & {
   subjectName: string | null;
   subjectSlug: string | null;
   publishedSlug: string | null;
+  fileUrl: string | null;
+  fileMimeType: string | null;
+  solutionFileUrl: string | null;
+  solutionMimeType: string | null;
 };
 
 export async function listContributions(status?: Contribution["status"]) {
   const db = await getDb();
   const published = alias(resources, "published");
+  const file = alias(mediaUploads, "contribution_file");
+  const solution = alias(mediaUploads, "contribution_solution");
   const rows = await db
     .select({
       contribution: contributions,
       subjectName: subjects.name,
       subjectSlug: subjects.slug,
       publishedSlug: published.slug,
+      fileUrl: file.url,
+      fileMimeType: file.mimeType,
+      solutionFileUrl: solution.url,
+      solutionMimeType: solution.mimeType,
     })
     .from(contributions)
     .leftJoin(subjects, eq(contributions.subjectId, subjects.id))
     .leftJoin(published, eq(contributions.publishedResourceId, published.id))
+    .leftJoin(file, eq(contributions.fileMediaId, file.id))
+    .leftJoin(solution, eq(contributions.solutionMediaId, solution.id))
     .where(status ? eq(contributions.status, status) : undefined)
     .orderBy(desc(contributions.createdAt))
     .limit(100);
@@ -573,6 +586,10 @@ export async function listContributions(status?: Contribution["status"]) {
     subjectName: row.subjectName,
     subjectSlug: row.subjectSlug,
     publishedSlug: row.publishedSlug,
+    fileUrl: row.fileUrl,
+    fileMimeType: row.fileMimeType,
+    solutionFileUrl: row.solutionFileUrl,
+    solutionMimeType: row.solutionMimeType,
   })) satisfies AdminContribution[];
 }
 

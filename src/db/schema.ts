@@ -251,6 +251,20 @@ export const contributions = sqliteTable(
       .notNull()
       .default("pending"),
     publishedResourceId: text("published_resource_id"),
+    /**
+     * Signed-in author behind an MCP submission. Null for the anonymous web
+     * form; the owner id is what lets the AI list and re-read its own rows
+     * without exposing anyone else's queue.
+     */
+    submitterUserId: text("submitter_user_id"),
+    source: text("source", { enum: ["web", "mcp"] }).notNull().default("web"),
+    /** Uploaded question paper / notes file stored in `media_uploads`. */
+    fileMediaId: text("file_media_id"),
+    /** Uploaded answer key or marking scheme paired with a paper. */
+    solutionMediaId: text("solution_media_id"),
+    /** Link alternative to `solutionMediaId`. */
+    solutionUrl: text("solution_url"),
+    examYear: integer("exam_year"),
     ipHash: text("ip_hash").notNull(),
     createdAt: text("created_at").notNull(),
     reviewedAt: text("reviewed_at"),
@@ -258,6 +272,7 @@ export const contributions = sqliteTable(
   (table) => [
     index("contributions_status_idx").on(table.status),
     index("contributions_created_idx").on(table.createdAt),
+    index("contributions_submitter_idx").on(table.submitterUserId, table.createdAt),
   ],
 );
 
@@ -350,11 +365,15 @@ export const users = sqliteTable(
     passwordHash: text("password_hash"),
     googleId: text("google_id"),
     avatarUrl: text("avatar_url"),
+    avatarUrlSecondary: text("avatar_url_secondary"),
     bio: text("bio"),
+    gender: text("gender"),
+    pronouns: text("pronouns"),
     website: text("website"),
     location: text("location"),
     socialLinks: text("social_links").notNull().default("{}"),
     verifiedBadge: integer("verified_badge").notNull().default(0),
+    yellowBadge: integer("yellow_badge").notNull().default(0),
     followerOffset: integer("follower_offset").notNull().default(0),
     role: text("role", { enum: ["member", "trusted", "banned"] })
       .notNull()
@@ -384,6 +403,22 @@ export const userSessions = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     tokenHash: text("token_hash").notNull().unique(),
+    /**
+     * Metadata for the "where you're signed in" screen. Raw IPs are never
+     * stored; `ipHash` is a salted SHA-256. City/region/country are the coarse
+     * values Cloudflare adds at the edge, never GPS.
+     */
+    authMethod: text("auth_method", {
+      enum: ["password", "google", "signup", "password_reset"],
+    }),
+    userAgent: text("user_agent"),
+    ipHash: text("ip_hash"),
+    country: text("country"),
+    region: text("region"),
+    city: text("city"),
+    lastSeenAt: text("last_seen_at"),
+    /** Last time this browser proved the password again for device changes. */
+    reauthedAt: text("reauthed_at"),
     expiresAt: text("expires_at").notNull(),
     createdAt: text("created_at").notNull(),
   },
@@ -416,6 +451,30 @@ export const signupChallenges = sqliteTable(
   (table) => [
     index("signup_challenges_email_idx").on(table.email),
     index("signup_challenges_expires_idx").on(table.expiresAt),
+  ],
+);
+
+/**
+ * Pending password resets. A row is created even when the submitted email has
+ * no account, so the response and the next screen look identical and cannot be
+ * used to enumerate registered Gmail addresses. Nothing changes until the
+ * emailed code is verified.
+ */
+export const passwordResetChallenges = sqliteTable(
+  "password_reset_challenges",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    nextPath: text("next_path"),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("password_reset_challenges_email_idx").on(table.email),
+    index("password_reset_challenges_expires_idx").on(table.expiresAt),
   ],
 );
 
@@ -461,6 +520,7 @@ export const articles = sqliteTable(
     themeHex: text("theme_hex"),
     accentHex: text("accent_hex"),
     coverImageCredit: text("cover_image_credit"),
+    coverGalleryJson: text("cover_gallery_json"),
     viewCount: integer("view_count").notNull().default(0),
     /**
      * `scheduled` means approved and waiting for `scheduledFor`. A pending
@@ -560,7 +620,7 @@ export const mediaUploads = sqliteTable(
     mimeType: text("mime_type").notNull(),
     filename: text("filename").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
-    purpose: text("purpose", { enum: ["article", "avatar", "cover"] })
+    purpose: text("purpose", { enum: ["article", "avatar", "cover", "submission"] })
       .notNull()
       .default("article"),
     provider: text("provider").notNull().default("d1"),
@@ -588,12 +648,38 @@ export const articleReposts = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    quoteNote: text("quote_note"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [
     uniqueIndex("article_reposts_pair_unique").on(table.articleId, table.userId),
     index("article_reposts_article_idx").on(table.articleId),
     index("article_reposts_user_idx").on(table.userId, table.createdAt),
+  ],
+);
+
+/**
+ * Co-authors / collaborators credited alongside an article's lead author.
+ * Enforced up to 4 co-authors (5 total contributors per article).
+ */
+export const articleCollaborators = sqliteTable(
+  "article_collaborators",
+  {
+    id: text("id").primaryKey(),
+    articleId: text("article_id")
+      .notNull()
+      .references(() => articles.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("Co-author"),
+    position: integer("position").notNull().default(0),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("article_collab_pair_unique").on(table.articleId, table.userId),
+    index("article_collab_article_idx").on(table.articleId, table.position),
+    index("article_collab_user_idx").on(table.userId, table.createdAt),
   ],
 );
 
@@ -787,6 +873,208 @@ export const crawlerDailyStats = sqliteTable(
   ],
 );
 
+/**
+ * OAuth 2.1 clients for the authenticated Creator MCP. AI chat connectors
+ * register as public clients (no secret, PKCE only); a secret hash is stored
+ * only when the client chose confidential authentication at registration.
+ */
+export const creatorOauthClients = sqliteTable(
+  "creator_oauth_clients",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    secretHash: text("secret_hash"),
+    /** JSON array of exact redirect URIs. No wildcard matching, ever. */
+    redirectUris: text("redirect_uris").notNull(),
+    createdAt: text("created_at").notNull(),
+    lastUsedAt: text("last_used_at"),
+  },
+  (table) => [index("creator_oauth_clients_created_idx").on(table.createdAt)],
+);
+
+/**
+ * Single-use authorization codes from the consent screen. The code itself is
+ * random and stored as the primary key, so a leaked row cannot be replayed
+ * without also knowing the PKCE verifier.
+ */
+export const creatorOauthCodes = sqliteTable(
+  "creator_oauth_codes",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => creatorOauthClients.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    redirectUri: text("redirect_uri").notNull(),
+    scope: text("scope").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("creator_oauth_codes_user_idx").on(table.userId),
+    index("creator_oauth_codes_expires_idx").on(table.expiresAt),
+  ],
+);
+
+/**
+ * Bearer credentials for POST /mcp/creator. Only sha256(token) is stored, the
+ * same discipline as user sessions, so a database dump cannot be replayed as
+ * live access. `pat` rows are user-generated personal tokens with no expiry;
+ * `access`/`refresh` rows come from the OAuth PKCE flow.
+ */
+export const creatorAccessTokens = sqliteTable(
+  "creator_access_tokens",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    kind: text("kind", { enum: ["access", "refresh", "pat"] }).notNull(),
+    clientId: text("client_id").references(() => creatorOauthClients.id, {
+      onDelete: "cascade",
+    }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    scope: text("scope").notNull(),
+    /** Null for personal tokens: they live until the owner revokes them. */
+    expiresAt: text("expires_at"),
+    revokedAt: text("revoked_at"),
+    lastUsedAt: text("last_used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("creator_access_tokens_user_idx").on(table.userId),
+    index("creator_access_tokens_expires_idx").on(table.expiresAt),
+  ],
+);
+
+/**
+ * Append-only trail for the Creator MCP: token grants, revocations and every
+ * article an AI client saved or published. Kept deliberately small — one row
+ * per meaningful event, never per request.
+ */
+export const creatorMcpAudit = sqliteTable(
+  "creator_mcp_audit",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Null when the credential was already deleted; no foreign key on purpose. */
+    tokenId: text("token_id"),
+    event: text("event", {
+      enum: [
+        "oauth_granted",
+        "pat_granted",
+        "token_revoked",
+        "draft_saved",
+        "article_published",
+        "article_scheduled",
+        "image_uploaded",
+        "file_uploaded",
+        "material_submitted",
+        "profile_updated",
+        "avatar_uploaded",
+        "diary_shared",
+        "diary_unshared",
+        "diary_entry_created",
+      ],
+    }).notNull(),
+    detail: text("detail"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("creator_mcp_audit_user_idx").on(table.userId, table.createdAt),
+  ],
+);
+
+/** Private account-owned journal entries. Never exposed through public content APIs. */
+export const diaryEntries = sqliteTable(
+  "diary_entries",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull(),
+    mood: text("mood"),
+    tags: text("tags").notNull().default("[]"),
+    mediaLinks: text("media_links").notNull().default("[]"),
+    entryDate: text("entry_date").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("diary_entries_user_date_idx").on(table.userId, table.entryDate),
+    index("diary_entries_user_updated_idx").on(table.userId, table.updatedAt),
+  ],
+);
+
+/** Private owner-controlled diary book settings, including its optional cover. */
+export const diaryBookSettings = sqliteTable(
+  "diary_book_settings",
+  {
+    userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default("My Diary"),
+    coverMimeType: text("cover_mime_type"),
+    coverDataBase64: text("cover_data_base64"),
+    updatedAt: text("updated_at").notNull(),
+  },
+);
+
+/** A separate co-authored book. Access starts only after the invited friend accepts. */
+export const sharedDiaryBooks = sqliteTable(
+  "shared_diary_books",
+  {
+    id: text("id").primaryKey(),
+    ownerUserId: text("owner_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    invitedUserId: text("invited_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default("Our Diary"),
+    status: text("status", { enum: ["pending", "accepted", "declined", "revoked"] }).notNull().default("pending"),
+    createdAt: text("created_at").notNull(),
+    acceptedAt: text("accepted_at"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("shared_diary_owner_idx").on(table.ownerUserId, table.updatedAt),
+    index("shared_diary_invited_idx").on(table.invitedUserId, table.status, table.updatedAt),
+  ],
+);
+
+/** Pages are visible only to the two members of an accepted shared diary. */
+export const sharedDiaryEntries = sqliteTable(
+  "shared_diary_entries",
+  {
+    id: text("id").primaryKey(),
+    bookId: text("book_id").notNull().references(() => sharedDiaryBooks.id, { onDelete: "cascade" }),
+    authorUserId: text("author_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull(),
+    mood: text("mood"),
+    tags: text("tags").notNull().default("[]"),
+    mediaLinks: text("media_links").notNull().default("[]"),
+    entryDate: text("entry_date").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("shared_diary_entries_book_date_idx").on(table.bookId, table.entryDate),
+    index("shared_diary_entries_author_idx").on(table.authorUserId, table.updatedAt),
+  ],
+);
+
+/** One owner-controlled switch for sharing diary content with Creator MCP clients. */
+export const diaryAiSharing = sqliteTable(
+  "diary_ai_sharing",
+  {
+    userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    enabled: integer("enabled").notNull().default(0),
+    updatedAt: text("updated_at").notNull(),
+  },
+);
+
 export type Subject = typeof subjects.$inferSelect;
 export type Resource = typeof resources.$inferSelect;
 export type Review = typeof reviews.$inferSelect;
@@ -802,6 +1090,7 @@ export type ArticleRow = typeof articles.$inferSelect;
 export type UserFollowRow = typeof userFollows.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
 export type ArticleRepostRow = typeof articleReposts.$inferSelect;
+export type ArticleCollaboratorRow = typeof articleCollaborators.$inferSelect;
 export type MediaUploadRow = typeof mediaUploads.$inferSelect;
 export type SyllabusUnitRow = typeof syllabusUnits.$inferSelect;
 export type IndexNowQueueRow = typeof indexnowQueue.$inferSelect;
@@ -809,3 +1098,8 @@ export type SearchQueryRow = typeof searchQueries.$inferSelect;
 export type SolvedQuestionRow = typeof solvedQuestions.$inferSelect;
 export type PaperSolutionRow = typeof paperSolutions.$inferSelect;
 export type CrawlerDailyStatRow = typeof crawlerDailyStats.$inferSelect;
+export type CreatorOauthClientRow = typeof creatorOauthClients.$inferSelect;
+export type CreatorAccessTokenRow = typeof creatorAccessTokens.$inferSelect;
+export type CreatorMcpAuditRow = typeof creatorMcpAudit.$inferSelect;
+export type DiaryEntryRow = typeof diaryEntries.$inferSelect;
+export type DiaryBookSettingsRow = typeof diaryBookSettings.$inferSelect;

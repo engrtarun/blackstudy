@@ -12,6 +12,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ArticleEditorialCard } from "@/components/article/article-card";
 import { ArticleActionPills } from "@/components/article/article-action-pills";
+import { DiarySection } from "@/components/diary/diary-section";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { buttonStyles } from "@/components/ui/button";
@@ -186,9 +187,12 @@ function FeaturedLeadCard({
             title={article.title}
             subjectName={article.subject?.name ?? "Study Guide"}
             subjectCode={article.subject?.code ?? "General"}
+            authorName={article.author.name}
+            authorUsername={article.author.username}
             commentCount={article.commentCount}
             repostCount={article.repostCount}
             viewerReposted={article.viewerReposted}
+            viewerQuoteNote={article.viewerQuoteNote}
             viewerSignedIn={Boolean(viewerId)}
             pathname="/articles"
             showLabels
@@ -212,6 +216,7 @@ export default async function ArticlesPage({
   const mine = sp.mine === "1";
   const sort = sp.sort === "oldest" ? "oldest" : "newest";
   const page = typeof sp.page === "string" ? Number.parseInt(sp.page, 10) || 1 : 1;
+  const diaryNotice = typeof sp.diary === "string" ? sp.diary : undefined;
 
   const user = await getCurrentUser();
   const showFeaturedSpotlight = !q && !subject && !author && !(mine && user) && sort === "newest" && page === 1;
@@ -390,6 +395,14 @@ export default async function ArticlesPage({
 
       <section className="px-5 py-8 md:px-10 md:py-12">
         <div className="mx-auto max-w-7xl space-y-10">
+          {user ? (
+            <DiarySection
+              userId={user.id}
+              hasPassword={user.hasPassword}
+              notice={diaryNotice}
+            />
+          ) : null}
+
           {author ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-line bg-forest/40 px-4 py-3 text-sm text-muted">
               <span>

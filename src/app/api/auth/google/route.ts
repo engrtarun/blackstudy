@@ -4,6 +4,7 @@ import { sanitizeNextPath } from "@/lib/auth";
 import {
   getGoogleOAuthConfig,
   GOOGLE_OAUTH_COOKIE,
+  isGoogleOAuthHostAllowed,
   pkceChallenge,
   randomOAuthToken,
   resolveGoogleCallbackUrl,
@@ -14,12 +15,24 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const nextPath = sanitizeNextPath(url.searchParams.get("next"), "/write");
+  const allowAccountSwitch = url.searchParams.get("switch") === "1";
   const config = await getGoogleOAuthConfig();
 
   if (!config.enabled) {
     const target = new URL("/login", url.origin);
     target.searchParams.set("error", "google_unconfigured");
     if (nextPath) target.searchParams.set("next", nextPath);
+    if (allowAccountSwitch) target.searchParams.set("switch", "1");
+    return NextResponse.redirect(target);
+  }
+
+  // Preview deployments share the production OAuth client but not the state
+  // cookie host. Fail with a readable message instead of a silent loop.
+  if (!isGoogleOAuthHostAllowed(request, config.siteUrl)) {
+    const target = new URL("/login", url.origin);
+    target.searchParams.set("error", "google_preview");
+    target.searchParams.set("next", nextPath);
+    if (allowAccountSwitch) target.searchParams.set("switch", "1");
     return NextResponse.redirect(target);
   }
 
@@ -33,7 +46,12 @@ export async function GET(request: Request) {
   const store = await cookies();
   store.set(
     GOOGLE_OAUTH_COOKIE,
-    JSON.stringify({ state, codeVerifier, nextPath }),
+    JSON.stringify({
+      state,
+      codeVerifier,
+      nextPath,
+      allowAccountSwitch,
+    }),
     {
       httpOnly: true,
       sameSite: "lax",

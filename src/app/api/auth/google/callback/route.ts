@@ -5,6 +5,7 @@ import {
   findOrCreateGoogleUser,
   getGoogleOAuthConfig,
   GOOGLE_OAUTH_COOKIE,
+  isGoogleOAuthHostAllowed,
   resolveGoogleCallbackUrl,
   sanitizeGooglePicture,
 } from "@/lib/google-oauth";
@@ -14,9 +15,17 @@ export const dynamic = "force-dynamic";
 
 const encoder = new TextEncoder();
 
-function loginErrorRedirect(origin: string, code: string) {
+function loginErrorRedirect(
+  origin: string,
+  code: string,
+  nextPath?: string,
+  allowAccountSwitch = false,
+) {
   const target = new URL("/login", origin);
   target.searchParams.set("error", code);
+  const safeNext = sanitizeNextPath(nextPath, "/articles");
+  if (safeNext !== "/articles") target.searchParams.set("next", safeNext);
+  if (allowAccountSwitch) target.searchParams.set("switch", "1");
   return NextResponse.redirect(target);
 }
 
@@ -24,6 +33,17 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const store = await cookies();
   const rawCookie = store.get(GOOGLE_OAUTH_COOKIE)?.value;
+  let saved: {
+    state?: string;
+    codeVerifier?: string;
+    nextPath?: string;
+    allowAccountSwitch?: boolean;
+  } = {};
+  try {
+    saved = rawCookie ? JSON.parse(rawCookie) as typeof saved : {};
+  } catch {
+    saved = {};
+  }
 
   const host = request.headers.get("host") ?? "";
   const local = host.startsWith("localhost") || host.startsWith("127.0.0.1");
@@ -37,20 +57,13 @@ export async function GET(request: Request) {
   });
 
   if (url.searchParams.get("error")) {
-    return loginErrorRedirect(url.origin, "google_cancelled");
+    return loginErrorRedirect(url.origin, "google_cancelled", saved.nextPath, saved.allowAccountSwitch);
   }
 
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   if (!code || !state || !rawCookie) {
-    return loginErrorRedirect(url.origin, "google_state");
-  }
-
-  let saved: { state?: string; codeVerifier?: string; nextPath?: string };
-  try {
-    saved = JSON.parse(rawCookie) as typeof saved;
-  } catch {
-    return loginErrorRedirect(url.origin, "google_state");
+    return loginErrorRedirect(url.origin, "google_state", saved.nextPath, saved.allowAccountSwitch);
   }
 
   if (
@@ -58,12 +71,16 @@ export async function GET(request: Request) {
     !saved.codeVerifier ||
     !safeEqual(encoder.encode(state), encoder.encode(saved.state))
   ) {
-    return loginErrorRedirect(url.origin, "google_state");
+    return loginErrorRedirect(url.origin, "google_state", saved.nextPath, saved.allowAccountSwitch);
   }
 
   const config = await getGoogleOAuthConfig();
   if (!config.enabled) {
-    return loginErrorRedirect(url.origin, "google_unconfigured");
+    return loginErrorRedirect(url.origin, "google_unconfigured", saved.nextPath, saved.allowAccountSwitch);
+  }
+
+  if (!isGoogleOAuthHostAllowed(request, config.siteUrl)) {
+    return loginErrorRedirect(url.origin, "google_preview", saved.nextPath, saved.allowAccountSwitch);
   }
 
   const redirectUri = resolveGoogleCallbackUrl(request, config.siteUrl);
@@ -85,17 +102,17 @@ export async function GET(request: Request) {
     });
 
     if (!tokenResponse.ok) {
-      return loginErrorRedirect(url.origin, "google_failed");
+      return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
     }
 
     const tokenData = (await tokenResponse.json()) as { access_token?: string };
     accessToken = tokenData.access_token ?? "";
   } catch {
-    return loginErrorRedirect(url.origin, "google_failed");
+    return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
   }
 
   if (!accessToken) {
-    return loginErrorRedirect(url.origin, "google_failed");
+    return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
   }
 
   let profile: {
@@ -111,33 +128,53 @@ export async function GET(request: Request) {
       signal: AbortSignal.timeout(10_000),
     });
     if (!userInfoResponse.ok) {
-      return loginErrorRedirect(url.origin, "google_failed");
+      return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
     }
     profile = (await userInfoResponse.json()) as typeof profile;
   } catch {
-    return loginErrorRedirect(url.origin, "google_failed");
+    return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
   }
 
   if (!profile.sub || !profile.email || profile.email_verified !== true) {
-    return loginErrorRedirect(url.origin, "google_unverified");
+    return loginErrorRedirect(url.origin, "google_unverified", saved.nextPath, saved.allowAccountSwitch);
   }
 
   if (!profile.email.trim().toLowerCase().endsWith("@gmail.com")) {
-    return loginErrorRedirect(url.origin, "gmail_only");
+    return loginErrorRedirect(url.origin, "gmail_only", saved.nextPath, saved.allowAccountSwitch);
   }
 
-  const result = await findOrCreateGoogleUser({
-    googleId: profile.sub,
-    email: profile.email,
-    name: profile.name ?? "",
-    avatarUrl: sanitizeGooglePicture(profile.picture),
-  });
+  let result: Awaited<ReturnType<typeof findOrCreateGoogleUser>>;
+  try {
+    result = await findOrCreateGoogleUser({
+      googleId: profile.sub,
+      email: profile.email,
+      name: profile.name ?? "",
+      avatarUrl: sanitizeGooglePicture(profile.picture),
+    });
+  } catch {
+    return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
+  }
+
+  if (result.conflict || !result.userId) {
+    return loginErrorRedirect(url.origin, "google_account_conflict", saved.nextPath, saved.allowAccountSwitch);
+  }
 
   if (result.banned) {
-    return loginErrorRedirect(url.origin, "banned");
+    return loginErrorRedirect(url.origin, "banned", saved.nextPath, saved.allowAccountSwitch);
   }
 
-  await createUserSession(result.userId);
+  try {
+    await createUserSession(result.userId, "google");
+  } catch {
+    return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
+  }
   const destination = sanitizeNextPath(saved.nextPath, "/write");
+  // A Google-only account has no password to fall back on. Send it to the gate
+  // before the requested page so losing Google access never locks it out.
+  if (!result.hasPassword) {
+    const gate = new URL("/start", url.origin);
+    gate.searchParams.set("next", destination);
+    return NextResponse.redirect(gate);
+  }
   return NextResponse.redirect(new URL(destination, url.origin));
 }

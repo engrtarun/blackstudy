@@ -10,6 +10,7 @@ import {
   reportDiscussionItem,
 } from "@/lib/actions/discussions";
 import { optimizeImageUrl } from "@/lib/image-optimize";
+import { playPostSuccessSound, primePostAudio } from "@/lib/sound-effects";
 import { formatDate, formatRelativeTime, initials } from "@/lib/utils";
 import { idleState } from "@/lib/validation";
 import { REPORT_REASONS } from "@/lib/validation/discussions";
@@ -17,12 +18,14 @@ import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts
 import { SubmitButton } from "@/components/forms/submit-button";
 import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 
 export type ThreadViewer = {
   id: string;
   name: string;
   username: string;
   avatarUrl: string | null;
+  avatarUrlSecondary?: string | null;
   verifiedBadge: boolean;
 } | null;
 
@@ -49,10 +52,12 @@ function RelativeTime({ date }: { date: string }) {
 export function AvatarCircle({
   name,
   avatarUrl,
+  avatarUrlSecondary,
   size = 28,
 }: {
   name: string;
   avatarUrl: string | null;
+  avatarUrlSecondary?: string | null;
   size?: 24 | 28 | 32 | 36;
 }) {
   const src = avatarUrl ? optimizeImageUrl(avatarUrl, { width: size * 3, height: size * 3, face: true }) : null;
@@ -67,14 +72,11 @@ export function AvatarCircle({
 
   if (src) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
+      <AvatarCycle
         src={src}
+        secondarySrc={avatarUrlSecondary ? optimizeImageUrl(avatarUrlSecondary, { width: size * 3, height: size * 3, face: true }) : null}
         alt={name}
-        width={size}
-        height={size}
-        loading="lazy"
-        className={`${dimClass} shrink-0 rounded-full border border-line bg-forest object-cover`}
+        className={`${dimClass} shrink-0 rounded-full border border-line bg-forest`}
       />
     );
   }
@@ -113,6 +115,7 @@ export function ReportInlineForm({
   return (
     <form
       action={action}
+      onSubmit={() => primePostAudio()}
       aria-busy={pending}
       className="mt-2.5 rounded-lg border border-line bg-forest/70 p-3 text-xs"
     >
@@ -205,18 +208,20 @@ export function DiscussionComposer({
   onCancel?: () => void;
 }) {
   const [body, setBody] = useState("");
+  const [startedAt, setStartedAt] = useState(() => Date.now());
   const [state, action, pending] = useActionState(
     async (prev: typeof idleState, fd: FormData) => {
       const res = await postCommentOrReply(prev, fd);
       if (res.status === "success") {
         setBody("");
+        setStartedAt(Date.now());
+        playPostSuccessSound("comment");
       }
       return res;
     },
     idleState,
   );
   const turnstileResetKey = useTurnstileResetKey(state);
-  const [startedAt] = useState(() => Date.now());
 
   useEffect(() => {
     if (state.status === "success" && onSuccess) {
@@ -253,6 +258,7 @@ export function DiscussionComposer({
   return (
     <form
       action={action}
+      onSubmit={() => primePostAudio()}
       aria-busy={pending}
       className={
         compact
@@ -269,7 +275,7 @@ export function DiscussionComposer({
 
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
-          <AvatarCircle name={viewer.name} avatarUrl={viewer.avatarUrl} size={24} />
+          <AvatarCircle name={viewer.name} avatarUrl={viewer.avatarUrl} avatarUrlSecondary={viewer.avatarUrlSecondary} size={24} />
           <span className="font-medium text-paper">@{viewer.username}</span>
           {viewer.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
           {viewer.verifiedBadge ? (
@@ -307,7 +313,7 @@ export function DiscussionComposer({
         <FieldError errors={state.errors} name="body" id={`reply-err-${targetId}-${parentId ?? "root"}`} />
       </div>
 
-      {!compact ? (
+      {!compact && !siteKey ? null : !compact ? (
         <TurnstileField siteKey={siteKey ?? null} resetKey={turnstileResetKey} />
       ) : null}
 
@@ -367,6 +373,7 @@ function CommentBranch({
               <AvatarCircle
                 name={node.author.name}
                 avatarUrl={node.author.avatarUrl}
+                avatarUrlSecondary={node.author.avatarUrlSecondary}
                 size={28}
               />
             </Link>

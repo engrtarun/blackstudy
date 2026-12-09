@@ -12,6 +12,8 @@
  * output format is deterministic and easy to test.
  */
 
+import { FOUNDER_SENTENCE } from "@/lib/brand";
+
 export type AgentArticleSummary = {
   slug: string;
   title: string;
@@ -112,6 +114,8 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     "",
     "> BlackStudy is a free academic study library for every course it can verify: notes, previous-year papers, videos, books, exam dates and community articles. Pages are server-rendered HTML; articles also have a plain Markdown version. No login is required to read.",
     "",
+    FOUNDER_SENTENCE,
+    "",
     "## Start here",
     "",
     `- [All courses](${root}/courses)`,
@@ -124,6 +128,7 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     `- [Public API docs](${root}/api-docs)`,
     `- [OpenAPI 3.1](${root}/openapi.json)`,
     `- [MCP endpoint](${root}/mcp)`,
+    `- [Creator MCP (authenticated)](${root}/creator-mcp)`,
     `- [RSS feed](${root}/feed.xml)`,
     `- [Atom feed](${root}/atom.xml)`,
     `- [Sitemap](${root}/sitemap.xml)`,
@@ -189,7 +194,8 @@ export function buildLlmsTxt(data: AgentSiteIndex, base: string): string {
     "",
     `- JSON API: ${root}/api/v1 (read-only, no key, 120 requests/minute per IP; includes /api/v1/papers & /api/v1/questions).`,
     `- OpenAPI 3.1: ${root}/openapi.json. A readable version is at ${root}/api-docs.`,
-    `- MCP: POST JSON-RPC 2.0 to ${root}/mcp. Tools: search_catalog, list_programmes, list_universities, list_subjects, get_subject, get_syllabus, get_question_papers, get_paper_solutions, get_solved_questions, get_resource, list_articles, get_article, get_profile, get_exam_schedule, get_site_index.`,
+    `- MCP: POST JSON-RPC 2.0 to ${root}/mcp. Tools: search_catalog, list_programmes, list_universities, list_subjects, get_subject, get_syllabus, get_question_papers, get_resource, download_resource, list_articles, get_article, get_exam_schedule, get_exam_paper, get_paper_solutions, get_solved_questions, get_profile, get_studio_identity, get_site_index.`,
+    `- Creator MCP: OAuth 2.1 + PKCE at ${root}/mcp/creator for signed-in authors. Discovery starts at ${root}/.well-known/oauth-authorization-server; setup is documented at ${root}/creator-mcp. Draft first; publishing or scheduling is the user's explicit call and a first article enters moderation.`,
     "- Public pages are server-rendered; clean Markdown is available via `/articles/<slug>.md`, `/subjects/<slug>.md`, `/library/<slug>.md` (or `/index.md`).",
     "- Provenance is explicit. A resource without a verified source says so; do not present it as official.",
     "",

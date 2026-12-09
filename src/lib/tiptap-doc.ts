@@ -2,6 +2,7 @@ import {
   parseInline,
   sanitizeImageSrc,
   sanitizeLinkHref,
+  sanitizeVideoSrc,
   type InlineNode,
 } from "@/lib/article-markdown";
 
@@ -9,6 +10,8 @@ export type TiptapMark =
   | { type: "bold" }
   | { type: "italic" }
   | { type: "underline" }
+  | { type: "strikethrough" }
+  | { type: "highlight" }
   | { type: "code" }
   | { type: "link"; attrs: { href: string } };
 
@@ -23,11 +26,18 @@ export type TiptapNode =
   | { type: "bulletList"; content?: TiptapNode[] }
   | { type: "orderedList"; content?: TiptapNode[] }
   | { type: "listItem"; content?: TiptapNode[] }
+  | { type: "taskList"; content?: TiptapNode[] }
+  | { type: "taskItem"; attrs: { checked: boolean }; content?: TiptapNode[] }
   | { type: "codeBlock"; attrs?: { language?: string }; content?: TiptapNode[] }
   | { type: "table"; content?: TiptapNode[] }
   | { type: "tableRow"; content?: TiptapNode[] }
   | { type: "tableHeader"; content?: TiptapNode[] }
   | { type: "tableCell"; content?: TiptapNode[] }
+  | { type: "callout"; attrs: { tone: "note" | "tip" | "warn" }; content?: TiptapNode[] }
+  | { type: "toggle"; attrs: { title: string }; content?: TiptapNode[] }
+  | { type: "video"; attrs: { src: string } }
+  | { type: "bookmark"; attrs: { href: string } }
+  | { type: "toc" }
   | { type: "image"; attrs: { src: string; alt?: string; title?: string } };
 
 export type TiptapDoc = Extract<TiptapNode, { type: "doc" }>;
@@ -50,6 +60,12 @@ function inlineNodesToTiptap(nodes: InlineNode[], marks: TiptapMark[] = []): Tip
         break;
       case "em":
         out.push(...inlineNodesToTiptap(node.children, [...marks, { type: "italic" }]));
+        break;
+      case "strikethrough":
+        out.push(...inlineNodesToTiptap(node.children, [...marks, { type: "strikethrough" }]));
+        break;
+      case "highlight":
+        out.push(...inlineNodesToTiptap(node.children, [...marks, { type: "highlight" }]));
         break;
       case "code":
         out.push({
@@ -99,6 +115,50 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
       continue;
     }
 
+    if (trimmed.startsWith(":::toggle")) {
+      const title = trimmed.slice(":::toggle".length).trim().slice(0, 160) || "Click to reveal answer";
+      const innerLines: string[] = [];
+      i += 1;
+      while (i < lines.length && (lines[i] ?? "").trim() !== ":::") {
+        innerLines.push(lines[i] ?? "");
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      const nested = markdownToTiptapDoc(innerLines.join("\n")).content;
+      content.push({
+        type: "toggle",
+        attrs: { title },
+        content: nested.length > 0 ? nested : [{ type: "paragraph", content: [{ type: "text", text: "Details" }] }],
+      });
+      continue;
+    }
+
+    if (trimmed.startsWith(":::callout")) {
+      const rawTone = trimmed.slice(":::callout".length).trim().toLowerCase();
+      const tone: "note" | "tip" | "warn" =
+        rawTone === "tip" ? "tip" : rawTone === "warn" || rawTone === "warning" ? "warn" : "note";
+      const innerLines: string[] = [];
+      i += 1;
+      while (i < lines.length && (lines[i] ?? "").trim() !== ":::") {
+        innerLines.push(lines[i] ?? "");
+        i += 1;
+      }
+      if (i < lines.length) i += 1;
+      const nested = markdownToTiptapDoc(innerLines.join("\n")).content;
+      if (nested.length > 0) {
+        content.push({ type: "callout", attrs: { tone }, content: nested });
+      }
+      continue;
+    }
+
+    // Table of contents: self-contained marker (no content of its own — the
+    // renderer derives headings from the doc), so a lone `:::toc` is enough.
+    if (trimmed === ":::toc" || trimmed.startsWith(":::toc ")) {
+      content.push({ type: "toc" });
+      i += 1;
+      continue;
+    }
+
     if (trimmed.startsWith("```")) {
       const language = trimmed.slice(3).trim().slice(0, 24);
       const codeLines: string[] = [];
@@ -137,6 +197,31 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
         i += 1;
         continue;
       }
+      // Rejected image URL (javascript:, data:, broken): drop the line and
+      // keep advancing — falling through would leave `i` untouched forever.
+      i += 1;
+      continue;
+    }
+
+    // A line that is exactly one URL becomes a video embed (YouTube/Vimeo)
+    // or a bookmark card for any other linkable URL.
+    if (/^https?:\/\/\S+$/.test(trimmed)) {
+      const videoSrc = sanitizeVideoSrc(trimmed);
+      if (videoSrc) {
+        content.push({ type: "video", attrs: { src: videoSrc } });
+        i += 1;
+        continue;
+      }
+      const link = sanitizeLinkHref(trimmed);
+      if (link) {
+        content.push({ type: "bookmark", attrs: { href: link.href } });
+        i += 1;
+        continue;
+      }
+      // Unlinkable URL (mailto:, javascript:, credentials): skip the line so
+      // the paragraph branch below never sees an unconsumable line.
+      i += 1;
+      continue;
     }
 
     // Markdown table: header row + separator row (| --- | --- |)
@@ -184,6 +269,25 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
     }
 
     if (trimmed.startsWith(">")) {
+      const alertHeader = trimmed.match(/^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING)\]\s*(.*)$/i);
+      if (alertHeader) {
+        const tag = alertHeader[1]!.toUpperCase();
+        const tone: "note" | "tip" | "warn" =
+          tag === "TIP" ? "tip" : tag === "WARNING" ? "warn" : "note";
+        const bodyLines: string[] = [];
+        if (alertHeader[2]?.trim()) bodyLines.push(alertHeader[2].trim());
+        i += 1;
+        while (i < lines.length && (lines[i] ?? "").trim().startsWith(">")) {
+          bodyLines.push((lines[i] ?? "").trim().replace(/^>\s?/, ""));
+          i += 1;
+        }
+        const nested = markdownToTiptapDoc(bodyLines.join("\n")).content;
+        if (nested.length > 0) {
+          content.push({ type: "callout", attrs: { tone }, content: nested });
+        }
+        continue;
+      }
+
       const quoteParagraphs: TiptapNode[] = [];
       while (i < lines.length && (lines[i] ?? "").trim().startsWith(">")) {
         const text = (lines[i] ?? "").trim().replace(/^>\s?/, "");
@@ -198,6 +302,26 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
       if (quoteParagraphs.length > 0) {
         content.push({ type: "blockquote", content: quoteParagraphs });
       }
+      continue;
+    }
+
+    // GFM/Notion to-do items (`- [ ] open`, `- [x] done`) are matched before
+    // the plain bullet branch, which would otherwise swallow the `[ ]` markers.
+    if (/^[-*+]\s+\[([ xX])\]/.test(trimmed)) {
+      const items: TiptapNode[] = [];
+      while (i < lines.length) {
+        const match = /^[-*+]\s+\[([ xX])\]\s*(.*)$/.exec((lines[i] ?? "").trim());
+        if (!match) break;
+        items.push({
+          type: "taskItem",
+          attrs: { checked: (match[1] ?? " ").toLowerCase() === "x" },
+          content: [
+            { type: "paragraph", content: inlineNodesToTiptap(parseInline(match[2] ?? "")) },
+          ],
+        });
+        i += 1;
+      }
+      content.push({ type: "taskList", content: items });
       continue;
     }
 
@@ -235,6 +359,7 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
       if (
         !cur ||
         cur.startsWith("```") ||
+        cur.startsWith(":::") ||
         /^#{1,3}\s+/.test(cur) ||
         cur.startsWith(">") ||
         /^[-*+]\s+/.test(cur) ||
@@ -252,6 +377,11 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
         type: "paragraph",
         content: inlineNodesToTiptap(parseInline(paraLines.join(" "))),
       });
+    } else {
+      // Progress guarantee: the line matched no branch (e.g. an unknown
+      // `:::marker`), so skip it. Without this the outer loop never advances
+      // `i` and markdownToTiptapDoc blocks the event loop forever.
+      i += 1;
     }
   }
 
@@ -268,6 +398,8 @@ function sanitizeMarks(rawMarks: unknown): TiptapMark[] | undefined {
       mark.type === "bold" ||
       mark.type === "italic" ||
       mark.type === "underline" ||
+      mark.type === "strikethrough" ||
+      mark.type === "highlight" ||
       mark.type === "code"
     ) {
       safe.push({ type: mark.type });
@@ -317,6 +449,14 @@ function sanitizeNode(raw: unknown, depth = 0): TiptapNode | null {
       return { type: "orderedList", content: children };
     case "listItem":
       return { type: "listItem", content: children };
+    case "taskList":
+      return { type: "taskList", content: children };
+    case "taskItem":
+      return {
+        type: "taskItem",
+        attrs: { checked: node.attrs?.checked === true },
+        content: children,
+      };
     case "codeBlock": {
       const lang =
         typeof node.attrs?.language === "string" ? node.attrs.language.slice(0, 24) : undefined;
@@ -334,6 +474,34 @@ function sanitizeNode(raw: unknown, depth = 0): TiptapNode | null {
       return { type: "tableHeader", content: children };
     case "tableCell":
       return { type: "tableCell", content: children };
+    case "callout": {
+      const t = node.attrs?.tone;
+      const tone: "note" | "tip" | "warn" = t === "tip" ? "tip" : t === "warn" ? "warn" : "note";
+      return { type: "callout", attrs: { tone }, content: children };
+    }
+    case "toggle": {
+      const rawTitle = typeof node.attrs?.title === "string" ? node.attrs.title.trim().slice(0, 160) : "";
+      return {
+        type: "toggle",
+        attrs: { title: rawTitle || "Details" },
+        content: children,
+      };
+    }
+    case "video": {
+      // Re-derive the embed src from the stored URL — never trust it raw.
+      const rawSrc = typeof node.attrs?.src === "string" ? node.attrs.src : "";
+      const src = sanitizeVideoSrc(rawSrc);
+      if (!src) return null;
+      return { type: "video", attrs: { src } };
+    }
+    case "bookmark": {
+      const rawHref = typeof node.attrs?.href === "string" ? node.attrs.href : "";
+      const link = sanitizeLinkHref(rawHref);
+      if (!link) return null;
+      return { type: "bookmark", attrs: { href: link.href } };
+    }
+    case "toc":
+      return { type: "toc" };
     case "image": {
       const rawSrc = typeof node.attrs?.src === "string" ? node.attrs.src : "";
       const src = sanitizeImageSrc(rawSrc);
@@ -366,6 +534,10 @@ export function parseTiptapJson(raw: string | null | undefined): TiptapDoc | nul
 export function tiptapDocToPlainText(node: TiptapNode): string {
   if (node.type === "text") return node.text;
   if (node.type === "hardBreak") return "\n";
+  if (node.type === "toggle") {
+    const inner = (node.content ?? []).map(tiptapDocToPlainText).join(" ");
+    return `${node.attrs.title}: ${inner}`;
+  }
   if ("content" in node && Array.isArray(node.content)) {
     return node.content.map(tiptapDocToPlainText).join(node.type === "paragraph" || node.type === "heading" ? "\n" : " ");
   }

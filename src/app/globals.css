@@ -245,10 +245,14 @@
 
   /*
    * Reader skin. The author picks one background and one accent; `auto`
-   * resolves both from the slug. Scope is deliberately the article band only:
-   * navigation, buttons and status UI stay on the site lime.
+   * resolves both from the cover colour or slug. Covers the full article route
+   * canvas (<main> area between Topbar and SiteFooter) while shell chrome
+   * (Topbar, SiteSidebar, SiteFooter, BottomTabBar) remains ink black.
    */
   .article-skin {
+    --color-forest: color-mix(in oklab, var(--article-bg, #0b0d0c) 84%, var(--color-paper) 5%);
+    --color-card: color-mix(in oklab, var(--article-bg, #0b0d0c) 76%, var(--color-paper) 7%);
+    --color-line: color-mix(in oklab, var(--article-bg, #0b0d0c) 68%, var(--color-paper) 16%);
     background-color: var(--article-bg, var(--color-ink));
   }
 
@@ -283,6 +287,25 @@
   }
 }
 
+.article-skin .article-panel {
+  background-color: color-mix(in oklab, var(--article-bg, var(--color-ink)) 82%, var(--color-paper) 5%);
+  border-color: color-mix(in oklab, var(--article-accent, var(--color-line)) 22%, var(--color-line));
+}
+
+.article-skin .article-panel-subtle {
+  background-color: color-mix(in oklab, var(--article-bg, var(--color-ink)) 89%, var(--color-paper) 3.5%);
+  border-color: color-mix(in oklab, var(--article-accent, var(--color-line)) 16%, var(--color-line));
+}
+
+.article-skin .article-tag-link {
+  font-family: var(--font-tag-sans), var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.014em;
+  line-height: 1.45;
+  color: color-mix(in oklab, var(--article-accent, var(--color-lime)) 80%, var(--color-paper) 20%);
+}
+
 @utility dot-grid {
   background-image: radial-gradient(
     color-mix(in oklab, var(--color-line) 85%, transparent) 0.75px,
@@ -293,6 +316,170 @@
 
 @utility text-pretty {
   text-wrap: pretty;
+}
+
+@keyframes welcome-wave {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* The notch drops in once, then sways inside its halo without leaving the
+   3-4px screen gap. The halo is free to spill over the frame; the pill is not. */
+@keyframes start-notch-in {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.94);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.start-notch-in {
+  animation: start-notch-in 650ms var(--ease-out-soft) both;
+}
+
+@keyframes start-notch-halo {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.05);
+  }
+}
+
+.start-notch-halo {
+  animation: start-notch-halo 5.5s ease-in-out 650ms infinite;
+}
+
+@keyframes start-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(3px, 1px, 0);
+  }
+}
+
+.start-float {
+  animation: start-float 5.5s ease-in-out infinite;
+}
+
+/* The gate heading keeps both phrases stacked in one grid cell, so the tallest
+   one sets the height and the form never moves. On each swap the outgoing
+   phrase sinks, blurs and fades while the incoming one rises into place. */
+.start-headline-layer {
+  transition:
+    opacity 550ms var(--ease-out-soft),
+    transform 650ms var(--ease-out-soft),
+    filter 550ms var(--ease-out-soft);
+}
+
+.start-headline-active {
+  opacity: 1;
+  transform: translateY(0);
+  filter: blur(0);
+}
+
+.start-headline-idle {
+  opacity: 0;
+  transform: translateY(12px);
+  filter: blur(7px);
+}
+
+@keyframes start-hackers-glow {
+  0% {
+    text-shadow: 0 0 0 rgba(248, 113, 113, 0);
+  }
+  45% {
+    text-shadow: 0 0 18px rgba(248, 113, 113, 0.55);
+  }
+  100% {
+    text-shadow: 0 0 0 rgba(248, 113, 113, 0);
+  }
+}
+
+.start-headline-active .start-hackers {
+  animation: start-hackers-glow 700ms var(--ease-out-soft) both;
+}
+
+/* A tip ticks on with a small pop; the icon mounts only when it is met, so
+   the keyframes run once per newly satisfied rule. */
+@keyframes start-check-pop {
+  from {
+    transform: scale(0.55);
+  }
+  60% {
+    transform: scale(1.15);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.start-check {
+  animation: start-check-pop 240ms var(--ease-out-soft) both;
+}
+
+/* The Google note and the strength checklist share one grid cell. The note
+   leaves with a small lift when the field is focused; the checklist rises into
+   the same slot, so the card never changes height on the swap. */
+.start-hint-layer {
+  transition:
+    opacity 180ms var(--ease-out-soft),
+    transform 240ms var(--ease-out-soft);
+}
+
+.start-hint-active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.start-hint-idle {
+  opacity: 0;
+  transform: translateY(5px);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-wave {
+    animation: none !important;
+    transform: scaleY(0.45);
+  }
+
+  .start-float,
+  .start-notch-in,
+  .start-notch-halo {
+    animation: none !important;
+  }
+
+  .start-headline-layer {
+    transition: none !important;
+  }
+
+  .start-headline-active .start-hackers {
+    animation: none !important;
+  }
+
+  .start-check {
+    animation: none !important;
+  }
+
+  .start-hint-layer {
+    transition: none !important;
+  }
 }
 
 @keyframes rise {
@@ -654,6 +841,28 @@ html[data-course-menu="open"] [data-course-heading] {
   .ai-btn {
     --ai-h: 36px;
   }
+}
+
+/* Wide plan-card version of the Vedixa pill: matches the 44px card CTAs
+   instead of the topbar's 36px, and carries a lime hairline so the featured
+   action still reads as the card's primary button. */
+.plan-ai-btn {
+  --ai-h: 40px;
+  width: 100%;
+}
+
+@media (min-width: 768px) {
+  .plan-ai-btn {
+    --ai-h: 44px;
+  }
+}
+
+.plan-ai-btn .ai-glass {
+  border-color: rgba(200, 241, 105, 0.32);
+  box-shadow:
+    0 14px 36px -18px rgba(0, 0, 0, 0.82),
+    0 0 28px -12px rgba(200, 241, 105, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .ai-glass {
@@ -1511,16 +1720,57 @@ html[data-error-screen="true"] [data-site-root] > nav[aria-label="Primary"] {
 
 /* ---------- Plexo-inspired Footer Giant Wordmark & Developer Portals ---------- */
 .giant-wordmark {
-  background: linear-gradient(
+  background-image: linear-gradient(
     180deg,
     #c8f169 0%,
-    rgba(200, 241, 105, 0.42) 48%,
-    rgba(200, 241, 105, 0) 94%
+    rgba(200, 241, 105, 0.78) 54%,
+    rgba(200, 241, 105, 0.34) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 12px 20px rgba(200, 241, 105, 0.18));
+  filter: drop-shadow(0 12px 24px rgba(200, 241, 105, 0.22));
+}
+
+/* Synchronize desktop left rail & bottom footer chrome cleanly with the active
+   article skin (unlayered so specificity beats Tailwind @layer utilities),
+   while Topbar and mobile BottomTabBar keep their original dark chrome. */
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail {
+  background-color: var(--article-sidebar-bg, var(--article-bg, var(--color-ink)));
+  border-color: var(--color-line);
+}
+
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail [aria-current="page"] {
+  background-color: var(--color-card);
+}
+
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail .text-lime,
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail [aria-current="page"] svg {
+  color: var(--article-accent, var(--color-lime));
+}
+
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail .bg-lime,
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail [aria-current="page"] .bg-lime {
+  background-color: var(--article-accent, var(--color-lime));
+}
+
+[data-site-root]:has(#article-page-root) aside.site-sidebar-rail .border-lime {
+  border-color: var(--article-accent, var(--color-lime));
+}
+
+[data-site-root]:has(#article-page-root) footer.site-footer-surface {
+  background-color: var(--article-bg, var(--color-ink));
+  border-color: var(--color-line);
+}
+
+[data-site-root]:has(#article-page-root) footer.site-footer-surface .giant-wordmark {
+  background-image: linear-gradient(
+    180deg,
+    var(--article-wordmark-top, #dcfa86) 0%,
+    var(--article-wordmark-mid, #a7d34a) 55%,
+    var(--article-wordmark-bot, #6d8f29) 100%
+  );
+  filter: drop-shadow(0 12px 26px var(--article-wordmark-glow, rgba(200, 241, 105, 0.22)));
 }
 
 .footer-dock-wordmark {
@@ -1818,4 +2068,24 @@ html[data-error-screen="true"] [data-site-root] > nav[aria-label="Primary"] {
   .bs-top-progress {
     transition: none;
   }
+}
+
+@keyframes avatar-cycle-primary {
+  0%, 42%, 100% { opacity: 1; }
+  50%, 92% { opacity: 0; }
+}
+
+@keyframes avatar-cycle-secondary {
+  0%, 42%, 100% { opacity: 0; }
+  50%, 92% { opacity: 1; }
+}
+
+.avatar-cycle-primary { animation: avatar-cycle-primary 10s ease-in-out infinite; }
+.avatar-cycle-secondary { animation: avatar-cycle-secondary 10s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-cycle-primary,
+  .avatar-cycle-secondary { animation: none; }
+  .avatar-cycle-primary { opacity: 1; }
+  .avatar-cycle-secondary { opacity: 0; }
 }

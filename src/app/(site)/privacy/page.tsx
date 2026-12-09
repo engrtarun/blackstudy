@@ -5,7 +5,7 @@ import { Eyebrow } from "@/components/ui/section";
 export const metadata: Metadata = {
   title: "Privacy",
   description:
-    "What BlackStudy stores, why, and how to get it removed. No accounts, no analytics, no raw IP addresses.",
+    "What BlackStudy stores, why, and how to get it removed. No analytics, no ads, no raw IP addresses.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -18,7 +18,7 @@ export default function PrivacyPage() {
           <h1 className="mt-4 font-serif text-4xl tracking-[-0.02em] text-paper md:text-5xl">
             Privacy, in simple words
           </h1>
-          <p className="mt-4 text-sm text-muted">Last updated 2 December 2026</p>
+          <p className="mt-4 text-sm text-muted">Last updated 9 December 2026</p>
         </div>
       </section>
 
@@ -26,13 +26,29 @@ export default function PrivacyPage() {
         <div className="prose-editorial mx-auto max-w-3xl">
           <h2>The short version</h2>
           <p>
-            No reader accounts. No analytics, ads or tracking pixels. Your saved links and
-            reading history stay in your browser. We store only what is needed to post a
-            review or handle a suggestion, plus a scrambled IP hash so one person cannot
-            flood the forms.
+            No analytics, ads or tracking pixels. Your saved links and reading history stay in
+            your browser. If you create an account you can sign in, write, save and sync across
+            devices; we store the account details needed for that and nothing more. Forms also
+            keep a scrambled IP hash so one person cannot flood them.
           </p>
 
           <h2>What we store</h2>
+          <h3>Accounts and sign-ins</h3>
+          <p>
+            Your name, @username, email or phone, a PBKDF2 password hash (never the password
+            itself), and, if you add them, a bio, photo, location you type yourself, website and
+            social links. When you sign in we also keep a session record so you can see and
+            revoke devices: the sign-in method (password, Google, new account or password
+            reset), a short browser/device label, the coarse city, region and country Cloudflare
+            reports at the edge, and the times you signed in and were last active. We never store
+            your raw IP address; the session keeps only a salted SHA-256 hash.
+          </p>
+          <p>
+            You can review and revoke these sessions from{" "}
+            <Link href="/accounts">Manage accounts &amp; devices</Link>. Signing out a device
+            deletes that session immediately, and changing your password signs out every other
+            device.
+          </p>
           <h3>Reviews</h3>
           <p>
             Your display name, course (if you add it), rating, review text, time, and a
@@ -61,10 +77,15 @@ export default function PrivacyPage() {
 
           <h2>Cookies and browser storage</h2>
           <p>
-            The public site sets no cookies. The admin area sets one session cookie. Your
-            browser stores saved links and recently viewed pages under the keys{" "}
+            The public site sets one HttpOnly session cookie when you sign in, plus a course
+            preference cookie and short-lived sign-in challenge cookies. Remembered accounts on
+            this browser are stored as separate HttpOnly cookies so you can switch quickly;
+            removing an account from{" "}
+            <Link href="/accounts">Manage accounts &amp; devices</Link> clears them. Your
+            browser also stores saved links and recently viewed pages under the keys{" "}
             <code>blackstudy.bookmarks.v1</code> and <code>blackstudy.recent.v1</code>. That
-            data never leaves your device, and clearing site data removes it.
+            data stays on your device, and clearing site data removes it. The admin area sets
+            its own cookie scoped to <code>/admin</code>.
           </p>
 
           <h2>Turnstile</h2>
@@ -82,6 +103,7 @@ export default function PrivacyPage() {
             <li>Approved reviews and suggestions stay until the linked material is removed.</li>
             <li>Hidden reviews and rejected suggestions are deleted after 30 days.</li>
             <li>Rate-limit rows are deleted after about two days.</li>
+            <li>Sign-in sessions expire after 30 days of inactivity, or sooner if you revoke them.</li>
             <li>Server logs are short and contain no request bodies.</li>
           </ul>
 

@@ -68,7 +68,7 @@ const PROTOCOL_GUIDE = [
     need: "AI Assistant / IDE Tooling",
     use: "POST /mcp",
     limit: "60 req/min/IP",
-    why: "Stateful discovery + 12 deterministic schema-validated tools without scraping.",
+    why: "Stateful discovery + 18 deterministic schema-validated tools without scraping.",
   },
   {
     need: "Frontend / Mobile Study App",
@@ -405,7 +405,7 @@ export function PortalMcpWorkbench() {
                       href="/docs#live-mcp"
                       className="portal-mono text-xs text-[#ff9352] hover:underline"
                     >
-                      See all 12 tools in /docs -&gt;
+                      See all 18 tools in /docs -&gt;
                     </Link>
                   </div>
                   <ul className="mt-2.5 grid gap-2.5 sm:grid-cols-2">

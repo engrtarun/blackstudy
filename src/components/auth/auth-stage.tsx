@@ -27,7 +27,9 @@ export function AuthStage({
   startedAt,
   siteKey,
   googleEnabled,
-  oauthError,
+  oauthError: initialOauthError,
+  resumeChallenge,
+  allowAccountSwitch = false,
 }: {
   initialMode: AuthMode;
   nextPath: string;
@@ -35,7 +37,10 @@ export function AuthStage({
   siteKey: string | null;
   googleEnabled: boolean;
   oauthError?: string;
+  resumeChallenge?: { challengeId: string; maskedEmail: string } | null;
+  allowAccountSwitch?: boolean;
 }) {
+  const [oauthError, setOauthError] = useState<string | undefined>(initialOauthError);
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [curtainMode, setCurtainMode] = useState<AuthMode>(initialMode);
   const [dockMode, setDockMode] = useState<AuthMode>(initialMode);
@@ -175,6 +180,9 @@ export function AuthStage({
   const switchMode = useCallback(
     (nextMode: AuthMode, dir = -1, drag = { x: 0, y: 0, rz: 0 }) => {
       if (animatingRef.current || nextMode === mode) return;
+
+      // An OAuth error from the URL belongs to the pane the user just left.
+      setOauthError(undefined);
 
       const reduce =
         typeof window !== "undefined" &&
@@ -515,7 +523,9 @@ export function AuthStage({
                   </p>
                 )}
                 <p className="mt-1 text-[0.875rem] text-muted">
-                  Enter your account details to continue.
+                  {allowAccountSwitch
+                    ? "Add an account here. Switch between saved accounts from this sidebar icon."
+                    : "Enter your account details to continue."}
                 </p>
               </div>
               <LoginForm
@@ -523,6 +533,7 @@ export function AuthStage({
                 googleEnabled={googleEnabled}
                 oauthError={oauthError}
                 active={isLogin}
+                allowAccountSwitch={allowAccountSwitch}
                 onSwitchToSignup={() => switchMode("signup", -1)}
               />
             </div>
@@ -560,7 +571,9 @@ export function AuthStage({
                   </p>
                 )}
                 <p className="mt-1 text-[0.875rem] text-muted">
-                  Join with Google, Gmail or phone.
+                  {allowAccountSwitch
+                    ? "Create an account and keep both accounts available from the sidebar icon."
+                    : "Join with Google, Gmail or phone."}
                 </p>
               </div>
               <SignupForm
@@ -569,7 +582,9 @@ export function AuthStage({
                 nextPath={nextPath}
                 googleEnabled={googleEnabled}
                 oauthError={oauthError}
+                resumeChallenge={resumeChallenge}
                 active={!isLogin}
+                allowAccountSwitch={allowAccountSwitch}
                 onSwitchToLogin={() => switchMode("login", 1)}
               />
             </div>

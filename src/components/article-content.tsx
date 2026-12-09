@@ -17,6 +17,21 @@ function renderInlines(nodes: InlineNode[], keyPrefix: string): React.ReactNode[
         return <strong key={key}>{renderInlines(node.children, key)}</strong>;
       case "em":
         return <em key={key}>{renderInlines(node.children, key)}</em>;
+      case "strikethrough":
+        return <del key={key} className="text-muted">{renderInlines(node.children, key)}</del>;
+      case "highlight":
+        return (
+          <mark
+            key={key}
+            className="rounded-xs px-0.5"
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--article-accent, var(--color-lime)) 22%, transparent)",
+            }}
+          >
+            {renderInlines(node.children, key)}
+          </mark>
+        );
       case "code":
         return (
           <code

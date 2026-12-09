@@ -5,6 +5,7 @@ import {
   IBM_Plex_Mono,
   IBM_Plex_Sans,
   JetBrains_Mono,
+  Plus_Jakarta_Sans,
   Source_Serif_4,
 } from "next/font/google";
 import { Suspense } from "react";
@@ -58,6 +59,13 @@ const portalSans = Geist({
 const portalMono = JetBrains_Mono({
   variable: "--font-portal-mono",
   subsets: ["latin"],
+  display: "swap",
+});
+
+const tagSans = Plus_Jakarta_Sans({
+  variable: "--font-tag-sans",
+  subsets: ["latin"],
+  weight: ["500", "600"],
   display: "swap",
 });
 
@@ -130,7 +138,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} ${portalDisplay.variable} ${portalSans.variable} ${portalMono.variable} h-full`}
+      className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} ${portalDisplay.variable} ${portalSans.variable} ${portalMono.variable} ${tagSans.variable} h-full`}
     >
       <body className="min-h-dvh bg-ink font-sans text-paper antialiased">
         {/* Navigation progress bar. Suspense because it reads useSearchParams;

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { JsonLd } from "@/components/seo/json-ld";
 import { CourseSelectionProvider } from "@/components/course-selection-provider";
+import { ExamsFunnelGate } from "@/components/exams-funnel-gate";
 import { SiteShell } from "@/components/site-shell";
 import {
   COURSE_SELECTION_COOKIE,
@@ -16,6 +17,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <>
       <JsonLd data={jsonLdGraph([websiteJsonLd(), organizationJsonLd()])} />
       <CourseSelectionProvider initialCourse={initialCourse}>
+        <ExamsFunnelGate />
         <SiteShell>{children}</SiteShell>
       </CourseSelectionProvider>
     </>

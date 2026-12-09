@@ -1,29 +1,38 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
 import {
+  AlertCircle,
   Bold,
+  CheckCircle2,
+  ChevronsUpDown,
   Code2,
   Eye,
   Film,
   Heading1,
   Heading2,
   Heading3,
+  Highlighter,
   ImagePlus,
+  Info,
   Italic,
   Link2,
   List,
+  ListChecks,
   ListOrdered,
+  ListTree,
   Loader2,
   Minus,
   PenLine,
   Quote,
   Redo2,
+  Strikethrough,
   Table2,
   Trash2,
   Undo2,
-  Upload,
-  X,
+  Users,
+  Video,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteUserArticle, saveArticle } from "@/lib/actions/articles";
@@ -32,6 +41,7 @@ import {
   formatIstDateTime,
   fromIstInputValue,
   toIstInputValue,
+  validateScheduledFor,
 } from "@/lib/article-schedule";
 import {
   ARTICLE_ACCENT_OPTIONS,
@@ -41,9 +51,22 @@ import {
   type ArticleTheme,
 } from "@/lib/article-theme";
 import { dominantColorFromPixels, normaliseHex } from "@/lib/article-color";
+import { parseCoverGalleryJson, type ArticleCoverItem } from "@/lib/cover-gallery";
+import { optimizeImageUrl } from "@/lib/image-optimize";
 import { markdownToTiptapDoc } from "@/lib/tiptap-doc";
+import { sanitizeVideoSrc } from "@/lib/article-markdown";
+import { clearQueuedPostChime, primePostAudio, queuePostChime } from "@/lib/sound-effects";
+import { initials } from "@/lib/utils";
 import { idleState } from "@/lib/validation";
+import {
+  MAX_ARTICLE_COAUTHORS,
+  MAX_ARTICLE_MENTIONS,
+  MAX_ARTICLE_TAGS,
+  extractMentionUsernames,
+  parseRawCollaboratorList,
+} from "@/lib/validation/articles";
 import { TiptapRenderer } from "@/components/tiptap-renderer";
+import { ArticleCoverManager } from "@/components/forms/article-cover-manager";
 import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts";
 import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { Button } from "@/components/ui/button";
@@ -61,7 +84,9 @@ type InitialArticle = {
   summary: string;
   subjectId: string | null;
   coverImageUrl: string | null;
+  coverGalleryJson?: string | null;
   tags: string[];
+  collaboratorUsernames?: string[];
   seoTitle?: string | null;
   metaDescription?: string | null;
   canonicalUrl?: string | null;
@@ -85,6 +110,114 @@ type SeriesOption = {
   count: number;
   nextOrder: number;
 };
+
+type CollaboratorCandidateOption = {
+  id: string;
+  name: string;
+  username: string;
+  avatarUrl: string | null;
+  verifiedBadge: number;
+};
+
+function countDistinctTagTokens(raw: string): number {
+  const seen = new Set<string>();
+  for (const part of raw.split(",")) {
+    const clean = part
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "-")
+      .slice(0, 28);
+    if (clean.length >= 2) seen.add(clean);
+  }
+  return seen.size;
+}
+
+type DraftPhase = "idle" | "unsaved" | "saving" | "saved" | "error";
+
+const ERROR_FIELD_MAP: Record<
+  string,
+  { targetId: string; focusId: string; group?: "options" | "advanced" }
+> = {
+  title: { targetId: "article-title-section", focusId: "article-title" },
+  coverImageUrl: { targetId: "article-cover-section", focusId: "cover-url-0" },
+  content: { targetId: "article-content-section", focusId: "article-content" },
+  contentJson: { targetId: "article-content-section", focusId: "article-content" },
+  seriesTitle: { targetId: "article-series-title", focusId: "article-series-title", group: "options" },
+  seriesOrder: { targetId: "article-series-order", focusId: "article-series-order", group: "options" },
+  subjectId: { targetId: "article-subject", focusId: "article-subject", group: "options" },
+  tags: { targetId: "article-tags", focusId: "article-tags", group: "options" },
+  collaborators: { targetId: "article-collaborators-section", focusId: "article-collaborators", group: "options" },
+  summary: { targetId: "article-summary", focusId: "article-summary", group: "options" },
+  seoTitle: { targetId: "article-seo-title", focusId: "article-seo-title", group: "options" },
+  metaDescription: { targetId: "article-meta-desc", focusId: "article-meta-desc", group: "options" },
+  canonicalUrl: { targetId: "article-canonical", focusId: "article-canonical", group: "options" },
+  themeHex: { targetId: "article-theme-hex", focusId: "article-theme-hex", group: "advanced" },
+  accentHex: { targetId: "article-accent-hex", focusId: "article-accent-hex", group: "advanced" },
+  scheduledFor: { targetId: "article-scheduled-section", focusId: "article-scheduled-at", group: "advanced" },
+};
+
+function DraftStatusPill({
+  phase,
+  timeLabel,
+  needsMoreText,
+}: {
+  phase: DraftPhase;
+  timeLabel: string;
+  needsMoreText: boolean;
+}) {
+  if (phase === "saving") {
+    return (
+      <span
+        data-draft-pill
+        role="status"
+        aria-live="polite"
+        className="inline-flex items-center gap-1.5 rounded-full border border-lime/40 bg-lime/10 px-2.5 py-0.5 text-xs font-medium text-lime"
+      >
+        <Loader2 className="size-3 animate-spin" aria-hidden />
+        <span>Saving draft…</span>
+      </span>
+    );
+  }
+  if (phase === "saved") {
+    return (
+      <span
+        data-draft-pill
+        role="status"
+        aria-live="polite"
+        className="inline-flex items-center gap-1.5 rounded-full border border-lime/50 bg-lime/12 px-2.5 py-0.5 text-xs font-medium text-lime"
+      >
+        <CheckCircle2 data-draft-check className="size-3.5 shrink-0" aria-hidden />
+        <span>Draft saved{timeLabel ? ` · ${timeLabel}` : ""}</span>
+      </span>
+    );
+  }
+  if (phase === "error") {
+    return (
+      <span
+        data-draft-pill
+        role="status"
+        aria-live="polite"
+        className="inline-flex items-center gap-1.5 rounded-full border border-[#e07a68]/50 bg-[#2a1714] px-2.5 py-0.5 text-xs font-medium text-[#f0c5ba]"
+      >
+        <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+        <span>Auto-save failed · click Save draft</span>
+      </span>
+    );
+  }
+  if (phase === "unsaved") {
+    return (
+      <span
+        data-draft-pill
+        className="inline-flex items-center gap-1.5 rounded-full border border-[#E86A28]/45 bg-[#E86A28]/10 px-2.5 py-0.5 text-xs text-[#f6b189]"
+      >
+        <span className="size-1.5 rounded-full bg-[#E86A28]" aria-hidden />
+        <span>{needsMoreText ? "Unsaved · write title + 20 chars" : "Unsaved changes"}</span>
+      </span>
+    );
+  }
+  return <span className="label text-muted">Ready</span>;
+}
 
 async function compressImageIfNeeded(file: File): Promise<File> {
   if (file.type === "image/gif" || file.size < 250 * 1024) return file;
@@ -118,6 +251,7 @@ async function compressImageIfNeeded(file: File): Promise<File> {
 export function ArticleEditor({
   subjects,
   existingSeries = [],
+  collaboratorCandidates = [],
   startedAt,
   siteKey,
   initial,
@@ -125,6 +259,7 @@ export function ArticleEditor({
 }: {
   subjects: SubjectOption[];
   existingSeries?: SeriesOption[];
+  collaboratorCandidates?: CollaboratorCandidateOption[];
   startedAt: number;
   siteKey: string | null;
   initial?: InitialArticle | null;
@@ -138,6 +273,9 @@ export function ArticleEditor({
   const [summary, setSummary] = useState(initial?.summary ?? "");
   const [subjectId, setSubjectId] = useState(initial?.subjectId ?? "");
   const [tags, setTags] = useState(initial?.tags.join(", ") ?? "");
+  const [collaborators, setCollaborators] = useState(
+    initial?.collaboratorUsernames?.join(", ") ?? "",
+  );
   const [seoTitle, setSeoTitle] = useState(initial?.seoTitle ?? "");
   const [metaDescription, setMetaDescription] = useState(initial?.metaDescription ?? "");
   const [canonicalUrl, setCanonicalUrl] = useState(initial?.canonicalUrl ?? "");
@@ -146,8 +284,21 @@ export function ArticleEditor({
     initial?.seriesOrder ? String(initial.seriesOrder) : "",
   );
   const [content, setContent] = useState(initial?.content ?? "");
-  const [coverUrl, setCoverUrl] = useState(initial?.coverImageUrl ?? "");
-  const [coverCredit, setCoverCredit] = useState(initial?.coverImageCredit ?? "");
+  // Image uploads finish asynchronously, after the writer may have typed more.
+  // Keep the latest text in a ref so the upload appends to it instead of the
+  // stale `content` captured when the upload started.
+  const contentRef = useRef(content);
+  const [covers, setCovers] = useState<ArticleCoverItem[]>(() =>
+    parseCoverGalleryJson(
+      initial?.coverGalleryJson,
+      initial?.coverImageUrl,
+      initial?.coverImageCredit,
+    ),
+  );
+  const primaryCover = covers.find((cover) => cover.url.trim()) ?? null;
+  const coverUrl = primaryCover?.url ?? "";
+  const coverCredit = primaryCover?.credit ?? "";
+  const coverGalleryJson = useMemo(() => JSON.stringify(covers), [covers]);
   const [theme, setTheme] = useState<ArticleTheme>(initial?.theme ?? "auto");
   const [accent, setAccent] = useState<ArticleAccent>(initial?.accent ?? "auto");
   const [coverColor, setCoverColor] = useState(initial?.coverColor ?? "");
@@ -165,33 +316,89 @@ export function ArticleEditor({
   // the editor opens on the fields a first-time writer needs, and the
   // disclosure is opened by hand when the Schedule button (or a rejected
   // schedule) has to reveal the time field.
+  const optionsDetailsRef = useRef<HTMLDetailsElement>(null);
   const advancedDetailsRef = useRef<HTMLDetailsElement>(null);
-
-  // A rejected schedule explains itself next to the time field, which is
-  // hidden while the disclosure is closed — so open it.
-  useEffect(() => {
-    if (state.errors?.scheduledFor?.length && advancedDetailsRef.current) {
-      advancedDetailsRef.current.open = true;
-    }
-  }, [state.errors]);
 
   const [history, setHistory] = useState<string[]>([initial?.content ?? ""]);
   const [historyIndex, setHistoryIndex] = useState(0);
 
   const [dirty, setDirty] = useState(false);
-  const [saveNote, setSaveNote] = useState<string>("");
+  const [draftPhase, setDraftPhase] = useState<DraftPhase>(
+    initial?.status === "draft" ? "saved" : "idle",
+  );
+  const [draftTimeLabel, setDraftTimeLabel] = useState<string>("");
+  const [activeIntent, setActiveIntent] = useState<"draft" | "schedule" | "publish" | null>(null);
+  const [guidedIssue, setGuidedIssue] = useState<{ field: string; message: string } | null>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingBody, setUploadingBody] = useState(false);
 
-  const [panel, setPanel] = useState<"none" | "link" | "mediaUrl">("none");
+  const shakeTarget = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gsap.fromTo(
+      el,
+      { x: -7 },
+      { x: 0, duration: 0.44, ease: "elastic.out(1.2, 0.3)", clearProps: "x" },
+    );
+  }, []);
+
+  const revealErrorLocation = useCallback(
+    (fieldKey: string, toastCopy?: string) => {
+      const meta = ERROR_FIELD_MAP[fieldKey] ?? {
+        targetId: "article-form-message",
+        focusId: "article-title",
+      };
+      if (meta.group === "options" && optionsDetailsRef.current) {
+        optionsDetailsRef.current.open = true;
+      }
+      if (meta.group === "advanced" && advancedDetailsRef.current) {
+        advancedDetailsRef.current.open = true;
+      }
+      if (toastCopy) {
+        toast.error(toastCopy);
+      }
+      window.requestAnimationFrame(() => {
+        const targetEl = document.getElementById(meta.targetId);
+        const focusEl = document.getElementById(meta.focusId);
+        targetEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+        focusEl?.focus({ preventScroll: true });
+        shakeTarget(targetEl);
+      });
+    },
+    [shakeTarget],
+  );
+
+  // Surface server-side validation failures directly to the exact failing control.
+  useEffect(() => {
+    if (state.status !== "error") return;
+    // A failed submit leaves the queued chime stranded; drop it so a later
+    // unrelated navigation cannot play a success tone. `dirty` is intentionally
+    // left untouched: the submit no longer clears it optimistically, so autosave
+    // re-arms on its own and the last edits survive a rejected submit.
+    clearQueuedPostChime();
+    const errorEntries = state.errors ? Object.entries(state.errors) : [];
+    const firstValid = errorEntries.find(([, messages]) => messages && messages.length > 0);
+    if (firstValid) {
+      revealErrorLocation(firstValid[0], firstValid[1][0]);
+      return;
+    }
+    if (state.message) {
+      toast.error(state.message);
+      const msgEl = document.getElementById("article-form-message");
+      msgEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+      shakeTarget(msgEl);
+    }
+  }, [state, revealErrorLocation, shakeTarget]);
+
+  const [panel, setPanel] = useState<"none" | "link" | "mediaUrl" | "video">("none");
   const [linkLabel, setLinkLabel] = useState("");
   const [linkHref, setLinkHref] = useState("");
   const [mediaUrlInput, setMediaUrlInput] = useState("");
   const [mediaCaption, setMediaCaption] = useState("");
+  const [videoUrlInput, setVideoUrlInput] = useState("");
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bodyFileRef = useRef<HTMLInputElement>(null);
-  const coverFileRef = useRef<HTMLInputElement>(null);
   // Tracks which URL the stored colour belongs to. A new cover must not inherit
   // the previous cover's tint if the new one cannot be read.
   const coverColorSourceRef = useRef(initial?.coverImageUrl ?? "");
@@ -202,9 +409,22 @@ export function ArticleEditor({
     return JSON.stringify(markdownToTiptapDoc(content));
   }, [content]);
 
-  const commitContent = (nextText: string) => {
-    setContent(nextText);
+  const markDirty = (clearedField?: string) => {
     setDirty(true);
+    setDraftPhase("unsaved");
+    if (clearedField && guidedIssue?.field === clearedField) {
+      setGuidedIssue(null);
+    }
+  };
+
+  const applyContent = (nextText: string) => {
+    contentRef.current = nextText;
+    setContent(nextText);
+  };
+
+  const commitContent = (nextText: string) => {
+    applyContent(nextText);
+    markDirty("content");
     setHistory((prev) => {
       const sliced = prev.slice(0, historyIndex + 1);
       if (sliced[sliced.length - 1] === nextText) return prev;
@@ -221,16 +441,16 @@ export function ArticleEditor({
     if (!canUndo) return;
     const nextIndex = historyIndex - 1;
     setHistoryIndex(nextIndex);
-    setContent(history[nextIndex] ?? "");
-    setDirty(true);
+    applyContent(history[nextIndex] ?? "");
+    markDirty("content");
   };
 
   const handleRedo = () => {
     if (!canRedo) return;
     const nextIndex = historyIndex + 1;
     setHistoryIndex(nextIndex);
-    setContent(history[nextIndex] ?? "");
-    setDirty(true);
+    applyContent(history[nextIndex] ?? "");
+    markDirty("content");
   };
 
   // Warn before leaving when edits have not yet been saved.
@@ -305,6 +525,42 @@ export function ArticleEditor({
     };
   }, []);
 
+  // The 1-3 cover manager reuses this upload path so WebP compression and the
+  // media API stay in one place.
+  const uploadCoverFile = useCallback(async (file: File): Promise<string | null> => {
+    setUploadingCover(true);
+    try {
+      const prepared = await compressImageIfNeeded(file);
+      const formData = new FormData();
+      formData.append("purpose", "cover");
+      formData.append("file", prepared);
+
+      const response = await fetch("/api/media/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await response.json()) as { url?: string; error?: string };
+      if (!response.ok || !data.url) {
+        toast.error(data.error ?? "Upload failed.");
+        return null;
+      }
+      toast.success("Cover uploaded.");
+      return data.url;
+    } catch {
+      toast.error("Could not upload the file right now.");
+      return null;
+    } finally {
+      setUploadingCover(false);
+    }
+  }, []);
+
+  const handleCoversChange = (next: ArticleCoverItem[]) => {
+    setCovers(next);
+    markDirty("coverImageUrl");
+    const nextPrimary = next.find((cover) => cover.url.trim())?.url ?? "";
+    if (nextPrimary !== coverColorSourceRef.current) scheduleCoverColor(nextPrimary);
+  };
+
   const skinPreview = useMemo(
     () =>
       resolveArticleSkin({
@@ -324,6 +580,7 @@ export function ArticleEditor({
     if (title.trim().length < 4 || content.trim().length < 20) return;
 
     const timer = window.setTimeout(async () => {
+      setDraftPhase("saving");
       try {
         const res = await fetch("/api/articles/autosave", {
           method: "POST",
@@ -335,12 +592,14 @@ export function ArticleEditor({
             subjectId,
             coverImageUrl: coverUrl,
             coverImageCredit: coverCredit,
+            coverGalleryJson,
             theme,
             accent,
             coverColor,
             themeHex,
             accentHex,
             tags,
+            collaborators,
             seoTitle,
             metaDescription,
             canonicalUrl,
@@ -350,17 +609,38 @@ export function ArticleEditor({
             contentJson,
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setDraftPhase("error");
+          return;
+        }
         const data = (await res.json()) as { articleId?: string; savedAt?: string; skipped?: boolean };
         if (data.articleId && !articleId) {
           setArticleId(data.articleId);
         }
         if (data.savedAt) {
           setDirty(false);
-          setSaveNote("Draft auto-saved");
+          setDraftPhase("saved");
+          const savedTime = new Intl.DateTimeFormat("en-IN", {
+            timeStyle: "short",
+            timeZone: "Asia/Kolkata",
+          }).format(new Date(data.savedAt));
+          setDraftTimeLabel(savedTime);
+          window.requestAnimationFrame(() => {
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+            gsap.fromTo(
+              "[data-draft-pill]",
+              { scale: 0.92 },
+              { scale: 1, duration: 0.42, ease: "back.out(2.2)", clearProps: "scale" },
+            );
+            gsap.fromTo(
+              "[data-draft-check]",
+              { scale: 0, rotate: -45 },
+              { scale: 1, rotate: 0, duration: 0.4, ease: "back.out(2.4)", clearProps: "transform" },
+            );
+          });
         }
       } catch {
-        // Keep unsaved status on transient network failure.
+        setDraftPhase("error");
       }
     }, 3500);
 
@@ -375,12 +655,14 @@ export function ArticleEditor({
     subjectId,
     coverUrl,
     coverCredit,
+    coverGalleryJson,
     theme,
     accent,
     coverColor,
     themeHex,
     accentHex,
     tags,
+    collaborators,
     seoTitle,
     metaDescription,
     canonicalUrl,
@@ -392,13 +674,14 @@ export function ArticleEditor({
 
   const insertAtCursor = (snippet: string) => {
     const el = textareaRef.current;
+    const current = contentRef.current;
     if (!el) {
-      commitContent(content ? `${content}\n${snippet}` : snippet);
+      commitContent(current ? `${current}\n${snippet}` : snippet);
       return;
     }
-    const start = el.selectionStart ?? content.length;
-    const end = el.selectionEnd ?? content.length;
-    const next = `${content.slice(0, start)}${snippet}${content.slice(end)}`;
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const next = `${current.slice(0, start)}${snippet}${current.slice(end)}`;
     commitContent(next);
     requestAnimationFrame(() => {
       el.focus();
@@ -409,14 +692,15 @@ export function ArticleEditor({
 
   const wrapSelection = (before: string, after: string, placeholder: string) => {
     const el = textareaRef.current;
+    const current = contentRef.current;
     if (!el) {
       insertAtCursor(`${before}${placeholder}${after}`);
       return;
     }
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? 0;
-    const selected = content.slice(start, end) || placeholder;
-    const next = `${content.slice(0, start)}${before}${selected}${after}${content.slice(end)}`;
+    const selected = current.slice(start, end) || placeholder;
+    const next = `${current.slice(0, start)}${before}${selected}${after}${current.slice(end)}`;
     commitContent(next);
     requestAnimationFrame(() => {
       el.focus();
@@ -424,14 +708,13 @@ export function ArticleEditor({
     });
   };
 
-  const uploadImageOrGif = async (file: File, target: "cover" | "body") => {
-    if (target === "cover") setUploadingCover(true);
-    else setUploadingBody(true);
+  const uploadBodyImage = async (file: File) => {
+    setUploadingBody(true);
 
     try {
       const prepared = await compressImageIfNeeded(file);
       const formData = new FormData();
-      formData.append("purpose", target === "cover" ? "cover" : "article");
+      formData.append("purpose", "article");
       formData.append("file", prepared);
 
       const response = await fetch("/api/media/upload", {
@@ -444,21 +727,13 @@ export function ArticleEditor({
         return;
       }
 
-      if (target === "cover") {
-        setCoverUrl(data.url);
-        scheduleCoverColor(data.url);
-        setDirty(true);
-        toast.success("Cover uploaded.");
-      } else {
-        const cleanAlt = file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "") || "Visual";
-        insertAtCursor(`\n![${cleanAlt}](${data.url})\n`);
-        toast.success("Image or GIF added to your article.");
-      }
+      const cleanAlt = file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "") || "Visual";
+      insertAtCursor(`\n![${cleanAlt}](${data.url})\n`);
+      toast.success("Image or GIF added to your article.");
     } catch {
       toast.error("Could not upload the file right now.");
     } finally {
-      if (target === "cover") setUploadingCover(false);
-      else setUploadingBody(false);
+      setUploadingBody(false);
     }
   };
 
@@ -466,7 +741,7 @@ export function ArticleEditor({
     const file = e.dataTransfer.files?.[0];
     if (file && file.type.startsWith("image/")) {
       e.preventDefault();
-      void uploadImageOrGif(file, "body");
+      void uploadBodyImage(file);
     }
   };
 
@@ -474,7 +749,7 @@ export function ArticleEditor({
     const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
     if (file) {
       e.preventDefault();
-      void uploadImageOrGif(file, "body");
+      void uploadBodyImage(file);
     }
   };
 
@@ -500,6 +775,19 @@ export function ArticleEditor({
     setPanel("none");
   };
 
+  const handleInsertVideo = () => {
+    const url = videoUrlInput.trim();
+    if (!url) return;
+    if (!sanitizeVideoSrc(url)) {
+      toast.error("Only YouTube and Vimeo links work. Paste the full video URL.");
+      return;
+    }
+    // A standalone URL line becomes a responsive embed in the renderer.
+    insertAtCursor(`\n${url}\n`);
+    setVideoUrlInput("");
+    setPanel("none");
+  };
+
   const publishLabel = pending
     ? "Saving…"
     : initial?.status === "published"
@@ -513,7 +801,118 @@ export function ArticleEditor({
   const setTomorrowMorning = () => {
     const next = new Date(Date.now() + 86_400_000);
     setScheduledAt(`${toIstInputValue(next.toISOString()).slice(0, 10)}T07:00`);
+    markDirty("scheduledFor");
+  };
+
+  const hasFieldError = (key: string) =>
+    Boolean(guidedIssue?.field === key || state.errors?.[key]?.length);
+
+  const guideClientError = (fieldKey: string, message: string) => {
+    setGuidedIssue({ field: fieldKey, message });
+    revealErrorLocation(fieldKey, message);
+  };
+
+  const mentionHandles = useMemo(() => extractMentionUsernames(content), [content]);
+  const tagCount = useMemo(() => countDistinctTagTokens(tags), [tags]);
+  const selectedCollabs = useMemo(() => parseRawCollaboratorList(collaborators), [collaborators]);
+
+  const toggleCollaboratorHandle = (handle: string) => {
+    const clean = handle.toLowerCase();
+    if (selectedCollabs.includes(clean)) {
+      const next = selectedCollabs.filter((h) => h !== clean);
+      setCollaborators(next.join(", "));
+      setDirty(true);
+      return;
+    }
+    if (selectedCollabs.length >= MAX_ARTICLE_COAUTHORS) {
+      toast.error(
+        `Maximum ${MAX_ARTICLE_COAUTHORS} co-authors allowed (${MAX_ARTICLE_COAUTHORS + 1} collaborators total including you).`,
+      );
+      return;
+    }
+    setCollaborators([...selectedCollabs, clean].join(", "));
     setDirty(true);
+  };
+
+  const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const rawIntent = submitter?.value;
+    const intent: "draft" | "schedule" | "publish" =
+      rawIntent === "draft" || rawIntent === "schedule" ? rawIntent : "publish";
+
+    if (title.trim().length < 4) {
+      event.preventDefault();
+      guideClientError("title", "Title needed: write at least 4 characters for your article title.");
+      return;
+    }
+
+    if (content.trim().length < 20) {
+      event.preventDefault();
+      guideClientError(
+        "content",
+        "Article body is too short — write at least 20 characters before saving.",
+      );
+      return;
+    }
+
+    if (mentionHandles.length > MAX_ARTICLE_MENTIONS) {
+      event.preventDefault();
+      guideClientError(
+        "content",
+        `Use at most ${MAX_ARTICLE_MENTIONS} @mentions in one article (${mentionHandles.length} found).`,
+      );
+      return;
+    }
+
+    if (tagCount > MAX_ARTICLE_TAGS) {
+      event.preventDefault();
+      guideClientError(
+        "tags",
+        `Use at most ${MAX_ARTICLE_TAGS} hashtags per article (${tagCount} entered).`,
+      );
+      return;
+    }
+
+    if (selectedCollabs.length > MAX_ARTICLE_COAUTHORS) {
+      event.preventDefault();
+      guideClientError(
+        "collaborators",
+        `Choose up to ${MAX_ARTICLE_COAUTHORS} co-authors (${MAX_ARTICLE_COAUTHORS + 1} contributors total including you).`,
+      );
+      return;
+    }
+
+    if ((intent === "schedule" || intent === "publish") && !coverUrl.trim()) {
+      event.preventDefault();
+      guideClientError(
+        "coverImageUrl",
+        "Cover required: upload a cover image/GIF or paste an image link first.",
+      );
+      return;
+    }
+
+    if (intent === "schedule") {
+      if (!scheduledIso) {
+        event.preventDefault();
+        guideClientError("scheduledFor", "Pick an IST publish date and time first.");
+        return;
+      }
+      const slot = validateScheduledFor(scheduledIso);
+      if (!slot.ok) {
+        event.preventDefault();
+        guideClientError("scheduledFor", slot.error);
+        return;
+      }
+    }
+
+    setGuidedIssue(null);
+    setActiveIntent(intent);
+    // Queue the success chime only after every client-side check has passed,
+    // so a blocked submit never leaves a stranded tone behind.
+    if (intent !== "draft") queuePostChime(intent);
+    // `dirty` stays true on purpose: a success redirects away (component
+    // unmounts), and a failure keeps autosave armed so the edits are not lost.
+    // The pending flag already silences the beforeunload guard during submit.
   };
 
   // What the Schedule button still needs before it can submit.
@@ -547,8 +946,9 @@ export function ArticleEditor({
       ) : null}
 
       <form
+        noValidate
         action={action}
-        onSubmit={() => setDirty(false)}
+        onSubmit={handleFormSubmit}
         className="relative space-y-6"
         aria-busy={pending}
       >
@@ -557,120 +957,100 @@ export function ArticleEditor({
         <input type="hidden" name="contentJson" value={contentJson} />
         {articleId ? <input type="hidden" name="articleId" value={articleId} /> : null}
 
-        <FormMessage state={state} />
+        <div id="article-form-message" className="scroll-mt-24">
+          <FormMessage state={state} />
+        </div>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
+        <div
+          id="article-title-section"
+          className={`scroll-mt-24 rounded-lg transition-colors ${
+            hasFieldError("title")
+              ? "border border-[#e07a68]/80 bg-[#2a1714]/40 p-3.5 ring-2 ring-[#e07a68]/25"
+              : ""
+          }`}
+        >
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="article-title" className="field-label">
               Article title
             </label>
-            <span className="label text-muted">
-              {dirty ? "Unsaved changes" : saveNote || "Ready"}
-            </span>
+            <DraftStatusPill
+              phase={pending && activeIntent === "draft" ? "saving" : draftPhase}
+              timeLabel={draftTimeLabel}
+              needsMoreText={dirty && (title.trim().length < 4 || content.trim().length < 20)}
+            />
           </div>
           <input
             id="article-title"
             name="title"
             type="text"
-            required
             minLength={4}
             maxLength={140}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
-              setDirty(true);
+              markDirty("title");
             }}
-            placeholder="Visual guide to DBMS Normalization (1NF to BCNF)"
+            placeholder="Write your article title — e.g. Visual guide to DBMS Normalization (1NF to BCNF)"
             className="field font-serif text-xl"
-            aria-invalid={Boolean(state.errors?.title) || undefined}
+            aria-invalid={hasFieldError("title") || undefined}
           />
-          <FieldError errors={state.errors} name="title" id="article-title-error" />
+          {guidedIssue?.field === "title" ? (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
+              <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+              {guidedIssue.message}
+            </p>
+          ) : (
+            <FieldError errors={state.errors} name="title" id="article-title-error" />
+          )}
         </div>
 
-        <div id="article-cover-section" className="rounded-lg border border-line bg-forest/50 p-4">
+        <div
+          id="article-cover-section"
+          className={`scroll-mt-24 rounded-lg border p-4 transition-colors ${
+            hasFieldError("coverImageUrl")
+              ? "border-[#e07a68] bg-[#2a1714]/45 ring-2 ring-[#e07a68]/25"
+              : "border-line bg-forest/50"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <label htmlFor="article-cover" className="field-label">
-              Cover image or GIF (required)
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                ref={coverFileRef}
-                type="file"
-                aria-label="Upload cover image or GIF"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                className="hidden"
-                onChange={(e) => {
-                  const input = e.currentTarget;
-                  const file = input.files?.[0];
-                  if (file) {
-                    void uploadImageOrGif(file, "cover").finally(() => {
-                      input.value = "";
-                    });
-                  }
-                }}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={uploadingCover}
-                onClick={() => coverFileRef.current?.click()}
-              >
-                {uploadingCover ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  <Upload className="size-3.5" aria-hidden />
-                )}
-                {uploadingCover ? "Uploading…" : "Upload cover"}
-              </Button>
-              {coverUrl ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setCoverUrl("");
-                    scheduleCoverColor("");
-                    setDirty(true);
-                  }}
-                >
-                  <X className="size-3.5" aria-hidden />
-                  Clear
-                </Button>
-              ) : null}
-            </div>
+            <p className="field-label">Cover images or GIFs</p>
           </div>
 
-          <input
-            id="article-cover"
-            name="coverImageUrl"
-            type="text"
-            value={coverUrl}
-            onChange={(e) => {
-              setCoverUrl(e.target.value);
-              scheduleCoverColor(e.target.value);
-              setDirty(true);
-            }}
-            placeholder="Upload an image/GIF or paste https://... URL"
-            className="field mt-3 text-sm"
+          <ArticleCoverManager
+            covers={covers}
+            onChange={handleCoversChange}
+            onUpload={uploadCoverFile}
+            uploading={uploadingCover}
+            onDirty={() => markDirty("coverImageUrl")}
+            invalid={hasFieldError("coverImageUrl")}
           />
-          <p className="mt-2 text-xs text-muted">
-            Every article needs a cover. Drafts can be saved without one; publishing and
-            scheduling are blocked until you add an uploaded image, a GIF, or a valid image link.
-          </p>
-          <FieldError errors={state.errors} name="coverImageUrl" id="article-cover-error" />
 
-          {coverUrl ? (
-            <div className="mt-3 overflow-hidden rounded-md border border-line bg-ink/50">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={coverUrl}
-                alt="Cover preview"
-                className="max-h-56 w-full object-cover"
-              />
-            </div>
-          ) : null}
+          <input type="hidden" name="coverImageUrl" value={coverUrl} />
+          <input type="hidden" name="coverImageCredit" value={coverCredit} />
+          <input type="hidden" name="coverGalleryJson" value={coverGalleryJson} />
+
+          <p className="mt-2 text-xs text-muted">
+            Drafts can be saved without one, but publishing and scheduling stay blocked until you
+            add at least one image, GIF, or image link.
+          </p>
+          {guidedIssue?.field === "coverImageUrl" ? (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
+              <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+              {guidedIssue.message}
+            </p>
+          ) : (
+            <FieldError errors={state.errors} name="coverImageUrl" id="article-cover-error" />
+          )}
         </div>
 
-        <div className="rounded-lg border border-line bg-forest/40">
+        <div
+          id="article-content-section"
+          className={`scroll-mt-24 rounded-lg border transition-colors ${
+            hasFieldError("content")
+              ? "border-[#e07a68] bg-[#2a1714]/40 ring-2 ring-[#e07a68]/25"
+              : "border-line bg-forest/40"
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5">
             <div className="flex flex-wrap items-center gap-1">
               <button
@@ -743,6 +1123,24 @@ export function ArticleEditor({
               </button>
               <button
                 type="button"
+                title="Strikethrough"
+                aria-label="Strikethrough text"
+                onClick={() => wrapSelection("~~", "~~", "struck text")}
+                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              >
+                <Strikethrough className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                title="Highlight"
+                aria-label="Highlight text"
+                onClick={() => wrapSelection("==", "==", "highlighted text")}
+                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              >
+                <Highlighter className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
                 title="Bullet list"
                 aria-label="Insert bullet list"
                 onClick={() => insertAtCursor("\n- Point one\n- Point two\n")}
@@ -779,6 +1177,37 @@ export function ArticleEditor({
               </button>
               <button
                 type="button"
+                title="Callout (Notion-style note box)"
+                aria-label="Insert callout block"
+                onClick={() =>
+                  insertAtCursor("\n:::callout note\nKey takeaway or note\n:::\n")
+                }
+                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              >
+                <Info className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                title="Toggle (click-to-reveal block)"
+                aria-label="Insert toggle block"
+                onClick={() =>
+                  insertAtCursor("\n:::toggle Click to reveal\nHidden detail\n:::\n")
+                }
+                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              >
+                <ChevronsUpDown className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                title="To-do list"
+                aria-label="Insert to-do list"
+                onClick={() => insertAtCursor("\n- [ ] First task\n- [ ] Second task\n")}
+                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              >
+                <ListChecks className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
                 title="Insert table"
                 aria-label="Insert table"
                 onClick={() =>
@@ -796,6 +1225,15 @@ export function ArticleEditor({
                 className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
               >
                 <Minus className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                title="Table of contents (auto-lists your headings)"
+                aria-label="Insert table of contents"
+                onClick={() => insertAtCursor("\n:::toc\n")}
+                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              >
+                <ListTree className="size-4" aria-hidden />
               </button>
 
               <span aria-hidden className="mx-1 h-5 w-px bg-line" />
@@ -819,7 +1257,7 @@ export function ArticleEditor({
                   const input = e.currentTarget;
                   const file = input.files?.[0];
                   if (file) {
-                    void uploadImageOrGif(file, "body").finally(() => {
+                    void uploadBodyImage(file).finally(() => {
                       input.value = "";
                     });
                   }
@@ -846,6 +1284,14 @@ export function ArticleEditor({
               >
                 <Film className="size-3.5" aria-hidden />
                 GIF / Image URL
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanel((p) => (p === "video" ? "none" : "video"))}
+                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-muted hover:bg-card hover:text-paper"
+              >
+                <Video className="size-3.5" aria-hidden />
+                Video URL
               </button>
             </div>
 
@@ -931,13 +1377,38 @@ export function ArticleEditor({
             </div>
           ) : null}
 
+          {panel === "video" ? (
+            <div className="flex flex-wrap items-end gap-3 border-b border-line bg-ink/60 p-3">
+              <div className="min-w-[240px] flex-[3]">
+                <label className="label mb-1 block text-muted">
+                  YouTube or Vimeo link (privacy-enhanced embed)
+                </label>
+                <input
+                  type="url"
+                  value={videoUrlInput}
+                  onChange={(e) => setVideoUrlInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleInsertVideo();
+                    }
+                  }}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="field min-h-9 py-1.5 text-sm"
+                />
+              </div>
+              <Button size="sm" onClick={handleInsertVideo}>
+                Embed video
+              </Button>
+            </div>
+          ) : null}
+
           {mode === "write" ? (
             <div className="p-3">
               <textarea
                 ref={textareaRef}
                 id="article-content"
                 name="content"
-                required
                 minLength={20}
                 maxLength={40000}
                 rows={16}
@@ -947,11 +1418,16 @@ export function ArticleEditor({
                 onPaste={handlePaste}
                 placeholder={`Write your article...\n\n## Why this topic matters\nExplain clearly with tables, code blocks and examples.\n\n- Drag & drop or paste screenshots / GIFs directly here\n- Add links like [NPTEL Lecture](https://nptel.ac.in)\n- Or embed GIF URLs with ![Demo](https://media.giphy.com/...)`}
                 className="w-full resize-y bg-transparent font-sans text-base leading-relaxed text-paper outline-none placeholder:text-muted/70"
-                aria-invalid={Boolean(state.errors?.content) || undefined}
+                aria-invalid={hasFieldError("content") || undefined}
               />
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs text-muted">
                 <span>Drag & drop or paste images/GIFs directly. Stored as structured document JSON.</span>
-                <span className="font-mono">{content.length} / 40000</span>
+                <div className="flex items-center gap-3 font-mono">
+                  <span className={mentionHandles.length > MAX_ARTICLE_MENTIONS ? "font-semibold text-[#e07a68]" : ""}>
+                    @mentions {mentionHandles.length}/{MAX_ARTICLE_MENTIONS}
+                  </span>
+                  <span>{content.length} / 40000</span>
+                </div>
               </div>
             </div>
           ) : (
@@ -965,13 +1441,111 @@ export function ArticleEditor({
             </div>
           )}
         </div>
-        <FieldError errors={state.errors} name="content" id="article-content-error" />
+        {guidedIssue?.field === "content" ? (
+          <p className="-mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
+            <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+            {guidedIssue.message}
+          </p>
+        ) : (
+          <FieldError errors={state.errors} name="content" id="article-content-error" />
+        )}
 
-        <details className="rounded-lg border border-line bg-forest/40 p-4">
+        <details
+          ref={optionsDetailsRef}
+          className="rounded-lg border border-line bg-forest/40 p-4"
+        >
           <summary className="cursor-pointer select-none text-sm font-medium text-paper">
-            Advanced options (series, subject, tags &amp; SEO)
+            Advanced options (collaborators, series, subject, hashtags &amp; SEO)
           </summary>
           <div className="mt-4 space-y-5 border-t border-line pt-4">
+            <div
+              id="article-collaborators-section"
+              className="scroll-mt-24 space-y-3 rounded-md border border-line bg-ink/50 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="eyebrow inline-flex items-center gap-1.5 text-lime">
+                    <Users className="size-3.5" aria-hidden />
+                    Collaborators (optional · max {MAX_ARTICLE_COAUTHORS} co-authors)
+                  </p>
+                  <p className="mt-1 text-xs text-muted">
+                    Credit co-authors by username. Appears stacked like YouTube collaborations and joins their Collab tab (max {MAX_ARTICLE_COAUTHORS + 1} creators total).
+                  </p>
+                </div>
+                <span
+                  className={`font-mono text-xs ${
+                    selectedCollabs.length > MAX_ARTICLE_COAUTHORS ? "text-[#e07a68]" : "text-muted"
+                  }`}
+                >
+                  {selectedCollabs.length}/{MAX_ARTICLE_COAUTHORS} co-authors
+                </span>
+              </div>
+
+              <input
+                id="article-collaborators"
+                name="collaborators"
+                type="text"
+                maxLength={240}
+                value={collaborators}
+                onChange={(e) => {
+                  setCollaborators(e.target.value);
+                  markDirty("collaborators");
+                }}
+                placeholder="@engrtarundilwal, @testdemo"
+                className="field text-sm"
+                aria-invalid={hasFieldError("collaborators") || undefined}
+              />
+
+              {collaboratorCandidates.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {collaboratorCandidates.slice(0, 12).map((candidate) => {
+                    const lower = candidate.username.toLowerCase();
+                    const picked = selectedCollabs.includes(lower);
+                    const disabledAdd = !picked && selectedCollabs.length >= MAX_ARTICLE_COAUTHORS;
+                    const avatar = candidate.avatarUrl
+                      ? optimizeImageUrl(candidate.avatarUrl, { width: 48, height: 48, face: true })
+                      : null;
+                    return (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        disabled={disabledAdd}
+                        onClick={() => toggleCollaboratorHandle(candidate.username)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                          picked
+                            ? "border-lime/60 bg-lime/12 text-lime"
+                            : "border-line bg-forest/70 text-paper/85 hover:border-paper/35 hover:text-paper"
+                        }`}
+                      >
+                        {avatar ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={avatar}
+                            alt=""
+                            className="size-4 rounded-full object-cover"
+                          />
+                        ) : (
+                          <span className="flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] text-lime">
+                            {initials(candidate.name)}
+                          </span>
+                        )}
+                        <span>@{candidate.username}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {guidedIssue?.field === "collaborators" ? (
+                <p className="inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
+                  <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+                  {guidedIssue.message}
+                </p>
+              ) : (
+                <FieldError errors={state.errors} name="collaborators" id="article-collaborators-error" />
+              )}
+            </div>
+
             <div className="rounded-md border border-line bg-ink/50 p-4 space-y-4">
               <div>
                 <p className="eyebrow text-lime">Article series (optional)</p>
@@ -1075,9 +1649,18 @@ export function ArticleEditor({
               </div>
 
               <div>
-                <label htmlFor="article-tags" className="field-label mb-2 block">
-                  Tags (comma separated)
-                </label>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor="article-tags" className="field-label">
+                    Hashtags (comma separated · max {MAX_ARTICLE_TAGS})
+                  </label>
+                  <span
+                    className={`font-mono text-xs ${
+                      tagCount > MAX_ARTICLE_TAGS ? "font-semibold text-[#e07a68]" : "text-muted"
+                    }`}
+                  >
+                    {tagCount}/{MAX_ARTICLE_TAGS}
+                  </span>
+                </div>
                 <input
                   id="article-tags"
                   name="tags"
@@ -1086,12 +1669,20 @@ export function ArticleEditor({
                   value={tags}
                   onChange={(e) => {
                     setTags(e.target.value);
-                    setDirty(true);
+                    markDirty("tags");
                   }}
                   placeholder="dbms, sql, exam-prep"
                   className="field text-sm"
+                  aria-invalid={hasFieldError("tags") || undefined}
                 />
-                <FieldError errors={state.errors} name="tags" id="article-tags-error" />
+                {guidedIssue?.field === "tags" ? (
+                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
+                    <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+                    {guidedIssue.message}
+                  </p>
+                ) : (
+                  <FieldError errors={state.errors} name="tags" id="article-tags-error" />
+                )}
               </div>
             </div>
 
@@ -1359,25 +1950,6 @@ export function ArticleEditor({
                 </p>
               </div>
 
-              <div>
-                <label htmlFor="article-cover-credit" className="field-label mb-1.5 block">
-                  Cover credit (optional)
-                </label>
-                <input
-                  id="article-cover-credit"
-                  name="coverImageCredit"
-                  type="text"
-                  maxLength={200}
-                  value={coverCredit}
-                  onChange={(e) => {
-                    setCoverCredit(e.target.value);
-                    setDirty(true);
-                  }}
-                  placeholder="CC BY-SA 4.0, via Wikimedia Commons"
-                  className="field text-sm"
-                />
-              </div>
-
               <input type="hidden" name="theme" value={theme} />
               <input type="hidden" name="accent" value={accent} />
               <input type="hidden" name="coverColor" value={coverColor} />
@@ -1395,7 +1967,14 @@ export function ArticleEditor({
                 </p>
               </div>
 
-              <div>
+              <div
+                id="article-scheduled-section"
+                className={`scroll-mt-24 rounded-md p-2.5 transition-colors ${
+                  hasFieldError("scheduledFor")
+                    ? "border border-[#e07a68] bg-[#2a1714]/45 ring-2 ring-[#e07a68]/25"
+                    : ""
+                }`}
+              >
                 <label htmlFor="article-scheduled-at" className="field-label mb-1.5 block">
                   Go live at (IST)
                 </label>
@@ -1406,15 +1985,23 @@ export function ArticleEditor({
                   disabled={isLive}
                   onChange={(e) => {
                     setScheduledAt(e.target.value);
-                    setDirty(true);
+                    markDirty("scheduledFor");
                   }}
+                  aria-invalid={hasFieldError("scheduledFor") || undefined}
                   className="field text-sm disabled:opacity-50"
                 />
-                <FieldError
-                  errors={state.errors}
-                  name="scheduledFor"
-                  id="article-scheduled-error"
-                />
+                {guidedIssue?.field === "scheduledFor" ? (
+                  <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
+                    <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+                    {guidedIssue.message}
+                  </p>
+                ) : (
+                  <FieldError
+                    errors={state.errors}
+                    name="scheduledFor"
+                    id="article-scheduled-error"
+                  />
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -1440,11 +2027,20 @@ export function ArticleEditor({
         <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
 
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
-          <p className="text-sm text-muted">
-            {needsFirstApproval
-              ? "New author safeguard: your first submission goes live after quick admin review."
-              : "Published articles appear under your public /u/ profile and in the library index."}
-          </p>
+          <div className="space-y-1.5">
+            <p className="text-sm text-muted">
+              {needsFirstApproval
+                ? "New author safeguard: your first submission goes live after quick admin review."
+                : "Published articles appear under your public /u/ profile and in the library index."}
+            </p>
+            <div className="flex items-center gap-2">
+              <DraftStatusPill
+                phase={pending && activeIntent === "draft" ? "saving" : draftPhase}
+                timeLabel={draftTimeLabel}
+                needsMoreText={dirty && (title.trim().length < 4 || content.trim().length < 20)}
+              />
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="submit"
@@ -1453,7 +2049,14 @@ export function ArticleEditor({
               variant="outline"
               disabled={pending || uploadingBody || uploadingCover}
             >
-              Save draft
+              {pending && activeIntent === "draft" ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  Saving draft…
+                </>
+              ) : (
+                "Save draft"
+              )}
             </Button>
             {!isLive ? (
               <Button
@@ -1462,25 +2065,6 @@ export function ArticleEditor({
                 value="schedule"
                 variant="outline"
                 disabled={pending || uploadingBody || uploadingCover}
-                onClick={(e) => {
-                  // Everything is filled in: let the click submit the form.
-                  if (coverUrl.trim() && scheduledIso) return;
-                  e.preventDefault();
-                  if (!coverUrl.trim()) {
-                    document
-                      .getElementById("article-cover-section")
-                      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-                    return;
-                  }
-                  // The time field lives inside the collapsed Advanced
-                  // settings, so reveal it and put the caret in it.
-                  if (advancedDetailsRef.current) advancedDetailsRef.current.open = true;
-                  window.requestAnimationFrame(() => {
-                    const field = document.getElementById("article-scheduled-at");
-                    field?.scrollIntoView({ behavior: "smooth", block: "center" });
-                    field?.focus({ preventScroll: true });
-                  });
-                }}
                 title={
                   !coverUrl.trim()
                     ? "Add a cover image or GIF first"
@@ -1488,6 +2072,9 @@ export function ArticleEditor({
                       ? `Publish at ${scheduledLabel ?? "the chosen time"}`
                       : "Pick a date and time first"
                 }
+                onClick={() => {
+                  primePostAudio();
+                }}
               >
                 {initial?.status === "scheduled"
                   ? "Update schedule"
@@ -1501,15 +2088,17 @@ export function ArticleEditor({
               name="intent"
               value="publish"
               variant="primary"
-              disabled={pending || uploadingBody || uploadingCover || !coverUrl.trim()}
+              disabled={pending || uploadingBody || uploadingCover}
               title={!coverUrl.trim() ? "Add a cover image or GIF first" : undefined}
+              onClick={() => {
+                primePostAudio();
+              }}
             >
               {publishLabel}
             </Button>
             {scheduleNeeds.length > 0 ? (
               <p className="basis-full text-xs text-muted">
-                Schedule needs {scheduleNeeds.join(" and ")}. Click Schedule and we&apos;ll take
-                you to it.
+                Schedule needs {scheduleNeeds.join(" and ")}. Click Schedule and we&apos;ll highlight it directly.
               </p>
             ) : null}
           </div>

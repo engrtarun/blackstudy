@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import {
+  getCollaboratorCandidateUsers,
   getEditableArticleById,
   getUserDashboardArticles,
   getUserSeriesOptions,
@@ -27,17 +28,20 @@ export default async function WriteArticlePage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/write");
+  if (!user.hasPassword) redirect("/start?next=/write");
 
   const sp = await searchParams;
   const editId = typeof sp.edit === "string" ? sp.edit.trim() : undefined;
 
-  const [subjects, siteKey, editable, dashboardData, existingSeries] = await Promise.all([
-    getSubjectsForSelect(),
-    getTurnstileSiteKey(),
-    editId ? getEditableArticleById(editId, user.id) : Promise.resolve(null),
-    getUserDashboardArticles(user.id),
-    getUserSeriesOptions(user.id),
-  ]);
+  const [subjects, siteKey, editable, dashboardData, existingSeries, collaboratorCandidates] =
+    await Promise.all([
+      getSubjectsForSelect(),
+      getTurnstileSiteKey(),
+      editId ? getEditableArticleById(editId, user.id) : Promise.resolve(null),
+      getUserDashboardArticles(user.id),
+      getUserSeriesOptions(user.id),
+      getCollaboratorCandidateUsers(user.id),
+    ]);
 
   if (editId && !editable) notFound();
 
@@ -86,6 +90,7 @@ export default async function WriteArticlePage({
           <ArticleEditor
             subjects={subjects}
             existingSeries={existingSeries}
+            collaboratorCandidates={collaboratorCandidates}
             // eslint-disable-next-line react-hooks/purity
             startedAt={Date.now()}
             siteKey={siteKey}

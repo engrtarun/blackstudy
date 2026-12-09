@@ -314,8 +314,11 @@ export default function ApiDocsPage() {
                 </Link>
               </div>
               <p className="text-sm text-[#a1a1a8]">
-                Endpoint <code className="portal-mono text-white">POST /mcp</code> serves 12
-                stateless read-only tools over JSON-RPC 2.0:
+                Endpoint <code className="portal-mono text-white">POST /mcp</code> serves 18
+                stateless read-only tools over JSON-RPC 2.0. It also publishes the
+                BlackStudy paper viewer as an MCP Apps resource
+                (<code className="portal-mono text-white">ui://blackstudy/paper-viewer</code>),
+                so clients that render app UIs can show the original exam scans.
               </p>
               <ul className="flex flex-wrap gap-2">
                 {LIVE_MCP_TOOLS.map((tool) => (

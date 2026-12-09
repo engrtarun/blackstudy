@@ -198,7 +198,7 @@ export function McpArchitectureShowcase({
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
                 {current.id === "live"
-                  ? "Sample of 12 Live Tools (/mcp)"
+                  ? "Sample of 18 Live Tools (/mcp)"
                   : "Planned Scoped Tool Contract"}
               </p>
               {current.id === "live" ? (
@@ -206,7 +206,7 @@ export function McpArchitectureShowcase({
                   href="/docs#live-mcp-tools"
                   className="font-mono text-[11px] text-lime underline-offset-4 hover:underline"
                 >
-                  View all 12 in /docs -&gt;
+                  View all 18 in /docs -&gt;
                 </a>
               ) : null}
             </div>

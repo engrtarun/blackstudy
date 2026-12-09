@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { NavLinks } from "@/components/nav-links";
 import { SearchLauncher } from "@/components/search-dialog";
@@ -22,6 +23,8 @@ export function MobileMenu({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pathname = usePathname();
+  const previousPath = useRef(pathname);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -29,6 +32,14 @@ export function MobileMenu({
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  // Account switching is a server action, so the drawer does not get a click
+  // handler on the switch form. Close it once the route actually changes.
+  useEffect(() => {
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
+    onClose();
+  }, [pathname, onClose]);
 
   return (
     <dialog

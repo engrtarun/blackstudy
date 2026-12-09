@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { extractMentionUsernames, MAX_ARTICLE_MENTIONS } from "@/lib/validation/articles";
 
 const controlCharacters = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,7 +12,11 @@ function cleanBody(max: number) {
       z
         .string()
         .min(2, "Write at least 2 characters.")
-        .max(max, `Keep this under ${max} characters.`),
+        .max(max, `Keep this under ${max} characters.`)
+        .refine(
+          (v) => extractMentionUsernames(v).length <= MAX_ARTICLE_MENTIONS,
+          `Use at most ${MAX_ARTICLE_MENTIONS} @mentions in one comment.`,
+        ),
     );
 }
 

@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { CheckCircle2, Search } from "lucide-react";
 import { listAdminUsers } from "@/db/article-queries";
 import { getAdminSession } from "@/lib/security";
+import { listActiveSessionsForUsers } from "@/lib/session-queries";
+import { toSessionDisplay } from "@/lib/session-display";
 import {
   AdminUserRow,
   CreateAdminUserPanel,
@@ -20,7 +22,12 @@ export const metadata: Metadata = {
 const DONE_MESSAGES: Record<string, string> = {
   verified: "Blue verified tick granted.",
   unverified: "Blue verified tick removed.",
+  "yellow-verified": "Yellow verified tick granted.",
+  "yellow-unverified": "Yellow verified tick removed.",
   deleted: "User account and associated articles deleted.",
+  "session-revoked": "That device was signed out.",
+  "sessions-revoked": "Every device for that user was signed out.",
+  "session-missing": "That session was already gone.",
 };
 
 export default async function AdminUsersPage({
@@ -42,6 +49,11 @@ export default async function AdminUsersPage({
   const doneKey = typeof sp.done === "string" ? sp.done : undefined;
 
   const { items, stats } = await listAdminUsers({ q: q || undefined, filter });
+  const sessionsByUser = await listActiveSessionsForUsers(items.map((user) => user.id));
+  const rows = items.map((user) => ({
+    ...user,
+    sessions: (sessionsByUser.get(user.id) ?? []).map(toSessionDisplay),
+  }));
 
   const filterLinks: { key: typeof filter; label: string; count: number }[] = [
     { key: "all", label: "All", count: stats.total },
@@ -113,9 +125,9 @@ export default async function AdminUsersPage({
 
       <CreateAdminUserPanel />
 
-      {items.length > 0 ? (
+      {rows.length > 0 ? (
         <ul className="border-b border-line">
-          {items.map((user) => (
+          {rows.map((user) => (
             <AdminUserRow key={user.id} user={user} />
           ))}
         </ul>

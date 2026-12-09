@@ -19,6 +19,14 @@ const worker = {
     const target = new URL(incoming.pathname + incoming.search, TARGET_ORIGIN);
     const headers = new Headers(request.headers);
 
+    // The Worker only sees its own workers.dev hostname. Pass the visitor's
+    // public host so canonical-host checks (Google OAuth) do not mistake the
+    // live Pages site for a preview deployment. A private header is used
+    // because Cloudflare overwrites standard forwarding headers.
+    headers.set("x-blackstudy-public-host", incoming.host);
+    headers.set("x-forwarded-host", incoming.host);
+    headers.set("x-forwarded-proto", incoming.protocol.replace(":", ""));
+
     const origin = headers.get("origin");
     if (origin === incoming.origin) headers.set("origin", TARGET_ORIGIN);
 

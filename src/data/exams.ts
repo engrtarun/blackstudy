@@ -30,8 +30,12 @@ export type ExamSession = {
   papers: ExamPaper[];
 };
 
+export type ExamDocumentKind = "date-sheet" | "question-paper" | "answer-key";
+
 export type ExamDocument = {
   id: string;
+  /** What the file is. Missing on older entries, which are date sheets. */
+  kind?: ExamDocumentKind;
   title: string;
   href: string;
   sha256: string;
@@ -41,11 +45,18 @@ export type ExamDocument = {
   /** Where the PDF came from. The local copy exists so the viewer works
    *  without third-party CORS; this link credits the publisher. */
   sourceHref?: string;
+  /** Paper code this document belongs to, e.g. "0322302" for DBMS. */
+  paperCode?: string;
+  /** Subject page that carries the notes and inline viewer for this paper. */
+  subjectHref?: string;
+  /** Page previews exist under /exams/previews/<id>/page-NN.png|jpg. */
+  previews?: boolean;
 };
 
 export const examDocuments: ExamDocument[] = [
   {
     id: "bca-iii-dec-2026",
+    kind: "date-sheet",
     title: "BCA III Semester end-semester examinations, December 2026",
     href: "/exams/bca-iii-dec-2026.pdf",
     sha256: "9be6ff89a7dd5ca0daaf45639026bdea14fbdeb00250308fb93dd9da44243f0a",
@@ -54,7 +65,40 @@ export const examDocuments: ExamDocument[] = [
     source: "Official Maa Shakumbhari University date sheet",
     sourceHref: "https://msuniversity.ac.in/",
   },
+  {
+    id: "bca-iii-dbms-2026",
+    kind: "question-paper",
+    paperCode: "0322302",
+    title: "BCA III Semester DBMS question paper (0322302), 2026–27",
+    href: "/exams/bca-iii-dbms-2026.pdf",
+    sha256: "adf38e96a7ad238799c892075b6e63e60511e6240a41be3ee5df69917f820a89",
+    bytes: 104569,
+    pages: 2,
+    source: "Shri Ram College (Autonomous), semester final examination",
+    subjectHref: "/subjects/dbms#exam-papers",
+    previews: true,
+  },
+  {
+    id: "bca-iii-dbms-2026-answer-key",
+    kind: "answer-key",
+    paperCode: "0322302",
+    title: "BCA III Semester DBMS model answer key (0322302), 2026–27",
+    href: "/exams/bca-iii-dbms-2026-answer-key.pdf",
+    sha256: "a239362ea2feccc022ccb91d5cf33294eafd560fc606858c138d2a8b6d9d7443",
+    bytes: 325388,
+    pages: 6,
+    source: "Shri Ram College (Autonomous), model answer key",
+    subjectHref: "/subjects/dbms#exam-papers",
+    previews: true,
+  },
 ];
+
+/** Human label for a document tab; the date sheet is the default. */
+export function examDocumentLabel(document: ExamDocument): string {
+  if (document.kind === "question-paper") return "Question paper";
+  if (document.kind === "answer-key") return "Answer key";
+  return "Date sheet";
+}
 
 /** Dates read page by page from the scanned 2027 date sheet on 5 December
  *  2026. Keep this in step with `examDate` in `src/data/cbse-class-12.ts` and
@@ -85,7 +129,7 @@ export const examSessions: ExamSession[] = [
     timeZone: "Asia/Kolkata",
     papers: [
       { code: "0322301", subject: "Probability & Statistics", subjectSlug: "probability-statistics", subjectHref: "/subjects/probability-statistics", date: "2026-12-05", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
-      { code: "0322302", subject: "Database Management Systems", subjectSlug: "dbms", subjectHref: "/subjects/dbms", date: "2026-12-08", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
+      { code: "0322302", subject: "Database Management Systems", subjectSlug: "dbms", subjectHref: "/subjects/dbms", date: "2026-12-08", start: "09:30", end: "12:30", marks: 50, durationMinutes: 180 },
       { code: "0322303", subject: "Python Programming", subjectSlug: "python-programming", subjectHref: "/subjects/python-programming", date: "2026-12-10", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
       { code: "0322304", subject: "Software Engineering", subjectSlug: "software-engineering", subjectHref: "/subjects/software-engineering", date: "2026-12-12", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },
       { code: "0322305", subject: "Basics of Data Analytics Using Spreadsheet", subjectSlug: "data-analytics-using-spreadsheet", subjectHref: "/subjects/data-analytics-using-spreadsheet", date: "2026-12-15", start: "09:30", end: "12:30", marks: 70, durationMinutes: 180 },

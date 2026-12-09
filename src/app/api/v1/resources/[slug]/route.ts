@@ -2,6 +2,7 @@ import { getPaperSolutionsForResource } from "@/db/catalog-queries";
 import { getResourceBySlug, getResourceRating, getResourceReviews } from "@/db/queries";
 import { apiError, apiJson, apiOptions, apiRateLimit } from "@/lib/api/response";
 import { publicResource } from "@/lib/api/serialize";
+import { absoluteUrl } from "@/lib/seo/site";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export async function GET(_request: Request, context: { params: Params }) {
       id: s.id,
       title: s.title,
       solutionType: s.solutionType,
-      solutionUrl: s.solutionUrl,
+      solutionUrl: absoluteUrl(s.solutionUrl),
       youtubeId: s.youtubeId,
       summary: s.summary,
       examYear: s.examYear,

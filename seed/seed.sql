@@ -15,7 +15,7 @@ INSERT INTO subjects (id, slug, name, code, programme, university, semester, des
 ('10000000-0000-4000-8000-000000000008','mathematics-2','Mathematics II','BCA-203','BCA','Guru Gobind Singh Indraprastha University',2,'Probability, statistics and discrete maths for computing.', '2026-11-10T09:07:00.000Z'),
 ('10000000-0000-4000-8000-000000000009','computer-organisation','Computer Organisation and Architecture','BCA-204','BCA','Guru Gobind Singh Indraprastha University',2,'CPU design, memory hierarchy, instruction sets and input/output.', '2026-11-10T09:08:00.000Z'),
 ('10000000-0000-4000-8000-000000000010','environmental-studies','Environmental Studies','BCA-205','BCA','Guru Gobind Singh Indraprastha University',2,'Ecosystems, natural resources, pollution and sustainable living.', '2026-11-10T09:09:00.000Z'),
-('10000000-0000-4000-8000-000000000011','dbms','Database Management Systems','BCA-301','BCA','Guru Gobind Singh Indraprastha University',3,'Relational model, SQL, normalisation, transactions, and indexing.', '2026-11-10T09:10:00.000Z'),
+('10000000-0000-4000-8000-000000000011','dbms','Database Management Systems','0322302','BCA','Maa Shakumbhari University',3,'Relational model, SQL, normalisation, transactions, and indexing for the MSU BCA III paper (0322302).', '2026-11-10T09:10:00.000Z'),
 ('10000000-0000-4000-8000-000000000012','operating-systems','Operating Systems','BCA-302','BCA','Guru Gobind Singh Indraprastha University',3,'Processes, scheduling, memory, file systems, and concurrency.', '2026-11-10T09:11:00.000Z'),
 ('10000000-0000-4000-8000-000000000013','java-programming','Java Programming','BCA-303','BCA','Guru Gobind Singh Indraprastha University',3,'Classes, interfaces, collections, exceptions and basic GUI programs.', '2026-11-10T09:12:00.000Z'),
 ('10000000-0000-4000-8000-000000000014','computer-networks','Computer Networks','BCA-304','BCA','Guru Gobind Singh Indraprastha University',3,'OSI and TCP/IP, IP addressing, routing and network security basics.', '2026-11-10T09:13:00.000Z'),
@@ -95,7 +95,7 @@ ON CONFLICT(id) DO UPDATE SET
 
 INSERT INTO exam_papers (id, session_id, code, subject, subject_slug, date, start, end, marks, duration_minutes, sort_order) VALUES
 ('40000000-0000-4000-8000-000000000001','bca-iii-dec-2026','0322301','Probability & Statistics','probability-statistics','2026-12-05','09:30','12:30',70,180,1),
-('40000000-0000-4000-8000-000000000002','bca-iii-dec-2026','0322302','Database Management Systems','dbms','2026-12-08','09:30','12:30',70,180,2),
+('40000000-0000-4000-8000-000000000002','bca-iii-dec-2026','0322302','Database Management Systems','dbms','2026-12-08','09:30','12:30',50,180,2),
 ('40000000-0000-4000-8000-000000000003','bca-iii-dec-2026','0322303','Python Programming','python-programming','2026-12-10','09:30','12:30',70,180,3),
 ('40000000-0000-4000-8000-000000000004','bca-iii-dec-2026','0322304','Software Engineering','software-engineering','2026-12-12','09:30','12:30',70,180,4),
 ('40000000-0000-4000-8000-000000000005','bca-iii-dec-2026','0322305','Basics of Data Analytics Using Spreadsheet','data-analytics-using-spreadsheet','2026-12-15','09:30','12:30',70,180,5)

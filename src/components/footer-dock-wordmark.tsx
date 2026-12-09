@@ -36,12 +36,10 @@ export function FooterDockWordmark() {
       onPointerMove={handlePointerMove}
       onPointerUp={(event) => finishDrag(event.pointerId)}
       onPointerCancel={(event) => finishDrag(event.pointerId)}
-      className="giant-wordmark footer-dock-wordmark mx-auto mt-7 w-[calc(100%-48px)] max-w-[1200px] select-none text-center font-extrabold uppercase tracking-[-0.04em] cursor-grab active:cursor-grabbing touch-none lg:pointer-events-none"
+      className="giant-wordmark footer-dock-wordmark mx-auto mt-7 w-[calc(100%-32px)] max-w-[1200px] select-none text-center font-extrabold uppercase tracking-[-0.04em] cursor-grab active:cursor-grabbing touch-none sm:w-[calc(100%-48px)] lg:pointer-events-none"
       style={{
-        clipPath: "inset(0px 0px 0.126em)",
-        marginBottom: "-0.126em",
         fontSize: "clamp(10px, calc(11.5cqw - 5.5px), 140px)",
-        lineHeight: 0.92,
+        lineHeight: 0.78,
         transform: `translate3d(0, -${pull}px, 0) scaleY(${1 + (pull / MAX_PULL) * 0.12})`,
       }}
     >

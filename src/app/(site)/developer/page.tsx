@@ -16,7 +16,7 @@ import { pageMetadata } from "@/lib/seo/metadata";
 export const metadata = pageMetadata({
   title: "Developers · MCP Server, REST API & Agent Skills",
   description:
-    "Connect AI agents and apps to BlackStudy via live POST /mcp (12 read-only tools), REST /api/v1, downloadable blackstudy-catalog SKILL.md, and MDN reference docs.",
+    "Connect AI agents and apps to BlackStudy via live POST /mcp (18 read-only tools), REST /api/v1, downloadable blackstudy-catalog SKILL.md, and MDN reference docs.",
   path: "/developer",
   keywords: [
     "BlackStudy Developers",

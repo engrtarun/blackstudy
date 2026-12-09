@@ -72,9 +72,10 @@ export default function AboutPage() {
 
             <h2>Who runs this</h2>
             <p>
-              Tarun Panchal and other contributors maintain the site. It began as a shared
-              folder for one BCA batch. Now anyone can suggest a link. Some entries are demo
-              data; real course material comes in through the review queue.
+              Tarun Dilwal (TarunDilwal) founded BlackStudy and maintains it with other
+              contributors. It began as a shared folder for one BCA batch. Now anyone can
+              suggest a link. Some entries are demo data; real course material comes in through
+              the review queue.
             </p>
           </div>
 
