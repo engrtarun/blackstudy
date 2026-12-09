@@ -51,26 +51,22 @@ export type ProgrammeOverview = ProgrammeSummary & {
  * hardcoded BCA-only list: adding a subject with programme = "BBA" makes the
  * BBA directory page real on the next request.
  */
-export async function listProgrammeSummaries(): Promise<ProgrammeSummary[]> {
-  const db = await getDb();
-  const rows = await db
-    .select({
-      id: subjects.id,
-      programme: subjects.programme,
-      university: subjects.university,
-      semester: subjects.semester,
-      updatedAt: subjects.updatedAt,
-      createdAt: subjects.createdAt,
-      resourceCount: sql<number>`(
-        select count(*) from ${resources}
-        where ${resources.subjectId} = ${subjects.id}
-          and ${resources.status} = 'published'
-      )`,
-    })
-    .from(subjects)
-    .where(eq(subjects.indexable, true))
-    .orderBy(asc(subjects.programme), asc(subjects.semester), asc(subjects.name));
+/**
+ * The columns both readers of this function care about. Deliberately narrower
+ * than a subject row: `listProgrammeSummaries` aggregates and then sorts every
+ * list it builds, so it never depends on the order rows arrive in — which is
+ * what lets the CDN path feed it the index instead of a query.
+ */
+type ProgrammeRow = {
+  programme: string;
+  university: string | null;
+  semester: number;
+  updatedAt: string;
+  createdAt: string;
+  resourceCount: number;
+};
 
+function buildProgrammeSummaries(rows: ProgrammeRow[]): ProgrammeSummary[] {
   const map = new Map<string, ProgrammeSummary>();
   for (const row of rows) {
     const slug = programmeSlug(row.programme);
@@ -103,10 +99,52 @@ export async function listProgrammeSummaries(): Promise<ProgrammeSummary[]> {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export async function listProgrammeSummaries(): Promise<ProgrammeSummary[]> {
+  const index = await fetchSubjectIndex();
+  if (index && (await catalogIndexIsFresh(index))) {
+    return buildProgrammeSummaries(
+      index.subjects
+        .filter((entry) => entry.indexable)
+        .map((entry) => ({
+          programme: entry.programme,
+          university: entry.university,
+          semester: entry.semester,
+          updatedAt: entry.updatedAt,
+          createdAt: entry.createdAt,
+          resourceCount: entry.resourceCount,
+        })),
+    );
+  }
+
+  const db = await getDb();
+  const rows = await db
+    .select({
+      id: subjects.id,
+      programme: subjects.programme,
+      university: subjects.university,
+      semester: subjects.semester,
+      updatedAt: subjects.updatedAt,
+      createdAt: subjects.createdAt,
+      resourceCount: sql<number>`(
+        select count(*) from ${resources}
+        where ${resources.subjectId} = ${subjects.id}
+          and ${resources.status} = 'published'
+      )`,
+    })
+    .from(subjects)
+    .where(eq(subjects.indexable, true))
+    .orderBy(asc(subjects.programme), asc(subjects.semester), asc(subjects.name));
+
+  return buildProgrammeSummaries(rows);
+}
+
 /**
  * Indexable subjects with their published resource counts: from the CDN when
  * the index is provably current, from D1 otherwise. Both paths return the same
- * shape in the same order, so the grouping below cannot tell them apart.
+ * shape in the same order, so the grouping below cannot tell them apart — with
+ * one exception it can tolerate: `lastUpdated` reads `updatedAt`, and the index
+ * carries the export's max across the subject and its resources, so the CDN
+ * path may report a *newer* stamp than D1, never an older one.
  */
 async function loadIndexableSubjects(): Promise<SubjectWithCount[]> {
   const index = await fetchSubjectIndex();
@@ -190,17 +228,14 @@ export type UniversitySummary = {
   semesters: number[];
 };
 
-export async function listUniversitySummaries(): Promise<UniversitySummary[]> {
-  const db = await getDb();
-  const rows = await db
-    .select({
-      university: subjects.university,
-      programme: subjects.programme,
-      semester: subjects.semester,
-    })
-    .from(subjects)
-    .where(eq(subjects.indexable, true));
+/** Same reasoning as `ProgrammeRow`: every list built here is re-sorted. */
+type UniversityRow = {
+  university: string | null;
+  programme: string;
+  semester: number;
+};
 
+function buildUniversitySummaries(rows: UniversityRow[]): UniversitySummary[] {
   const map = new Map<string, UniversitySummary>();
   const programmeSets = new Map<string, Set<string>>();
   for (const row of rows) {
@@ -229,6 +264,33 @@ export async function listUniversitySummaries(): Promise<UniversitySummary[]> {
       semesters: item.semesters.sort((a, b) => a - b),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listUniversitySummaries(): Promise<UniversitySummary[]> {
+  const index = await fetchSubjectIndex();
+  if (index && (await catalogIndexIsFresh(index))) {
+    return buildUniversitySummaries(
+      index.subjects
+        .filter((entry) => entry.indexable)
+        .map((entry) => ({
+          university: entry.university,
+          programme: entry.programme,
+          semester: entry.semester,
+        })),
+    );
+  }
+
+  const db = await getDb();
+  const rows = await db
+    .select({
+      university: subjects.university,
+      programme: subjects.programme,
+      semester: subjects.semester,
+    })
+    .from(subjects)
+    .where(eq(subjects.indexable, true));
+
+  return buildUniversitySummaries(rows);
 }
 
 export type CatalogFilterOptions = {

@@ -114,11 +114,42 @@ instead of one row per subject, at any catalog size.
 
 ### Which reader uses which guard
 
-| Page | CDN file | Guard |
+| Reader | CDN file | Guard |
 |---|---|---|
 | `/subjects/[slug]` | `subjects/<slug>.json` | manifest `updatedAt` vs the subject row already loaded — free |
 | `/subjects` | `index/subjects.json` | `max(updated_at)` + `count(*)` — one row |
 | `/courses/<programme>` | `index/subjects.json` | same one row |
+| `/courses`, `/`, `sitemap.xml`, `llms.txt`, `/api/v1/programmes`, `/api/v1/universities`, the MCP catalog | `index/subjects.json` | same one row |
+
+The last row is `listProgrammeSummaries` and `listUniversitySummaries`. Both
+scan every subject — the first with a correlated `count(*)` per row, which is
+the most expensive query in the catalog — and both aggregate into maps whose
+lists are all re-sorted before they are returned. That re-sorting is what makes
+them safe to feed from the CDN: nothing about their output depends on the order
+rows arrive in, so the index's grouping by programme cannot leak through.
+
+**One value does differ, in the safe direction.** `lastUpdated` comes from a
+subject's `updatedAt`, and the index carries the export's `max(updated_at,
+resources…)` rather than the subject row's own stamp. So on the CDN path it can
+be *newer* than the D1 path returns — never older. Measured on the current
+catalog: 21 subjects identical, 9 newer, 0 older. "Last updated" that says
+today when the row itself was touched last week is the more accurate answer
+anyway, and the case where it would be wrong — D1 moved after the export — is
+exactly what the guard catches and sends back to D1.
+
+`listPublicSubjects` stays on D1: it takes filters and a page size, so the rows
+it returns are already bounded, and turning it into an in-memory filter over
+the index would trade an indexed query for a scan of a JSON body on every API
+call.
+
+`getCatalogFilterOptions` also stays on D1, for a different reason. It runs
+four `SELECT DISTINCT` scans; three of them could be derived from the index,
+but the fourth reads `resources.academic_year`, which the manifest deliberately
+does not export because it is exam-specific. Splitting the function so three
+quarters of it came from the CDN and one still needed a query would cost more
+complexity than the four scans it saves — it returns a handful of distinct
+values, so its cost is a scan, not a transfer. Revisit it if the catalog grows
+to the point where those scans show up in the bill.
 
 Neither guard can strand a page: a failed fetch, a rejected shape or a failing
 comparison all return null and the original D1 query runs unchanged.
