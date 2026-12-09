@@ -408,7 +408,10 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   expect(okDpUpload.status()).toBe(201);
 
   await page.goto(`/u/${nextUsername}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText(nextUsername);
+  // The owner sees the account switcher where a visitor sees the public h1.
+  await expect(
+    page.getByRole("button", { name: `Switch account, currently @${nextUsername}` }),
+  ).toBeVisible();
   // Old local runs leave users with the same display name behind hidden tabs
   // and collab cards; only the visible profile header counts.
   await expect(
@@ -418,8 +421,9 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     page.getByText("BCA semester 3 notes").filter({ visible: true }).first(),
   ).toBeVisible();
   await expect(page.getByRole("tab", { name: /Articles/ })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Archive/ })).toBeVisible();
-  await page.getByRole("tab", { name: /About/ }).click();
+  await expect(page.getByRole("tab", { name: /Reposts/ })).toBeVisible();
+  // Owner tabs have no About entry; the About panel opens from the icon button.
+  await page.getByRole("button", { name: "About this profile" }).click();
   await expect(page.getByText("Publishing totals")).toBeVisible();
   await expect(page.getByRole("link", { name: /Portfolio/ })).toBeVisible();
   await page.getByRole("tab", { name: /Articles/ }).click();
@@ -526,9 +530,9 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await expect(page).toHaveURL(`/articles/${slug}`);
   await expect(page.getByText(/Submitted for admin moderation/)).toBeVisible();
 
-  // Delete cleanup directly from owner's Archive tab inside public profile.
+  // Delete cleanup directly from the owner studio list. The old Archive tab is
+  // gone, but the delete action still redirects with the legacy query string.
   await page.goto(`/u/${nextUsername}`);
-  await page.getByRole("button", { name: /^Archive/ }).click();
   await expect(page.getByText(title)).toBeVisible();
   await page.getByRole("button", { name: "Delete" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/u/${nextUsername}\\?tab=archive&deleted=1`));

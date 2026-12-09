@@ -1,6 +1,6 @@
 # Security Review 0008 — E2E suite repair, Dependabot Bun ecosystem, README assets
 
-- **Change:** Test-only fixes for the profile 404 check, the exam scroller assertion, and the BCA-302 search race; the Dependabot root updater moves from `npm` to `bun`; the README gets the logo and production screenshots.
+- **Change:** Test-only fixes for the profile 404 check, the owner profile header/tab assertions, the BCA-302 search race, and the article delete cleanup; the Dependabot root updater moves from `npm` to `bun`; the README gets the logo and production screenshots.
 - **Author / date:** Agent session, 2026-12-09
 - **PR / commit:** branch `ci/green-main-and-readme-assets` (not merged)
 - **Areas touched:** 7 dependencies
