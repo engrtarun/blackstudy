@@ -12,7 +12,7 @@ import {
   reviews,
   subjects,
 } from "@/db/schema";
-import { purgeHiddenContent } from "@/db/queries";
+import { purgeHiddenContent, touchSubject } from "@/db/queries";
 import {
   adminConfig,
   assertSameOrigin,
@@ -175,6 +175,11 @@ export async function decideContribution(formData: FormData) {
       createdAt: now,
       updatedAt: now,
     });
+
+    // The export's freshness guard reads the subject's updatedAt, so a new
+    // resource has to move it or the subject page keeps serving the old
+    // manifest and this approval stays invisible until the next sync.
+    await touchSubject(subject.id, now);
 
     // A paper and its answer key are approved as one unit. The solution link
     // is optional: a question paper is still useful on its own, so a failure

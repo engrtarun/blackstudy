@@ -15,6 +15,7 @@ import {
   type SyllabusUnitRow,
 } from "./schema";
 import { toCatalog, type CatalogResource } from "./queries";
+import { fetchSubjectManifest, type CdnManifestResource, type CdnSubjectManifest } from "@/lib/cdn-manifest";
 import { programmeSlug } from "@/lib/courses";
 import { likePattern } from "@/lib/sql-like";
 import { parseTags } from "@/lib/utils";
@@ -359,6 +360,104 @@ export async function getPaperSolutionsForResource(
     .orderBy(desc(paperSolutions.examYear), desc(paperSolutions.createdAt));
 }
 
+/**
+ * The manifest is only worth using when it is at least as fresh as the subject
+ * row we just read from D1. `updatedAt` is computed as the max of the subject
+ * and its resources at export time, so a subject edited after the last export
+ * trips this and the page silently reads D1 instead. It costs nothing: the
+ * subject row is already loaded.
+ */
+function manifestIsFresh(manifest: CdnSubjectManifest, subject: Subject): boolean {
+  const manifestStamp = Date.parse(manifest.updatedAt);
+  if (!Number.isFinite(manifestStamp)) return false;
+  const subjectStamp = Date.parse(subject.updatedAt);
+  // An empty or unparseable subject stamp proves nothing about staleness, and
+  // the manifest still carries real timestamps — let it through.
+  if (!Number.isFinite(subjectStamp)) return true;
+  return manifestStamp >= subjectStamp;
+}
+
+/**
+ * Builds the same CatalogResource the D1 query returns, so the page cannot
+ * tell the two paths apart.
+ *
+ * Fields the manifest deliberately omits (docs/cdn-sync.md, appendix A) are
+ * null: exam metadata and the review schedule are not part of a subject
+ * manifest and the subject page never reads them. The library detail page
+ * still queries D1 and sees the real values. `subjectId`, `semester` and
+ * `university` come from the subject row already in hand rather than being
+ * duplicated into every manifest.
+ */
+function toManifestCatalog(resource: CdnManifestResource, subject: Subject): CatalogResource {
+  return {
+    id: resource.id,
+    slug: resource.slug,
+    kind: resource.kind,
+    title: resource.title,
+    description: resource.description,
+    subjectId: subject.id,
+    semester: subject.semester,
+    chapter: resource.chapter,
+    topic: resource.topic,
+    tags: resource.tags,
+    externalUrl: resource.url,
+    youtubeId: resource.youtubeId,
+    channel: resource.channel,
+    difficulty: resource.difficulty,
+    recommendationReason: null,
+    university: subject.university ?? null,
+    examType: null,
+    academicYear: null,
+    maxMarks: null,
+    contributorName: resource.contributor,
+    status: resource.status,
+    featured: resource.featured,
+    syllabusUnitId: resource.syllabusUnitId,
+    sourcePublisher: resource.sourcePublisher,
+    sourceInstitution: resource.sourceInstitution,
+    sourceAuthor: resource.sourceAuthor,
+    licence: resource.licence,
+    copyrightStatus: resource.copyrightStatus,
+    verificationStatus: resource.verification,
+    lastVerifiedAt: resource.lastVerifiedAt,
+    nextReviewAt: null,
+    linkStatus: resource.linkStatus,
+    linkCheckedAt: resource.linkCheckedAt,
+    createdAt: resource.createdAt,
+    updatedAt: resource.updatedAt,
+    subject,
+  };
+}
+
+/**
+ * Published resources for one subject: CDN manifest first, D1 as fallback.
+ * Both branches return CatalogResource[] in the order the page has always
+ * rendered them — featured first, then newest.
+ */
+async function loadSubjectResources(subject: Subject): Promise<CatalogResource[]> {
+  const manifest = await fetchSubjectManifest(subject.slug);
+  if (manifest && manifestIsFresh(manifest, subject)) {
+    return manifest.resources
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(b.featured) - Number(a.featured) ||
+          b.createdAt.localeCompare(a.createdAt) ||
+          a.slug.localeCompare(b.slug),
+      )
+      .map((resource) => toManifestCatalog(resource, subject));
+  }
+
+  const db = await getDb();
+  const rows = await db
+    .select({ resource: resources, subject: subjects })
+    .from(resources)
+    .innerJoin(subjects, eq(resources.subjectId, subjects.id))
+    .where(and(eq(resources.subjectId, subject.id), eq(resources.status, "published")))
+    .orderBy(desc(resources.featured), desc(resources.createdAt));
+  return rows.map(toCatalog) as CatalogResource[];
+}
+
 export async function getSubjectHubData(slug: string) {
   const db = await getDb();
   const [subject] = await db
@@ -369,19 +468,14 @@ export async function getSubjectHubData(slug: string) {
   if (!subject) return null;
 
   const [
-    resourceRows,
+    resourceList,
     unitRows,
     questionRows,
     solutionRows,
     articleRows,
     siblingRows,
   ] = await Promise.all([
-    db
-      .select({ resource: resources, subject: subjects })
-      .from(resources)
-      .innerJoin(subjects, eq(resources.subjectId, subjects.id))
-      .where(and(eq(resources.subjectId, subject.id), eq(resources.status, "published")))
-      .orderBy(desc(resources.featured), desc(resources.createdAt)),
+    loadSubjectResources(subject),
     getSyllabusUnits(subject.id),
     db
       .select()
@@ -442,7 +536,7 @@ export async function getSubjectHubData(slug: string) {
 
   return {
     subject,
-    resources: resourceRows.map(toCatalog) as CatalogResource[],
+    resources: resourceList,
     syllabusUnits: hydratedUnits,
     solvedQuestions: questionRows as SolvedQuestionRow[],
     solutionsByResource,

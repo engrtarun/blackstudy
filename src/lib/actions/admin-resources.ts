@@ -11,6 +11,7 @@ import {
   getAdminResourceById,
   uniqueResourceSlug,
 } from "@/db/admin-queries";
+import { touchSubject } from "@/db/queries";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
 import { queueIndexNow } from "@/lib/indexnow";
 import { fieldErrors } from "@/lib/validation";
@@ -107,6 +108,8 @@ export async function createResource(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}/new?error=save`);
   }
 
+  await touchSubject(subject.id);
+
   if (input.status === "published") {
     await queueIndexNow([`/library/${slug}`], "published").catch(() => undefined);
   }
@@ -188,6 +191,12 @@ export async function updateResource(formData: FormData): Promise<void> {
     redirect(`${LIST_PATH}/${id}?error=save`);
   }
 
+  // Both subjects changed if the resource moved between them.
+  await touchSubject(subject.id);
+  if (existing.resource.subjectId !== subject.id) {
+    await touchSubject(existing.resource.subjectId);
+  }
+
   await queueIndexNow([`/library/${existing.resource.slug}`], "updated").catch(() => undefined);
 
   revalidateResources();
@@ -209,7 +218,7 @@ export async function deleteResource(formData: FormData): Promise<void> {
 
   const db = await getDb();
   const [target] = await db
-    .select({ slug: resources.slug })
+    .select({ slug: resources.slug, subjectId: resources.subjectId })
     .from(resources)
     .where(eq(resources.id, id))
     .limit(1);
@@ -227,6 +236,8 @@ export async function deleteResource(formData: FormData): Promise<void> {
   }
   if (deleted === 0) redirect(`${LIST_PATH}?error=missing`);
 
+  await touchSubject(target.subjectId);
+
   await queueIndexNow([`/library/${target.slug}`], "deleted").catch(() => undefined);
 
   revalidateResources();
@@ -242,7 +253,7 @@ export async function toggleResourceFeatured(formData: FormData): Promise<void> 
 
   const db = await getDb();
   const [row] = await db
-    .select({ id: resources.id, slug: resources.slug, featured: resources.featured })
+    .select({ id: resources.id, slug: resources.slug, featured: resources.featured, subjectId: resources.subjectId })
     .from(resources)
     .where(eq(resources.id, id))
     .limit(1);
@@ -256,6 +267,10 @@ export async function toggleResourceFeatured(formData: FormData): Promise<void> 
   } catch {
     redirect(`${LIST_PATH}?error=save`);
   }
+
+  // `featured` decides the order the subject page renders resources in, so the
+  // manifest is wrong without this even though no text changed.
+  await touchSubject(row.subjectId);
 
   revalidateResources();
   revalidatePath(`/library/${row.slug}`);

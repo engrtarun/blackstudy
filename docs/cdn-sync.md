@@ -72,10 +72,24 @@ otherwise every run dirties the working tree and creates empty commits.
 
 ### Freshness signal
 
-`subjects.updated_at` must be bumped by **every** write to the subject *or* any
-of its resources. The export computes the manifest's `updatedAt` as the max, so
-a resource edit alone still moves the signal — but the approval action should
-bump the parent subject too, so admin listings reflect it.
+`subjects.updated_at` is bumped by **every** write to the subject *or* any of
+its resources, through `touchSubject()` in `src/db/queries.ts`. All five
+writers that touch `resources` call it — contribution approval, admin create,
+admin edit, admin delete and the featured toggle — so the subject row alone
+carries the signal even though the export computes `updatedAt` as the max of
+the subject and its resources.
+
+This is load-bearing, not decoration. The subject page compares that manifest's
+`updatedAt` against the subject row it already loaded and falls back to D1
+whenever D1 is ahead. That is what makes "a maintainer approved this a minute
+ago" appear immediately instead of waiting out jsDelivr's 12-hour branch cache,
+and it costs nothing because the subject row is already in hand. A writer that
+forgets the bump would pass the comparison and serve a manifest that no longer
+matches D1.
+
+The link audit deliberately does not call it: it only rewrites `linkStatus` and
+`lastVerifiedAt`, neither of which the subject page reads, and bumping there
+would pull every page back to D1 once a week for data nobody displays.
 
 ## 4. When it runs
 
@@ -104,8 +118,10 @@ content that jsDelivr caches for 12 hours anyway.
    difference means someone edited the repo by hand — fail loudly.
 6. **No mirrored fields.** D1 never stores a CDN URL per resource. The URL is
    derived from `slug`; a stored copy is a second thing to keep in sync.
-7. **`updated_at` discipline.** Every write bumps it. A row that changes
-   without a bump is invisible to the export.
+7. **`updated_at` discipline.** Every write bumps it, via `touchSubject()` for
+   anything under a subject. A row that changes without a bump is invisible to
+   the export *and* to the freshness guard, which is how stale CDN content
+   would reach a reader.
 
 ## 6. Freshness: pointer in D1, content on the CDN
 
@@ -194,6 +210,7 @@ D1 column → manifest key. Anything not listed is deliberately not exported.
 
 | `resources` | manifest |
 |---|---|
+| `id` | `id` (paper solutions join onto it) |
 | `slug` | `slug` (globally unique) |
 | `kind` | `kind` |
 | `title` | `title` |
@@ -203,6 +220,7 @@ D1 column → manifest key. Anything not listed is deliberately not exported.
 | `channel` | `channel` |
 | `chapter` | `chapter` |
 | `topic` | `topic` |
+| `syllabus_unit_id` | `syllabusUnitId` |
 | `tags` (JSON text → parse) | `tags` (array) |
 | `difficulty` | `difficulty` |
 | `featured` | `featured` |
@@ -212,12 +230,43 @@ D1 column → manifest key. Anything not listed is deliberately not exported.
 | `last_verified_at` | `lastVerifiedAt` |
 | `licence` | `licence` |
 | `copyright_status` | `copyrightStatus` |
+| `link_status` | `linkStatus` |
+| `link_checked_at` | `linkCheckedAt` (date or timestamp — D1 holds both) |
 | `source_publisher` / `source_institution` / `source_author` | same names |
+| `created_at` | `createdAt` (the page sorts newest-first with it) |
+| `updated_at` | `updatedAt` |
 
-Not exported: `id`, `subject_id`, `semester` (redundant with the subject),
-`recommendation_reason`, `exam_type`, `academic_year` (integer, exam-specific),
-`max_marks`, `syllabus_unit_id`, `next_review_at`, `link_status`, `created_at`,
-and every `contributions` row.
+Not exported: `subject_id`, `semester`, `university` — all three come from the
+subject row the page already loaded, so copying them into every manifest would
+only create a second thing to keep in sync — plus `recommendation_reason`,
+`exam_type`, `academic_year` (integer, exam-specific), `max_marks`,
+`next_review_at`, and every `contributions` row.
+
+### What the subject page reads, and what it does not
+
+`src/lib/cdn-manifest.ts` turns a manifest back into the `CatalogResource` the
+page has always rendered. Only `resources` moves to the CDN: the subject row,
+syllabus units, solved questions, paper solutions, articles and adjacent
+subjects all still come from D1, because none of them is a bulk read.
+
+The columns left out come back `null` in that mapping, with a comment saying
+why. They are exam metadata and the review schedule — the subject page never
+reads them, and `/library/[slug]` still queries D1 where they hold real values.
+`linkStatus` and `linkCheckedAt` are exported even though this page ignores
+them, because `link_status` is `NOT NULL` and a null would have to be invented.
+
+Two guards keep the read honest:
+
+- **Freshness.** The manifest is used only when its `updatedAt` is at least the
+  subject row's `updatedAt`. `updatedAt` is the max of the subject and its
+  resources at export time, so a subject edited after the last export trips the
+  guard and the page reads D1. It costs nothing — the subject row is already
+  loaded.
+- **Shape.** A manifest whose `schemaVersion`, `slug` or resource fields do not
+  match is rejected whole, not partially rendered.
+
+Neither guard can strand the page: anything unexpected returns null and the
+original D1 query runs.
 
 > `recommendation_reason` is editorial text shown in the UI. It is omitted from
 > v1 manifests because resource `description` carries the same job; if the UI

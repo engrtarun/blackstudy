@@ -98,6 +98,7 @@ const nullable = (v) => (v === null || v === undefined || v === "" ? null : v);
 
 function mapResource(r) {
   return {
+    id: r.id,
     slug: r.slug,
     kind: r.kind,
     title: r.title,
@@ -107,6 +108,7 @@ function mapResource(r) {
     channel: nullable(r.channel),
     chapter: nullable(r.chapter),
     topic: nullable(r.topic),
+    syllabusUnitId: nullable(r.syllabus_unit_id),
     tags: parseTags(r.tags),
     difficulty: nullable(r.difficulty),
     featured: toBool(r.featured),
@@ -116,9 +118,13 @@ function mapResource(r) {
     lastVerifiedAt: nullable(r.last_verified_at),
     licence: nullable(r.licence),
     copyrightStatus: r.copyright_status,
+    linkStatus: r.link_status,
+    linkCheckedAt: nullable(r.link_checked_at),
     sourcePublisher: nullable(r.source_publisher),
     sourceInstitution: nullable(r.source_institution),
     sourceAuthor: nullable(r.source_author),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
   };
 }
 
@@ -132,9 +138,10 @@ const SUBJECT_SQL = `
 const RESOURCE_SQL = `
   SELECT id, slug, kind, title, description, subject_id, chapter, topic, tags,
          external_url, youtube_id, channel, difficulty, featured,
-         contributor_name, status, verification_status, last_verified_at,
-         licence, copyright_status, source_publisher, source_institution,
-         source_author, updated_at
+         syllabus_unit_id, contributor_name, status, verification_status,
+         last_verified_at, licence, copyright_status, source_publisher,
+         source_institution, source_author, link_status, link_checked_at,
+         created_at, updated_at
   FROM resources
   WHERE status = 'published'
   ORDER BY slug

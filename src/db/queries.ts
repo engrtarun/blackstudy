@@ -628,3 +628,31 @@ export async function purgeHiddenContent(olderThanDays = 30) {
     .returning({ id: contributions.id });
   return { reviews: deletedReviews.length, contributions: deletedContributions.length };
 }
+
+/**
+ * Bump a subject after any change to one of its resources.
+ *
+ * The CDN freshness guard in `catalog-queries.ts` decides whether the subject
+ * page may use a manifest by comparing the manifest's `updatedAt` — computed
+ * at export as the max of the subject and its resources — against the subject
+ * row's `updatedAt`. A resource write that leaves the subject alone looks
+ * unchanged to that comparison, so the page would keep serving a manifest that
+ * no longer matches D1 and a link you just approved would not appear until the
+ * next export ran.
+ *
+ * Every write path to `resources` must call this. Bumping even when the row is
+ * not exported (a pending draft) is deliberate: D1 genuinely changed, and
+ * falling back to D1 until the next export is conservative rather than wrong.
+ *
+ * The link audit is the one writer that does not call it. It only rewrites
+ * `linkStatus` and `lastVerifiedAt`, neither of which the subject page reads
+ * from a manifest, and bumping there would pull every page back to D1 weekly
+ * for data nobody displays.
+ */
+export async function touchSubject(
+  subjectId: string,
+  now = new Date().toISOString(),
+): Promise<void> {
+  const db = await getDb();
+  await db.update(subjects).set({ updatedAt: now }).where(eq(subjects.id, subjectId));
+}
