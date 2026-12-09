@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/blackstudy-logo.svg" alt="BlackStudy" width="96" height="96" />
+</p>
+
 # BlackStudy
 
 [![CI](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml)
@@ -13,6 +17,26 @@ material. Built for a small group of students, not for a college ERP.
 The design is a dark editorial reading room: deep ink surfaces, Instrument
 Serif headlines, Geist body text, and a single acid-lime accent used only for
 action and state. No dashboards full of widgets, no infinite card grids.
+
+## Screens
+
+Live views from <https://blackstudy.pages.dev>:
+
+| Home | Library |
+| --- | --- |
+| ![BlackStudy home page](docs/assets/screenshots/home-desktop.png) | ![Library with course and subject filters](docs/assets/screenshots/library-desktop.png) |
+
+| Articles | Exams |
+| --- | --- |
+| ![Community articles](docs/assets/screenshots/articles-desktop.png) | ![BCA semester 3 exam schedule](docs/assets/screenshots/exams-desktop.png) |
+
+**Developer portal**
+
+![Public API and MCP developer portal](docs/assets/screenshots/developer-desktop.png)
+
+<p align="center">
+  <img src="docs/assets/screenshots/home-mobile.png" alt="BlackStudy home page on a phone" width="320" />
+</p>
 
 ## What works
 
