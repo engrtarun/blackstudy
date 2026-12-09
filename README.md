@@ -4,7 +4,7 @@
 
 # BlackStudy
 
-[![CI](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/ci.yml)
+[![CI](https://github.com/engrtarun/blackstudy/actions/workflows/deploy.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/deploy.yml)
 [![Security](https://github.com/engrtarun/blackstudy/actions/workflows/security.yml/badge.svg)](https://github.com/engrtarun/blackstudy/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8F169.svg)](LICENSE)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-F1F0E8.svg)](CONTRIBUTING.md)
