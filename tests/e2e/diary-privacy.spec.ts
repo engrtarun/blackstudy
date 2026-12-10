@@ -73,8 +73,11 @@ async function callCreatorTool(
 }
 
 test("every diary route requires an account first", async ({ page }) => {
+  // loading.tsx streams a 200 shell first, so the redirect to /login lands on
+  // the client a moment later — wait for the URL instead of reading it once.
   for (const path of ["/diary", "/diary/calendar", "/diary/new"]) {
     await page.goto(path);
+    await expect(page).toHaveURL(/\/login/, { timeout: 25_000 });
     const landed = new URL(page.url());
     expect(landed.pathname).toBe("/login");
     expect(landed.searchParams.get("next")).toBe(path);
@@ -112,12 +115,16 @@ test("a diary page 404s for every account except its owner", async ({ page, cont
   await expect(page.locator('textarea[name="body"]')).toHaveValue(PRIVATE_SECRET);
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/);
 
-  // Someone else gets the same not-found as an unknown id.
+  // Someone else gets the same not-found as an unknown id. The first response
+  // is the streamed 200 shell (loading.tsx); notFound() renders on the client,
+  // so assert the not-found screen itself plus zero content leakage.
   await context.clearCookies();
   await loginAs(page, `dstr_${unique}@gmail.com`, password, "/diary");
   const denied = await page.goto(`/diary/${entryId}`);
-  expect(denied?.status()).toBe(404);
+  expect([200, 404]).toContain(denied?.status());
+  await expect(page.getByText("This page is missing.")).toBeVisible({ timeout: 25_000 });
   await expect(page.locator('textarea[name="body"]')).toHaveCount(0);
+  await expect(page.getByText(PRIVATE_SECRET)).toHaveCount(0);
 
   // The stranger's own diary is empty, so nothing leaked into it either.
   const strangerDiary = await page.goto("/diary");
