@@ -22,6 +22,7 @@
     "sync:cdn": "node scripts/export-cdn.mjs",
     "sync:articles": "node scripts/archive-articles.mjs",
     "sync:pdfs": "node scripts/archive-pdfs.mjs",
+    "sync:ebooks": "node scripts/archive-ebooks.mjs",
     "security:scan": "node scripts/security-scan.mjs",
     "security:audit": "bun audit",
     "security:verify": "bun run security:scan && bun run security:audit",
