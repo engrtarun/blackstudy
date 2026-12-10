@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
-import { unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,7 +10,10 @@ import { join } from "node:path";
  * `shell: true` lets cmd parse pipes and base64 blobs as commands.
  */
 export function runLocalD1(sql: string) {
-  const file = join(tmpdir(), `blackstudy-e2e-${randomUUID()}.sql`);
+  // mkdtempSync claims an exclusive directory (O_EXCL) instead of picking a
+  // file name up front, so nothing can pre-plant the path we write to.
+  const dir = mkdtempSync(join(tmpdir(), "blackstudy-e2e-"));
+  const file = join(dir, "query.sql");
   writeFileSync(file, sql, "utf8");
   const sleepSync = (ms: number) => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -39,7 +42,7 @@ export function runLocalD1(sql: string) {
     }
   } finally {
     try {
-      unlinkSync(file);
+      rmSync(dir, { recursive: true, force: true });
     } catch {
       // Temp cleanup is best-effort.
     }
