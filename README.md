@@ -49,6 +49,10 @@ Live views from <https://blackstudy.pages.dev>:
 - Member accounts, public creator profiles, and authenticated reviews
 - Community articles, threaded discussions, reposts, and verified creator badges
 - Moderated link contributions (pending until an admin approves)
+- Private diary with a day streak, a `/diary/calendar` month view, print and
+  export, and a per-page `private | friends` visibility tier
+- Published articles and approved PDFs mirrored to public GitHub archives on
+  a six-hour schedule (see [Archives](#archives))
 - Local bookmarks and recently viewed (stored in the browser)
 - Admin moderation panel protected by a password session
 - Read-only REST API (`/api/v1`), OpenAPI reference (`/api-docs`), and a
@@ -57,6 +61,28 @@ Live views from <https://blackstudy.pages.dev>:
 
 Study material suggestions are links to material hosted elsewhere. See
 `docs/CONTENT-POLICY.md` for source and licensing requirements.
+
+## Archives
+
+Nothing a human writes lives in only one place. Six sibling repositories
+under the [`blackstudy`](https://github.com/blackstudy) account hold the
+catalog's content as git history, refreshed every six hours by the scheduled
+**Sync CDN** workflow. They are mounted here as submodules under
+[`related/`](related/README.md), so one clone shows the whole project.
+
+| Submodule | Holds | Synced by |
+| --- | --- | --- |
+| `related/blackstudy-resources` | CDN manifests served through jsDelivr | `bun run sync:cdn` |
+| `related/blackstudy-pdfs` | Approved contribution and exam PDFs | `bun run sync:pdfs` |
+| `related/blackstudy-articles` | Published articles as markdown | `bun run sync:articles` |
+| `related/blackstudy-ebooksHUB` | Published ebooks (lane ready, feature pending) | `bun run sync:ebooks` |
+| `related/blackstudy-diary` | Exported diary entries and their format rules | manual export |
+| `related/blackstudy-ebooks` | The standalone ebook app | its own repository |
+
+Each pointer is a pinned snapshot and CI never fetches it, so an archive
+cannot break this repository's build. The site reads none of them back - D1
+is the only place a human writes, and these repos are where that gets saved
+to git. Lane-by-lane rules: [`docs/cdn-sync.md`](docs/cdn-sync.md).
 
 ## Stack
 
@@ -68,7 +94,7 @@ Study material suggestions are links to material hosted elsewhere. See
 | Runtime | Cloudflare Workers via `@opennextjs/cloudflare` |
 | Validation | Zod 4 (server + client) |
 | Forms | React Hook Form for the contribution form |
-| Tests | Playwright |
+| Tests | Playwright (e2e) + Bun test (unit) |
 | Package manager | Bun 1.4 |
 
 Local development runs the same D1 binding through OpenNext's dev integration;
@@ -114,6 +140,7 @@ is for contributors and CI, not for serving traffic.
 | `bun run deploy` | Build + deploy to Cloudflare |
 | `bun run verify` | Lint, types, security scan, audit, build |
 | `bun run test:e2e` | Playwright suite (mobile + desktop Chromium) |
+| `bun run test:unit` | Unit tests: streaks, calendar math, visibility rules |
 | `bun run db:migrate:local` | Apply D1 migrations locally |
 | `bun run db:seed:local` | Load demonstration catalog data |
 
@@ -128,6 +155,7 @@ migrations/           D1 migrations
 seed/                 demonstration data (safe to replace)
 docs/                 architecture, design, deployment, security
 skills/               vendored working skills for future contributors
+related/              sibling archive repos as git submodules (never built)
 ```
 
 Developer entry points: [`/developer`](https://blackstudy.pages.dev/developer),
@@ -145,6 +173,8 @@ position before it appears.
 - [Contributing guide](CONTRIBUTING.md)
 - [Content policy](docs/CONTENT-POLICY.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Milestones](https://github.com/engrtarun/blackstudy/milestones) - what is
+  shipping next and by when
 - [Code of conduct](CODE_OF_CONDUCT.md)
 
 ## Security
