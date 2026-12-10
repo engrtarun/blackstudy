@@ -29,6 +29,12 @@ const contentSecurityPolicy = [
   "upgrade-insecure-requests",
 ].join("; ");
 
+// PostHog reverse proxy targets, following the region in NEXT_PUBLIC_POSTHOG_HOST.
+const posthogApiHost = new URL(
+  process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com",
+).hostname;
+const posthogAssetHost = posthogApiHost.replace(".i.posthog.com", "-assets.i.posthog.com");
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -47,8 +53,14 @@ const nextConfig: NextConfig = {
       { source: "/articles/:slug.md", destination: "/articles/:slug/index.md" },
       { source: "/subjects/:slug.md", destination: "/subjects/:slug/index.md" },
       { source: "/library/:slug.md", destination: "/library/:slug/index.md" },
+      // PostHog reverse proxy (same-origin, so CSP connect-src 'self' covers it).
+      { source: "/ingest/static/:path*", destination: `https://${posthogAssetHost}/static/:path*` },
+      { source: "/ingest/array/:path*", destination: `https://${posthogAssetHost}/array/:path*` },
+      { source: "/ingest/:path*", destination: `https://${posthogApiHost}/:path*` },
     ];
   },
+  // Required to support PostHog trailing-slash API requests.
+  skipTrailingSlashRedirect: true,
   async headers() {
     return [
       {

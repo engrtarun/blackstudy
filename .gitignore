@@ -77,3 +77,4 @@ AUDIT.local.md
 /scripts/mobile-hero-check.js
 /skills/page-layout-extractor/
 /skills/web-ui-extractor/
+.env.local

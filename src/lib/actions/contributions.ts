@@ -2,6 +2,8 @@
 
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
+import { getCurrentUser } from "@/lib/auth";
+import { captureServerEvent } from "@/lib/posthog-server";
 import { contributions, subjects } from "@/db/schema";
 import {
   assertSameOrigin,
@@ -74,6 +76,14 @@ export async function submitContribution(
   } catch {
     return { status: "error", message: "The suggestion could not be saved right now." };
   }
+
+  // Anyone can suggest a resource. Attribute it when signed in, else personless.
+  const user = await getCurrentUser().catch(() => null);
+  await captureServerEvent({
+    distinctId: user?.id,
+    event: "contribution_submitted",
+    properties: { kind: input.kind, subject_id: subject.id },
+  });
 
   return {
     status: "success",

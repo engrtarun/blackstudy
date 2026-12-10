@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
-import { pickCover } from "@/lib/cover-picker";
+import { pickCover, type CoverGeneration } from "@/lib/cover-picker";
+import { captureServerAiEvents } from "@/lib/posthog-server";
+import { postHogLog } from "@/lib/posthog-logs";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +75,39 @@ export async function POST(request: Request) {
     );
   }
 
+  // One request is one trace: every vision call made while picking this cover
+  // shares the trace id. It is a one-shot job, so there is no session.
+  const traceId = crypto.randomUUID();
+  postHogLog("info", "cover pick started", {
+    endpoint: "/api/internal/cover",
+    trace_id: traceId,
+    query_count: [query, queryAlt].filter(Boolean).length,
+  });
+  const generations: Array<{ event: string; properties: Record<string, unknown> }> = [];
+  const recordGeneration = (generation: CoverGeneration) => {
+    generations.push({
+      event: "$ai_generation",
+      properties: {
+        $ai_trace_id: traceId,
+        $ai_session_id: null,
+        $ai_span_name: "score_cover_candidate",
+        $ai_model: generation.model,
+        $ai_provider: "gemini",
+        $ai_input: generation.input,
+        $ai_input_tokens: generation.inputTokens,
+        $ai_output_choices: generation.output === null
+          ? undefined
+          : [{ role: "assistant", content: generation.output }],
+        $ai_output_tokens: generation.outputTokens,
+        $ai_latency: generation.latencySeconds,
+        $ai_http_status: generation.httpStatus ?? undefined,
+        $ai_base_url: "https://generativelanguage.googleapis.com/v1beta",
+        $ai_is_error: generation.error !== null,
+        $ai_error: generation.error ?? undefined,
+      },
+    });
+  };
+
   try {
     const cover = await pickCover({
       queries: [query, queryAlt].filter(Boolean),
@@ -84,13 +119,27 @@ export async function POST(request: Request) {
       apiKey,
       model: "gemini-3.5-flash-lite",
       maxCandidates: 4,
+      onGeneration: (_candidate, generation) => recordGeneration(generation),
     });
 
+    postHogLog("info", "cover pick completed", {
+      endpoint: "/api/internal/cover",
+      trace_id: traceId,
+      vision_calls: generations.length,
+    });
+    await captureServerAiEvents(undefined, generations);
     return NextResponse.json(
       { ok: true, cover },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
+    postHogLog("error", "cover pick failed", {
+      endpoint: "/api/internal/cover",
+      trace_id: traceId,
+      vision_calls: generations.length,
+      error_type: error instanceof Error ? error.name : "unknown",
+    });
+    await captureServerAiEvents(undefined, generations);
     return NextResponse.json(
       {
         ok: false,

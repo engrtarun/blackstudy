@@ -9,6 +9,8 @@
  * second copy drifting out of sync.
  */
 
+import { flushMcpAnalytics, getMcpAnalytics } from "@/lib/mcp/analytics";
+
 export type JsonRpcId = string | number | null;
 
 export type JsonRpcRequest = {
@@ -63,6 +65,8 @@ export type McpEndpoint = {
   extraCorsHeaders?: Record<string, string>;
   /** `tools/list` / `server/discover` cache hint. Defaults to public. */
   cacheScope?: string;
+  /** Authenticated caller (users.id) for PostHog MCP analytics. Omit for anonymous planes. */
+  distinctId?: string;
   listTools: () => McpTool[];
   callTool: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   /** MCP Apps UI resources, served over `resources/list` and `resources/read`. */
@@ -219,8 +223,10 @@ export async function handleMcpPost(request: Request, endpoint: McpEndpoint): Pr
   }
 
   if (method === "tools/list") {
+    const analytics = getMcpAnalytics();
+    const listed = endpoint.listTools();
     return result({
-      tools: endpoint.listTools(),
+      tools: analytics ? (analytics.prepareToolList(listed) as McpTool[]) : listed,
       ttlMs: CACHE_TTL_MS,
       cacheScope,
     });
@@ -257,32 +263,69 @@ export async function handleMcpPost(request: Request, endpoint: McpEndpoint): Pr
       return rpcError(id, -32602, `Unknown tool: ${name}`, undefined, 200, undefined, cors);
     }
 
+    // PostHog MCP analytics: strips the injected intent/model arguments so the
+    // tool only sees its own, and records the call once it finishes.
+    const analytics = getMcpAnalytics();
+    const prepared = analytics?.prepareToolCall(name, args, { originalTool: tool });
+    const toolArgs = prepared ? (prepared.args as Record<string, unknown>) : args;
+    const startedAt = Date.now();
+
+    let built: Record<string, unknown>;
+    let failure: unknown;
     try {
-      const data = await endpoint.callTool(name, args);
+      const data = await endpoint.callTool(name, toolArgs);
       // A tool may return a ready-made MCP content array (resource links,
       // embedded PDFs/images, text). Everything else is wrapped as text JSON,
       // which is what the read-only catalog tools have always done.
       if (isMcpToolResult(data)) {
-        return result({
+        built = {
           content: data.content,
           ...(data.structuredContent !== undefined
             ? { structuredContent: data.structuredContent }
             : {}),
           isError: data.isError ?? false,
-        });
+        };
+      } else {
+        built = {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+          structuredContent: data,
+          isError: false,
+        };
       }
-      return result({
-        content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-        structuredContent: data,
-        isError: false,
-      });
     } catch (error) {
+      failure = error;
       const message = error instanceof ToolInputError ? error.message : "Tool failed.";
-      return result({
+      built = {
         content: [{ type: "text", text: message }],
         isError: true,
-      });
+      };
     }
+
+    if (analytics && prepared) {
+      const final = analytics.prepareToolResult(built, prepared);
+      built = final.result as Record<string, unknown>;
+      analytics.captureToolCall({
+        toolName: name,
+        intent: prepared.intent,
+        intentSource: prepared.intentSource,
+        llmModel: prepared.llmModel,
+        llmModelSource: prepared.llmModelSource,
+        parameters: prepared.args,
+        response: built,
+        durationMs: Date.now() - startedAt,
+        isError: built.isError === true,
+        ...(failure instanceof Error ? { error: failure } : {}),
+        sessionId: final.sessionId,
+        conversationId: final.conversationId,
+        ...(endpoint.distinctId ? { distinctId: endpoint.distinctId } : {}),
+        ...((headerVersion ?? bodyVersion)
+          ? { protocolVersion: (headerVersion ?? bodyVersion) as string }
+          : {}),
+        clientUserAgent: request.headers.get("user-agent") ?? undefined,
+      });
+      flushMcpAnalytics(analytics);
+    }
+    return result(built);
   }
 
   return rpcError(

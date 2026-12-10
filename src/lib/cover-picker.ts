@@ -67,6 +67,32 @@ export type CoverVerdict = {
   totalTokens?: number;
 };
 
+/**
+ * One Gemini vision call, reported to an optional observer. The production route
+ * uses it for PostHog AI Observability; the local script passes nothing.
+ */
+export type CoverGeneration = {
+  model: string;
+  input: Array<{ role: "system" | "user"; content: string }>;
+  output: string | null;
+  inputTokens?: number;
+  outputTokens?: number;
+  latencySeconds: number;
+  httpStatus: number | null;
+  error: string | null;
+};
+
+function emitGeneration(
+  observer: ((generation: CoverGeneration) => void) | undefined,
+  generation: CoverGeneration,
+): void {
+  try {
+    observer?.(generation);
+  } catch {
+    /* an observer must never break the cover pick */
+  }
+}
+
 export type ResolvedCover =
   | {
       url: string;
@@ -249,19 +275,17 @@ const COVER_SCHEMA = {
 export async function scoreCoverCandidate(
   candidate: CoverCandidate,
   context: CoverContext,
-  options: { apiKey: string; model?: string; timeoutMs?: number },
+  options: {
+    apiKey: string;
+    model?: string;
+    timeoutMs?: number;
+    onGeneration?: (generation: CoverGeneration) => void;
+  },
 ): Promise<CoverVerdict> {
   const model = options.model ?? "gemini-3.5-flash-lite";
   const image = await fetchImageInlineData(candidate.url);
 
-  const body = {
-    systemInstruction: { parts: [{ text: COVER_SYSTEM_PROMPT }] },
-    contents: [
-      {
-        role: "user",
-        parts: [
-          {
-            text: `Article topic: ${context.topic}
+  const promptText = `Article topic: ${context.topic}
 Promise: ${context.promise ?? ""}
 Audience: ${context.audience ?? ""}
 Candidate title: ${candidate.title}
@@ -272,7 +296,16 @@ Score 0-10:
 - works as a wide cover without essential text being cropped (0-2)
 - editorial neutrality: no app UI, no ad, no dominant third-party logo (0-2)
 
-Hard rule: if the image is an app screenshot, an advertisement, a branded product shot, a portrait, or notes/papers about a subject unrelated to studying, revision, memory or time, set relevant=false even if the score is high. relevant=true only when score >= 6 and the hard rule passes. alt is a plain description of what is actually visible, <= 125 chars. Return JSON only.`,
+Hard rule: if the image is an app screenshot, an advertisement, a branded product shot, a portrait, or notes/papers about a subject unrelated to studying, revision, memory or time, set relevant=false even if the score is high. relevant=true only when score >= 6 and the hard rule passes. alt is a plain description of what is actually visible, <= 125 chars. Return JSON only.`;
+
+  const body = {
+    systemInstruction: { parts: [{ text: COVER_SYSTEM_PROMPT }] },
+    contents: [
+      {
+        role: "user",
+        parts: [
+          {
+            text: promptText,
           },
           { inlineData: image },
         ],
@@ -286,14 +319,43 @@ Hard rule: if the image is an app screenshot, an advertisement, a branded produc
     },
   };
 
-  const response = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": options.apiKey, "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
-  });
+  // The image bytes stay out of the observer payload; the prompt text is enough.
+  const observedInput: CoverGeneration["input"] = [
+    { role: "system", content: COVER_SYSTEM_PROMPT },
+    { role: "user", content: `${promptText}\n[image: ${candidate.url}]` },
+  ];
+  const startedAt = Date.now();
+  const elapsed = () => (Date.now() - startedAt) / 1000;
+
+  let response: Response;
+  try {
+    response = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": options.apiKey, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 60_000),
+    });
+  } catch (error) {
+    emitGeneration(options.onGeneration, {
+      model,
+      input: observedInput,
+      output: null,
+      latencySeconds: elapsed(),
+      httpStatus: null,
+      error: error instanceof Error ? error.message : "Gemini request failed",
+    });
+    throw error;
+  }
   const text = await response.text();
   if (!response.ok) {
+    emitGeneration(options.onGeneration, {
+      model,
+      input: observedInput,
+      output: null,
+      latencySeconds: elapsed(),
+      httpStatus: response.status,
+      error: text.slice(0, 200),
+    });
     throw new Error(`Gemini cover ${response.status}: ${text.slice(0, 200)}`);
   }
 
@@ -302,13 +364,32 @@ Hard rule: if the image is an app screenshot, an advertisement, a branded produc
       content?: { parts?: Array<{ text?: string; thought?: boolean }> };
       finishReason?: string;
     }>;
-    usageMetadata?: { totalTokenCount?: number };
+    usageMetadata?: {
+      totalTokenCount?: number;
+      promptTokenCount?: number;
+      candidatesTokenCount?: number;
+      thoughtsTokenCount?: number;
+    };
   };
   const raw = (json.candidates?.[0]?.content?.parts ?? [])
     .filter((part) => part.thought !== true)
     .map((part) => part.text)
     .filter(Boolean)
     .join("");
+
+  emitGeneration(options.onGeneration, {
+    model,
+    input: observedInput,
+    output: raw,
+    inputTokens: json.usageMetadata?.promptTokenCount,
+    outputTokens:
+      json.usageMetadata?.candidatesTokenCount === undefined
+        ? undefined
+        : json.usageMetadata.candidatesTokenCount + (json.usageMetadata.thoughtsTokenCount ?? 0),
+    latencySeconds: elapsed(),
+    httpStatus: response.status,
+    error: null,
+  });
 
   let parsed: CoverVerdict;
   try {
@@ -348,6 +429,7 @@ export async function pickCover(input: {
   apiKey: string;
   model?: string;
   maxCandidates?: number;
+  onGeneration?: (candidate: CoverCandidate, generation: CoverGeneration) => void;
   onScored?: (candidate: CoverCandidate, verdict: CoverVerdict) => void;
 }): Promise<ResolvedCover> {
   const limit = input.maxCandidates ?? 4;
@@ -369,6 +451,9 @@ export async function pickCover(input: {
       const verdict = await scoreCoverCandidate(candidate, input.context, {
         apiKey: input.apiKey,
         model: input.model,
+        onGeneration: input.onGeneration
+          ? (generation) => input.onGeneration?.(candidate, generation)
+          : undefined,
       });
       input.onScored?.(candidate, verdict);
       scored.push({ ...candidate, ...verdict });

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, FileText, Search, User } from "lucide-react";
+import posthog from "posthog-js";
 import { VerifiedBadge } from "@/components/ui/verified-badge";
 import { cn, initials } from "@/lib/utils";
 
@@ -91,6 +92,12 @@ export function SearchDialog({
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const term = trimmed.slice(0, 80);
+    posthog.capture("search_submitted", {
+      query_length: term.length,
+      live_match_count: liveResults
+        ? liveResults.creators.length + liveResults.articles.length + liveResults.resources.length
+        : 0,
+    });
     onClose();
     router.push(term ? `/library?q=${encodeURIComponent(term)}` : "/library");
   }

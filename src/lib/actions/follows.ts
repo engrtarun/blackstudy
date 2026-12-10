@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { notifications, userFollows, users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { captureServerEvent } from "@/lib/posthog-server";
 import { assertSameOrigin, getClientIp, rateLimit } from "@/lib/security";
 import { followTargetSchema } from "@/lib/validation/articles";
 
@@ -86,6 +87,14 @@ export async function toggleFollowUser(targetUserId: string): Promise<{
 
   revalidatePath(`/u/${target.username}`);
   revalidatePath(`/u/${user.username}`);
+
+  if (following) {
+    await captureServerEvent({
+      distinctId: user.id,
+      event: "creator_followed",
+      properties: { creator_id: target.id },
+    });
+  }
 
   return {
     ok: true,

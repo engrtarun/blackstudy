@@ -14,6 +14,8 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { gmailCanonicalLocal } from "@/lib/gmail";
+import { captureServerEvent } from "@/lib/posthog-server";
+import { postHogLog } from "@/lib/posthog-logs";
 import {
   assertSameOrigin,
   getClientIp,
@@ -392,6 +394,11 @@ export async function verifySignupOtp(
     .catch(() => undefined);
   await clearSignupChallengeCookie();
   await createUserSession(userId, "signup");
+  await captureServerEvent({
+    distinctId: userId,
+    event: "user_signed_up",
+    properties: { method: "password", signup_channel: challenge.phone ? "phone" : "gmail" },
+  });
   const destination = sanitizeNextPath(challenge.nextPath ?? undefined, "/write");
   revalidatePath("/", "layout");
   redirect(destination);
@@ -642,6 +649,12 @@ export async function loginUser(
   }
 
   await createUserSession(user.id, "password");
+  postHogLog("info", "password login succeeded", { method: "password" });
+  await captureServerEvent({
+    distinctId: user.id,
+    event: "user_logged_in",
+    properties: { method: "password" },
+  });
   const destination = sanitizeNextPath(next, "/articles");
   revalidatePath("/", "layout");
   redirect(destination);
