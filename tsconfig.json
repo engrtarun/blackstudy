@@ -32,6 +32,9 @@
   ],
   "exclude": [
     "node_modules",
+    // Sibling repositories mounted as git submodules. They are snapshots we
+    // do not build, lint or type-check; each has its own tsconfig.
+    "related",
     ".next/types",
     ".next/dev/types",
     ".next/cache",

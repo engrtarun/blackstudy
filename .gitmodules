@@ -1,0 +1,18 @@
+[submodule "related/blackstudy-articles"]
+	path = related/blackstudy-articles
+	url = https://github.com/blackstudy/blackstudy-articles.git
+[submodule "related/blackstudy-pdfs"]
+	path = related/blackstudy-pdfs
+	url = https://github.com/blackstudy/blackstudy-pdfs.git
+[submodule "related/blackstudy-resources"]
+	path = related/blackstudy-resources
+	url = https://github.com/blackstudy/blackstudy-resources.git
+[submodule "related/blackstudy-diary"]
+	path = related/blackstudy-diary
+	url = https://github.com/blackstudy/blackstudy-diary.git
+[submodule "related/blackstudy-ebooksHUB"]
+	path = related/blackstudy-ebooksHUB
+	url = https://github.com/blackstudy/blackstudy-ebooksHUB.git
+[submodule "related/blackstudy-ebooks"]
+	path = related/blackstudy-ebooks
+	url = https://github.com/blackstudy/blackstudy-ebooks.git
