@@ -1,7 +1,7 @@
 # Personal Diary + MCP Controls — Product Plan
 
 Date: 2026-12-09  
-Status: Proposed product and implementation plan  
+Status: Proposed product and implementation plan — core shipped 2026-12-10 (`/diary`, `/diary/new`, `/diary/[id]`, `/diary/export`, `/diary/print`, `/settings/ai-access`, Creator MCP diary tools). Added since: `/diary/calendar` month view, the per-page `friends` visibility tier (`migrations/0031_diary_page_visibility.sql`), and tests — `tests/unit/diary-*.test.ts` plus `tests/e2e/diary-privacy.spec.ts`, with `bun run test:unit` in CI.  
 Scope: Private diary inside BlackStudy, connected carefully to the existing article editor and Creator MCP
 
 ## 1. Product decision

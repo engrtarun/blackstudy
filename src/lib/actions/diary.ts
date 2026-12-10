@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { creatorMcpAudit, diaryAiSharing, diaryBookSettings, diaryEntries, sharedDiaryBooks, sharedDiaryEntries, users } from "@/db/schema";
 import { parseDiaryMediaLinks } from "@/lib/diary-media";
+import { normalizeDiaryVisibility } from "@/lib/diary-visibility";
 import { getCurrentUser } from "@/lib/auth";
 import { assertSameOrigin } from "@/lib/security";
 import { bytesToBase64, detectImageMime } from "@/lib/media-storage";
@@ -84,16 +85,17 @@ export async function saveDiaryEntry(formData: FormData) {
   const mood = ["great", "good", "okay", "low", "tough"].includes(moodValue) ? moodValue : null;
   const tags = String(formData.get("tags") ?? "").split(",").map((tag) => tag.trim().slice(0, 32)).filter(Boolean).slice(0, 8);
   const mediaLinks = parseDiaryMediaLinks(String(formData.get("mediaLinks") ?? ""));
+  const visibility = normalizeDiaryVisibility(formData.get("visibility"));
   if (!body || body.length > 20000) redirect("/diary/new?error=body");
 
   const db = await getDb();
   const now = new Date().toISOString();
   if (id) {
-    await db.update(diaryEntries).set({ title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks), updatedAt: now })
+    await db.update(diaryEntries).set({ title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks), visibility, updatedAt: now })
       .where(and(eq(diaryEntries.id, id), eq(diaryEntries.userId, user.id)));
   } else {
     await db.insert(diaryEntries).values({
-      id: crypto.randomUUID(), userId: user.id, title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks),
+      id: crypto.randomUUID(), userId: user.id, title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks), visibility,
       entryDate: now, createdAt: now, updatedAt: now,
     });
   }

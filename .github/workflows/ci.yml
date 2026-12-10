@@ -37,6 +37,9 @@ jobs:
       - name: Type check
         run: bun run typecheck
 
+      - name: Unit tests
+        run: bun run test:unit
+
       - name: Static security scan
         run: bun run security:scan
 

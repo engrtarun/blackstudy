@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq, like, or } from "drizzle-orm";
-import { BookOpen, Flame, Plus, Search, ShieldCheck, Users } from "lucide-react";
+import { BookOpen, CalendarDays, Flame, Plus, Search, ShieldCheck, Users } from "lucide-react";
 import { getDb } from "@/db";
 import { diaryBookSettings, diaryEntries, sharedDiaryBooks, users } from "@/db/schema";
+import { countFriendDiaryPages } from "@/db/diary-friend-queries";
 import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { inviteToSharedDiary, respondToSharedDiaryInvite, revokeSharedDiary, saveDiaryBook } from "@/lib/actions/diary";
@@ -39,6 +40,7 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
     .where(eq(diaryEntries.userId, user.id)).orderBy(desc(diaryEntries.entryDate)).limit(10_000);
   const pageNumbers = new Map(allPages.map((page, index) => [page.id, allPages.length - index]));
   const streak = getDiaryStreak(allPages.map((page) => page.entryDate));
+  const friendsPageCount = await countFriendDiaryPages(user.id);
   const shown = entries;
   const shareNotice: Record<string, string> = {
     sent: "Invite sent. Your friend must accept before seeing or writing pages.",
@@ -99,7 +101,7 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
         </form>
       </div>
     </section>
-    <div className="mt-6 flex items-center gap-2 rounded-md border border-line bg-card px-3 py-2 text-xs text-muted"><ShieldCheck className="size-4 text-lime"/>Private to your account · Diary text is not sent to AI by this page.</div>
+    <div className="mt-6 flex flex-wrap items-center gap-2 rounded-md border border-line bg-card px-3 py-2 text-xs text-muted"><ShieldCheck className="size-4 text-lime"/>Private to your account{friendsPageCount > 0 ? <> · <span className="text-lime">{friendsPageCount} page{friendsPageCount === 1 ? "" : "s"}</span> shared with friends</> : null} · Diary text is not sent to AI by this page.</div>
     <form className="mt-6 flex gap-2" action="/diary"><label className="flex min-h-11 flex-1 items-center gap-2 rounded-sm border border-line bg-forest px-3"><Search className="size-4 text-muted"/><input name="q" defaultValue={q} placeholder="Search your pages" className="w-full bg-transparent text-sm text-paper outline-none"/></label><button className="rounded-sm border border-line px-4 text-sm text-paper">Search</button></form>
     <section aria-label="Pages in your diary" className="mt-8 overflow-hidden rounded-xl border border-line bg-card">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line bg-forest/60 px-5 py-4 md:px-6">
@@ -108,8 +110,8 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
       </div>
       <div className="divide-y divide-line px-5 md:px-6">
       {shown.length ? shown.map((entry, index) => <article key={entry.id} className="py-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-mono text-xs text-lime">Page {pageNumbers.get(entry.id) ?? shown.length - index} · {dateLabel(entry.entryDate)}</p><Link href={`/diary/${entry.id}`} className="text-xs text-muted underline underline-offset-4">Open page</Link></div>
-        <h2 className="mt-2 font-serif text-2xl text-paper">{entry.title || "Untitled page"}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-mono text-xs text-lime">Page {pageNumbers.get(entry.id) ?? shown.length - index} · {dateLabel(entry.entryDate)}</p><span className="flex items-center gap-3"><Link href={`/diary/${entry.id}`} className="text-xs text-muted underline underline-offset-4">Open page</Link></span></div>
+        <h2 className="mt-2 font-serif text-2xl text-paper">{entry.title || "Untitled page"}{entry.visibility === "friends" ? <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-lime/40 bg-lime/10 px-2 py-0.5 align-middle font-sans text-[11px] font-medium text-lime"><Users className="size-3" aria-hidden/>Friends</span> : null}</h2>
         <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-muted">{entry.body.slice(0, 320)}{entry.body.length > 320 ? "…" : ""}</p>
         <div className="mt-3 flex flex-wrap gap-2">{entry.mood && <span className="rounded-full border border-line px-2.5 py-1 text-xs text-muted">Mood: {entry.mood}</span>}{JSON.parse(entry.tags || "[]").map((tag: string) => <span key={tag} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted">#{tag}</span>)}</div>
       </article>) : <p className="py-12 text-center text-sm text-muted">{query ? "No pages match that search." : "Your diary is ready when you are."}</p>}
@@ -129,6 +131,6 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
         <div className="border-t border-line p-5 md:border-l md:border-t-0"><h3 className="text-sm font-semibold text-paper">Started by you</h3>{sharedByMe.length ? <ul className="mt-3 space-y-3">{sharedByMe.map((item) => <li key={item.id} className="rounded-lg border border-line p-3"><p className="font-serif text-lg text-paper">{item.title}</p><p className="text-xs text-muted">With @{item.username} · {item.status}</p>{item.status === "accepted" && <Link href={`/diary/shared/${item.id}`} className="mt-3 inline-block text-xs text-lime underline underline-offset-4">Open shared diary →</Link>}{["accepted","pending"].includes(item.status) && <form action={revokeSharedDiary} className="mt-3"><input type="hidden" name="id" value={item.id}/><button className="text-xs text-muted underline underline-offset-4">Revoke access</button></form>}</li>)}</ul> : <p className="mt-2 text-xs text-muted">You haven’t invited anyone yet.</p>}</div>
       </div>
     </section>
-    <div className="mt-6 flex flex-wrap items-center gap-4 text-sm"><Link href="/diary/export" className="text-muted underline underline-offset-4">Export JSON</Link><Link href="/diary/export?format=md" className="text-muted underline underline-offset-4">Export Markdown</Link><Link href="/diary/print" className="text-muted underline underline-offset-4">Print / Save as PDF</Link><Link href="/settings/ai-access" className="text-muted underline underline-offset-4">AI and MCP access</Link></div>
+    <div className="mt-6 flex flex-wrap items-center gap-4 text-sm"><Link href="/diary/calendar" className="inline-flex items-center gap-1.5 text-muted underline underline-offset-4"><CalendarDays className="size-4" aria-hidden/>Calendar</Link><Link href="/diary/export" className="text-muted underline underline-offset-4">Export JSON</Link><Link href="/diary/export?format=md" className="text-muted underline underline-offset-4">Export Markdown</Link><Link href="/diary/print" className="text-muted underline underline-offset-4">Print / Save as PDF</Link><Link href="/settings/ai-access" className="text-muted underline underline-offset-4">AI and MCP access</Link></div>
   </main>;
 }

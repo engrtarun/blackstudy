@@ -17,6 +17,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { breadcrumbJsonLd, jsonLdGraph, profilePageJsonLd } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { getDiaryStreak } from "@/lib/diary-streak";
+import { getFriendDiaryPages } from "@/db/diary-friend-queries";
 import type {
   CreatorSocialItem,
   CreatorTopic,
@@ -179,6 +180,9 @@ export default async function PublicProfilePage({
   }
 
   const rawTab = typeof sp.tab === "string" ? sp.tab : "articles";
+  // Friends-tier diary pages: fetched only for a signed-in mutual follower of
+  // a non-owner profile. Empty for everyone else, so the tab never renders.
+  const friendDiaryPages = isOwner ? [] : await getFriendDiaryPages(profile.id, viewer?.id);
   const initialTab: ProfileTabKey =
     rawTab === "collab" ||
     rawTab === "reposts" ||
@@ -187,6 +191,7 @@ export default async function PublicProfilePage({
     rawTab === "alerts" ||
     rawTab === "about" ||
     rawTab === "mentions" ||
+    (rawTab === "friends" && friendDiaryPages.length > 0) ||
     (rawTab === "saves" && isOwner)
       ? rawTab
       : "articles";
@@ -250,6 +255,7 @@ export default async function PublicProfilePage({
         comments={profile.comments}
         reviews={profile.reviews}
         mentions={profile.mentions}
+        friendDiaryPages={friendDiaryPages}
         ownerStudio={ownerStudio}
         initialTab={initialTab}
         initialEditSection={initialEditSection}
