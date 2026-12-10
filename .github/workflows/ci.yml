@@ -53,7 +53,10 @@ jobs:
 
   e2e:
     name: e2e
-    runs-on: ubuntu-latest
+    # Pinned: `ubuntu-latest` moved to 26.04, where `playwright install
+    # --with-deps` dies on removed font packages (fonts-freefont-ttf,
+    # fonts-unifont, …) before a single test runs. 24.04 still has them.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: verify
     steps:
