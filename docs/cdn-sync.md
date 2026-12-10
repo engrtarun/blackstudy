@@ -344,7 +344,7 @@ migration.
 
 R2 remains the answer for anything that outgrows the 1 MiB stage or must
 never be public (10 GB free, zero egress) — deferred until a file actually
-needs it, per section 11.
+needs it, per section 12.
 
 ## 8. Articles have their own lane and repo
 
@@ -385,7 +385,51 @@ manifest lane has). URLs: `github.com/blackstudy/blackstudy-articles` for
 browsing, `cdn.jsdelivr.net/gh/blackstudy/blackstudy-articles@main/<slug>.md`
 if a raw copy is ever needed.
 
-## 9. Secrets
+## 9. Ebooks are built ahead of the feature
+
+The ebooks feature has not shipped — there is no `ebooks` table in D1 — but
+the lane exists today so the first published ebook needs no new script, no
+new workflow step and no new repo. This is the articles experience applied
+in advance: every lesson from section 8 (published-only, filename-safe
+slugs, orphan deletion, row-derived timestamps, generated README index,
+purely additive) is already encoded in `bun run sync:ebooks`
+(`scripts/archive-ebooks.mjs`), mirroring to `blackstudy-ebooksHUB`.
+
+**What one file will look like:** `<slug>.md` — YAML frontmatter (id, title,
+slug, url back to the live page, author + username, summary, tags,
+`createdAt` / `publishedAt` / `updatedAt`) plus the markdown body exactly as
+published.
+
+**Rules (same six as section 8, plus one budget rule):**
+
+1. **Published and free only** — `WHERE status = 'published' AND access =
+   'free'`. Drafts and scheduled rows never leave D1, and the paid filter is
+   a budget rule, not a style rule: BlackStudy ships on a ₹0 budget, so no
+   paid content may ever land in a public repository. The export selects it
+   out rather than trusting a later filter.
+2. **Filename-safe slugs** — `^[a-z0-9][a-z0-9-]*$` or abort.
+3. **Orphan deletion** — unpublishing removes the file on the next run.
+4. **Idempotent** — timestamps from the row, never the clock; no engagement
+   counters in the SELECT.
+5. **Generated README index** between `BEGIN:INDEX` / `END:INDEX` markers.
+6. **Purely additive** — a failed push costs archive freshness only.
+7. **Size ceilings** — GitHub blocks files over 100 MiB (warns at 50 MiB);
+   jsDelivr serves GitHub files only up to 20 MB. Keep markdown far below
+   that; a rendered binary (EPUB/PDF) belongs in `blackstudy-pdfs` or a
+   GitHub Release, never here.
+
+**The missing-table guard:** before anything else the script reads
+`sqlite_master` for `ebooks`. Absent → print
+`ebooks table not in this database yet` and exit 0. A scheduled workflow
+that fails every six hours for a feature nobody built would train everyone
+to ignore red runs; green-with-a-note is the honest state.
+
+`--check` behaves like the other lanes. URLs:
+`github.com/blackstudy/blackstudy-ebooksHUB` for browsing; no jsDelivr URL
+yet — nothing serves this repo, and when something does, purge it the way
+`purgeChanged` does for articles.
+
+## 10. Secrets
 
 - **Local runs:** none new. Reads use the existing `wrangler d1 execute
   --remote` (OAuth); push uses the SSH key already on the machine.
@@ -401,7 +445,7 @@ if a raw copy is ever needed.
   dispatch the workflow. Never in chat, never in git, never in a workflow
   file.
 
-## 10. Failure modes
+## 11. Failure modes
 
 | Failure | Result | Recovered by |
 |---|---|---|
@@ -411,7 +455,7 @@ if a raw copy is ever needed.
 | Hand-edit on github.com | Next export overwrites it | Drift check flags it first |
 | jsDelivr slow to reflect `@main` | Up to 12 h stale | Section 6 pointer removes this entirely |
 
-## 11. Rollout
+## 12. Rollout
 
 1. ✅ Export script + `bun run sync:cdn` (manual)
 2. ✅ Scheduled sync in GitHub Actions (`.github/workflows/sync-cdn.yml`)

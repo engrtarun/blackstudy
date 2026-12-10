@@ -85,6 +85,14 @@ jobs:
       - name: Clone the articles repo
         run: git clone git@github.com:blackstudy/blackstudy-articles.git ../blackstudy-cdn/blackstudy-articles
 
+      # Fourth repo: archive-ebooks.mjs mirrors published ebooks here. The
+      # ebooks feature has not shipped, so the script exits 0 today; the clone
+      # and the step exist so the first published ebook needs no workflow
+      # edit. Path must match the script's default:
+      # resolve(root, "../blackstudy-cdn/blackstudy-ebooksHUB").
+      - name: Clone the ebooks repo
+        run: git clone git@github.com:blackstudy/blackstudy-ebooksHUB.git ../blackstudy-cdn/blackstudy-ebooksHUB
+
       # The commit identity is set per-repo on the maintainer's machine; the
       # runner has no git identity at all, and the sync's commit must read
       # "Black Study" — never the account that happens to own this repo.
@@ -117,3 +125,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun run sync:articles
+
+      # Section 9 lane: published ebooks mirrored to blackstudy-ebooksHUB.
+      # The ebooks feature has not shipped, so this prints "not in this
+      # database yet" and exits 0 today - green for a lane that does not run
+      # yet, no workflow edit needed when the first ebook publishes.
+      - name: Sync ebooks
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun run sync:ebooks
