@@ -123,6 +123,7 @@ export async function POST(request: Request) {
     instructions: `${INSTRUCTIONS} ${DIARY_INSTRUCTIONS}`,
     extraCorsHeaders: { "access-control-allow-headers": creatorCors()["access-control-allow-headers"]! },
     cacheScope: "private",
+    distinctId: actor.userId,
     listTools: () => allTools,
     resources: {
       list: () => [paperViewerResource(), paperViewerChatGptResource()],

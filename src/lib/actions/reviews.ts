@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { resources, reviews } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { captureServerEvent } from "@/lib/posthog-server";
 import {
   assertSameOrigin,
   getClientIp,
@@ -92,6 +93,12 @@ export async function submitReview(
   revalidatePath("/reviews");
   revalidatePath("/");
   if (slug) revalidatePath(`/library/${slug}`);
+
+  await captureServerEvent({
+    distinctId: user.id,
+    event: "review_submitted",
+    properties: { rating: input.rating, resource_slug: slug, has_resource: Boolean(slug) },
+  });
 
   return {
     status: "success",

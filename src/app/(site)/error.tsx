@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { Home } from "lucide-react";
+import posthog from "posthog-js";
 import { ErrorRobotScreen } from "@/components/error-robot-scene";
 import { Button, buttonStyles } from "@/components/ui/button";
 
@@ -16,6 +17,8 @@ export default function SiteError({
   useEffect(() => {
     // Log the digest only. Error messages can contain query text or paths.
     console.error("Page error", error.digest ?? "no-digest");
+    // Error boundaries swallow the error before autocapture sees it, so report it here.
+    posthog.captureException(error);
   }, [error]);
 
   return (

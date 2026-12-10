@@ -5,6 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import { articles, comments, contentReports, resources, reviews } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { captureServerEvent } from "@/lib/posthog-server";
 import {
   assertSameOrigin,
   getAdminSession,
@@ -194,6 +195,12 @@ export async function postCommentOrReply(
     targetType: input.targetType,
     targetId: input.targetId,
     pathname: input.pathname,
+  });
+
+  await captureServerEvent({
+    distinctId: user.id,
+    event: "comment_posted",
+    properties: { target_type: input.targetType, is_reply: Boolean(input.parentId) },
   });
 
   return { status: "success", message: "Reply posted." };

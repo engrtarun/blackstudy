@@ -8,6 +8,7 @@ import { articles } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { persistArticle } from "@/lib/article-service";
 import { queueIndexNow } from "@/lib/indexnow";
+import { captureServerEvent } from "@/lib/posthog-server";
 import { assertSameOrigin, getClientIp, looksAutomated } from "@/lib/security";
 import { fieldErrors, type ActionState } from "@/lib/validation";
 import { articleDeleteSchema, articleSubmissionSchema } from "@/lib/validation/articles";
@@ -44,6 +45,17 @@ export async function saveArticle(
   if (!result.ok) {
     return { status: "error", message: result.message, ...(result.errors ? { errors: result.errors } : {}) };
   }
+
+  await captureServerEvent({
+    distinctId: user.id,
+    event: "article_saved",
+    properties: {
+      intent: input.intent,
+      status: result.status,
+      needs_review: result.needsReview,
+      article_slug: result.slug,
+    },
+  });
 
   redirect(result.url);
 }

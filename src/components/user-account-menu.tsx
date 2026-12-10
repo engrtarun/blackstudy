@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import posthog from "posthog-js";
 import { LogIn, LogOut, PenSquare, UserPlus } from "lucide-react";
 import { logoutUser } from "@/lib/actions/user-auth";
 import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
@@ -16,6 +17,24 @@ type AuthSummary = {
   avatarUrlSecondary: string | null;
   unreadNotifications?: number;
 };
+
+/**
+ * Keep PostHog's identity in step with the signed-in BlackStudy account. The
+ * database user id is the distinct id; name and username are person properties.
+ * posthog-js persists identity, so identify only runs when the id changes and
+ * reset only runs when an identified visitor has signed out.
+ */
+function syncPostHogIdentity(user: AuthSummary | null) {
+  if (!posthog.__loaded) return;
+  if (user?.id) {
+    if (posthog.get_distinct_id() === user.id) return;
+    // Switching straight between accounts must not merge the two people.
+    if (posthog.get_property("$user_state") === "identified") posthog.reset();
+    posthog.identify(user.id, { name: user.name, username: user.username });
+  } else if (posthog.get_property("$user_state") === "identified") {
+    posthog.reset();
+  }
+}
 
 export function useAuthUser() {
   const pathname = usePathname();
@@ -32,6 +51,7 @@ export function useAuthUser() {
         )
         .then((data) => {
           if (active) setUser(data.user ?? null);
+          if (active) syncPostHogIdentity(data.user ?? null);
         })
         .catch(() => {
           if (active) setUser(null);

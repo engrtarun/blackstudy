@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Download, ExternalLink, Loader2 } from "lucide-react";
+import posthog from "posthog-js";
 import { buttonStyles } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -96,6 +97,7 @@ export function DownloadButton({
     busy.current = true;
     setPhase("preparing");
     clearTimers();
+    posthog.capture("video_download_started", { download_path: href });
 
     const frame = document.createElement("iframe");
     frame.hidden = true;

@@ -9,6 +9,7 @@ import {
   resolveGoogleCallbackUrl,
   sanitizeGooglePicture,
 } from "@/lib/google-oauth";
+import { captureServerEvent } from "@/lib/posthog-server";
 import { safeEqual } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
@@ -168,6 +169,11 @@ export async function GET(request: Request) {
   } catch {
     return loginErrorRedirect(url.origin, "google_failed", saved.nextPath, saved.allowAccountSwitch);
   }
+  await captureServerEvent({
+    distinctId: result.userId,
+    event: "user_logged_in",
+    properties: { method: "google" },
+  });
   const destination = sanitizeNextPath(saved.nextPath, "/write");
   // A Google-only account has no password to fall back on. Send it to the gate
   // before the requested page so losing Google access never locks it out.

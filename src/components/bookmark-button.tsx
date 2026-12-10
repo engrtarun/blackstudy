@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Bookmark, BookmarkCheck } from "lucide-react";
+import posthog from "posthog-js";
 import { cn } from "@/lib/utils";
 import { isBookmarked, subscribeToShelf, toggleBookmark, type SavedResource } from "@/lib/shelf";
 
@@ -30,7 +31,15 @@ export function BookmarkButton({
   // toggleBookmark writes localStorage and dispatches the shelf event, which
   // the subscription above turns into a re-read; no local state needed.
   function onClick() {
-    toggleBookmark(resource);
+    const added = toggleBookmark(resource);
+    if (added) {
+      posthog.capture("resource_bookmarked", {
+        resource_slug: resource.slug,
+        resource_kind: resource.kind,
+        subject_code: resource.subjectCode,
+        semester: resource.semester,
+      });
+    }
   }
 
   return (
