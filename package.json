@@ -27,7 +27,8 @@
     "security:verify": "bun run security:scan && bun run security:audit",
     "verify": "bun run lint && bun run typecheck && bun run security:verify && bun run build",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:unit": "bun test tests/unit"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",

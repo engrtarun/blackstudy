@@ -1003,12 +1003,16 @@ export const diaryEntries = sqliteTable(
     tags: text("tags").notNull().default("[]"),
     mediaLinks: text("media_links").notNull().default("[]"),
     entryDate: text("entry_date").notNull(),
+    // Per-page audience: "private" (default, owner only) or "friends"
+    // (mutual followers only, opt-in). Anything else is never written.
+    visibility: text("visibility").notNull().default("private"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [
     index("diary_entries_user_date_idx").on(table.userId, table.entryDate),
     index("diary_entries_user_updated_idx").on(table.userId, table.updatedAt),
+    index("diary_entries_visibility_idx").on(table.userId, table.visibility, table.entryDate),
   ],
 );
 

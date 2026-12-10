@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   if (!user) return new Response("Unauthorized", { status: 401, headers: { "Cache-Control": "no-store" } });
   const db = await getDb();
   const [entries, bookRows] = await Promise.all([
-    db.select({ title: diaryEntries.title, body: diaryEntries.body, mood: diaryEntries.mood, tags: diaryEntries.tags, mediaLinks: diaryEntries.mediaLinks, entryDate: diaryEntries.entryDate })
+    db.select({ title: diaryEntries.title, body: diaryEntries.body, mood: diaryEntries.mood, tags: diaryEntries.tags, mediaLinks: diaryEntries.mediaLinks, entryDate: diaryEntries.entryDate, visibility: diaryEntries.visibility })
       .from(diaryEntries).where(eq(diaryEntries.userId, user.id)).orderBy(desc(diaryEntries.entryDate)),
     db.select({ title: diaryBookSettings.title }).from(diaryBookSettings).where(eq(diaryBookSettings.userId, user.id)).limit(1),
   ]);
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       let tags: string[] = [];
       try { tags = JSON.parse(entry.tags); } catch { /* Ignore malformed legacy tag data. */ }
       const media = parseDiaryMediaLinks(entry.mediaLinks);
-      return `# ${entry.title || "Untitled page"}\n\n_${entry.entryDate}${entry.mood ? ` · Mood: ${entry.mood}` : ""}_${tags.length ? `\n\nTags: ${tags.map((tag) => `#${tag}`).join(" ")}` : ""}\n\n${entry.body}${media.length ? `\n\nMedia links:\n${media.map((url) => `- ${url}`).join("\n")}` : ""}`;
+      return `# ${entry.title || "Untitled page"}\n\n_${entry.entryDate}${entry.mood ? ` · Mood: ${entry.mood}` : ""}${entry.visibility === "friends" ? " · Shared with friends" : ""}_${tags.length ? `\n\nTags: ${tags.map((tag) => `#${tag}`).join(" ")}` : ""}\n\n${entry.body}${media.length ? `\n\nMedia links:\n${media.map((url) => `- ${url}`).join("\n")}` : ""}`;
     })].join("\n\n---\n\n");
     return new Response(markdown, { headers: { "Content-Type": "text/markdown; charset=utf-8", "Cache-Control": "private, no-store", "Content-Disposition": 'attachment; filename="blackstudy-diary.md"' } });
   }

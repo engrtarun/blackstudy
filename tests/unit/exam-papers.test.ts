@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { examDocuments } from "../../src/data/exams";
 import { EXAM_PAPER_TEXT } from "../../src/data/exam-paper-text";
 import {
@@ -30,12 +30,38 @@ describe("DBMS exam documents", () => {
     expect(EXAM_PAPER_TEXT["bca-iii-dbms-2026-answer-key"]).toContain("MODEL ANSWER KEY");
   });
 
-  test("files on disk match the recorded size and sha256", () => {
-    for (const document of dbmsExamDocuments) {
-      const file = readFileSync(new URL(`../../public${document.href}`, import.meta.url));
+  test("no PDF lives in public/ — the archive is the single copy", () => {
+    // The site is a gateway, not a second storage: every pinned document is
+    // served from blackstudy-pdfs through readArchivedExamPdf(). A PDF back
+    // in public/ would silently recreate the duplication this replaced.
+    for (const document of examDocuments) {
+      expect(document.archivePath).toMatch(/^[a-z0-9][a-z0-9/_-]*\.pdf$/);
+      expect(document.archivePath.startsWith("exams/") || document.archivePath.startsWith("subjects/")).toBe(true);
+      expect(document.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(document.bytes).toBeGreaterThan(0);
+      const onDisk = new URL(`../../public${document.href}`, import.meta.url);
+      expect(() => readFileSync(onDisk)).toThrow();
+    }
+  });
+
+  test("archive copies on disk match the recorded size and sha256", () => {
+    // Verifies the blackstudy-pdfs clone when it sits beside this repo (the
+    // local layout). CI has no clone, so the byte check there happens in the
+    // e2e suite against the live gateway instead of against a file path.
+    const clone = new URL("../../blackstudy-cdn/blackstudy-pdfs/", import.meta.url);
+    let checked = 0;
+    for (const document of examDocuments) {
+      let file: Buffer;
+      try {
+        file = readFileSync(new URL(document.archivePath, clone));
+      } catch {
+        continue;
+      }
       expect(file.byteLength).toBe(document.bytes);
       expect(createHash("sha256").update(file).digest("hex")).toBe(document.sha256);
+      checked += 1;
     }
+    if (existsSync(clone)) expect(checked).toBe(examDocuments.length);
   });
 
   test("every page has a PNG and JPG preview, plus an attachment route", () => {

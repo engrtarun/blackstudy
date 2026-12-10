@@ -1,6 +1,6 @@
 const DIARY_TIME_ZONE = "Asia/Kolkata";
 
-function dayKey(value: Date | string) {
+export function dayKey(value: Date | string) {
   const date = value instanceof Date ? value : new Date(value);
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: DIARY_TIME_ZONE,
@@ -12,7 +12,7 @@ function dayKey(value: Date | string) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
-function offsetDay(key: string, offset: number) {
+export function offsetDay(key: string, offset: number) {
   const date = new Date(`${key}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);

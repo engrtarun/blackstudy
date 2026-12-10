@@ -146,6 +146,7 @@ Then fill `change-review-template.md`. No merge with open Critical/High.
 | SEC-11.11 | High | Password reset is a Gmail OTP: 15-minute hashed code, 5 attempts, one live challenge per email, generic response for unknown addresses, all sessions revoked on success. | `password_reset_challenges`, `src/lib/actions/password-reset.ts`. |
 | SEC-11.12 | High | Diary pages, writes, export, and Creator MCP tools filter by authenticated owner ID; public MCP never exposes diary rows. | `src/lib/actions/diary.ts`, `/diary`, `/diary/export`, `src/lib/mcp/creator-tools.ts`. |
 | SEC-11.13 | High | Diary sharing defaults off, changes only through same-origin owner action, and is checked before every MCP read/write; off-state returns no diary content. | `diary_ai_sharing`, `/settings/ai-access`, Creator MCP diary handlers. |
+| SEC-11.14 | High | Diary pages default to `visibility = 'private'`. A page only widens to `friends` through an explicit owner action, is then readable solely by mutual followers (both follow edges checked per request), and never appears in feeds, sitemap, RSS, public APIs or MCP. The allowlist rejects anything but `private`/`friends`, so a malformed field cannot widen an audience. | `diary_entries.visibility`, `migrations/0031_diary_page_visibility.sql`, `src/lib/diary-visibility.ts`, `src/db/diary-friend-queries.ts`, `src/lib/actions/diary.ts`, `/u/[username]` Friends tab. |
 
 ## 12. Not applicable in v1 (re-check before adding)
 

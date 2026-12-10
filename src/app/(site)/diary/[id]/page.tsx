@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { saveDiaryEntry } from "@/lib/actions/diary";
 import { DeleteDiaryEntryButton } from "@/components/diary/delete-entry-button";
 import { getDiaryStreak } from "@/lib/diary-streak";
+import { DiaryVisibilityField } from "@/components/diary/diary-visibility-field";
 import { DiaryMediaEmbeds } from "@/components/diary/diary-media-embeds";
 import { parseDiaryMediaLinks } from "@/lib/diary-media";
 
@@ -50,7 +51,8 @@ export default async function DiaryEntryPage({ params }: { params: Promise<{ id:
       <label className="block text-sm text-muted">Page <textarea name="body" required defaultValue={entry.body} maxLength={20000} rows={16} className="mt-2 w-full resize-y rounded-sm border border-line bg-forest p-4 leading-7 text-paper"/></label>
       <label className="block text-sm text-muted">Images, video or audio links<textarea name="mediaLinks" defaultValue={mediaLinks.join("\n")} maxLength={16000} rows={3} className="mt-2 w-full resize-y rounded-sm border border-line bg-forest p-3 text-sm text-paper" placeholder="Paste up to 8 HTTPS links, one per line"/><span className="mt-1 block text-xs leading-5 text-muted">Direct media files and YouTube, Vimeo or Spotify links embed. Linked media loads from its host.</span></label>
       <DiaryMediaEmbeds links={mediaLinks}/>
-      <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm text-muted">Mood <select name="mood" defaultValue={entry.mood ?? ""} className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper"><option value="">Skip for now</option>{["great","good","okay","low","tough"].map((m) => <option key={m} value={m}>{m}</option>)}</select></label><label className="block text-sm text-muted">Tags <input name="tags" defaultValue={tags.join(", ")} maxLength={300} className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper"/></label></div>
+      <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm text-muted">Mood <select name="mood" defaultValue={entry.mood ?? ""} className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper"><option value="">Skip for now</option>{["great","good","okay","low","tough"].map((m) => <option key={m} value={m}>{m}</option>)}</select></label><label className="block text-sm text-muted">Tags <input name="tags" defaultValue={tags.join(", ")} maxLength={300} placeholder="study, ideas" className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper"/></label></div>
+      <DiaryVisibilityField value={entry.visibility === "friends" ? "friends" : "private"} />
       <button className="min-h-11 rounded-sm bg-lime px-5 text-sm font-semibold text-ink">Save page</button>
     </form>
     <div className="mt-4 flex flex-wrap items-center gap-3"><DeleteDiaryEntryButton id={entry.id}/></div>

@@ -32,6 +32,7 @@ import type {
   PublicProfileComment,
   PublicProfileReview,
 } from "@/db/article-queries";
+import type { FriendDiaryPage } from "@/db/diary-friend-queries";
 import { deleteUserArticle } from "@/lib/actions/articles";
 import { markNotificationsRead } from "@/lib/actions/follows";
 import { ArticleEditorialCard } from "@/components/article/article-card";
@@ -63,6 +64,15 @@ export type CreatorSocialItem = {
   host: string;
 };
 
+function parseDiaryTags(raw: string): string[] {
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export type ProfileTabKey =
   | "articles"
   | "collab"
@@ -70,6 +80,7 @@ export type ProfileTabKey =
   | "comments"
   | "saves"
   | "mentions"
+  | "friends"
   | "diary"
   | "alerts"
   | "about";
@@ -272,6 +283,7 @@ export function ProfileTabs({
   comments = [],
   reviews = [],
   mentions = [],
+  friendDiaryPages = [],
   ownerStudio,
   activeTab,
   onTabChange,
@@ -294,6 +306,7 @@ export function ProfileTabs({
   comments?: PublicProfileComment[];
   reviews?: PublicProfileReview[];
   mentions?: PublicProfileComment[];
+  friendDiaryPages?: FriendDiaryPage[];
   ownerStudio: OwnerStudioData | null;
   activeTab: ProfileTabKey;
   onTabChange: (tab: ProfileTabKey) => void;
@@ -372,6 +385,12 @@ export function ProfileTabs({
 
   if (mentions.length > 0) {
     tabs.push({ key: "mentions", icon: AtSign, label: "Mentions", count: mentions.length });
+  }
+
+  // Friends diary: never owner-only and never unconditional — the tab only
+  // exists for mutual followers when the owner has shared at least one page.
+  if (!isOwner && friendDiaryPages.length > 0) {
+    tabs.push({ key: "friends", icon: Users, label: "Friends diary", count: friendDiaryPages.length });
   }
 
   const tabGridCols: Record<number, string> = {
@@ -840,6 +859,60 @@ export function ProfileTabs({
               ))}
             </ul>
           </div>
+        </div>
+      ) : null}
+
+      {/* Friends-tier diary — mutual followers only, one page at a time opt-in */}
+      {!isOwner && friendDiaryPages.length > 0 ? (
+        <div
+          id="panel-friends"
+          role="tabpanel"
+          aria-labelledby="tab-friends"
+          hidden={activeTab !== "friends"}
+          className="space-y-5 pt-6"
+        >
+          <div className="space-y-1.5">
+            <p className="eyebrow inline-flex items-center gap-1.5">
+              <Users className="size-3.5 text-lime" aria-hidden />
+              Shared with friends
+            </p>
+            <h2 className="font-serif text-2xl text-paper">
+              {profileName} shared {friendDiaryPages.length} page
+              {friendDiaryPages.length === 1 ? "" : "s"}
+            </h2>
+            <p className="max-w-2xl text-sm leading-6 text-muted">
+              Pages they chose to open to people they follow who also follow them back. Every
+              other page in their diary stays private.
+            </p>
+          </div>
+          <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
+            {friendDiaryPages.map((page) => (
+              <li key={page.id} className="p-4 sm:p-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-mono text-[11px] text-lime">{formatDate(page.entryDate)}</p>
+                  {page.mood ? (
+                    <span className="rounded-full border border-line px-2 py-0.5 text-[11px] capitalize text-muted">
+                      {page.mood}
+                    </span>
+                  ) : null}
+                  {parseDiaryTags(page.tags).slice(0, 8).map((tag) => (
+                    <span
+                      key={`${page.id}-${tag}`}
+                      className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"
+                    >
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+                <h3 className="mt-1.5 font-serif text-xl text-paper">
+                  {page.title || "Untitled page"}
+                </h3>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-paper/90">
+                  {page.body}
+                </p>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

@@ -17,6 +17,7 @@ import type {
   PublicProfileComment,
   PublicProfileReview,
 } from "@/db/article-queries";
+import type { FriendDiaryPage } from "@/db/diary-friend-queries";
 import { FollowButton } from "@/components/profile/follow-button";
 import { ProfileEditorDialog } from "@/components/profile/profile-editor-dialog";
 import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
@@ -62,6 +63,7 @@ export function CreatorProfileShell({
   comments = [],
   reviews = [],
   mentions = [],
+  friendDiaryPages = [],
   ownerStudio,
   initialTab,
   initialEditSection,
@@ -95,6 +97,7 @@ export function CreatorProfileShell({
   comments?: PublicProfileComment[];
   reviews?: PublicProfileReview[];
   mentions?: PublicProfileComment[];
+  friendDiaryPages?: FriendDiaryPage[];
   ownerStudio: OwnerStudioData | null;
   initialTab: ProfileTabKey;
   initialEditSection: "profile" | "account" | null;
@@ -108,7 +111,8 @@ export function CreatorProfileShell({
     (!ownerTabs &&
       (initialTab === "diary" || initialTab === "alerts" || initialTab === "saves")) ||
     (initialTab === "collab" && collabArticles.length === 0) ||
-    (initialTab === "mentions" && mentions.length === 0)
+    (initialTab === "mentions" && mentions.length === 0) ||
+    (initialTab === "friends" && friendDiaryPages.length === 0)
       ? "articles"
       : initialTab;
   // Owner sees Saves where visitors see Comments (Instagram's private
@@ -441,6 +445,7 @@ export function CreatorProfileShell({
           comments={comments}
           reviews={reviews}
           mentions={mentions}
+          friendDiaryPages={friendDiaryPages}
           ownerStudio={ownerStudio}
           activeTab={activeTab}
           onTabChange={selectTab}

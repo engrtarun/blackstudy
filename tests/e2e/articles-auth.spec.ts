@@ -1,10 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { pbkdf2Sync, randomBytes, randomUUID } from "node:crypto";
-import { unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
+import { runLocalD1, seedLocalVerifiedUser, sqlLiteral } from "./support/d1";
 
 function crc32(buf: Uint8Array) {
   let c = 0xffffffff;
@@ -45,47 +41,6 @@ function solidPngBase64(width: number, height: number) {
   ]).toString("base64");
 }
 
-function sleepSync(ms: number) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-function runLocalD1(sql: string) {
-  // Passing SQL through `--command` breaks on Windows: `shell: true` lets cmd
-  // parse names like "Tarun Dilwal | AgenticEngr" and the base64 image as
-  // commands. Keep the SQL in a file so the shell only sees a plain path.
-  const file = join(tmpdir(), `blackstudy-e2e-${randomUUID()}.sql`);
-  writeFileSync(file, sql, "utf8");
-  try {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      try {
-        execFileSync(
-          "bunx",
-          ["wrangler", "d1", "execute", "blackstudy", "--local", "--file", file],
-          {
-            shell: process.platform === "win32",
-            stdio: "pipe",
-            // Two Playwright workers seed the same local D1 file. Without a
-            // timeout a SQLite busy wait can block the event loop forever and
-            // the test timeout never fires; bound each attempt and back off.
-            timeout: 120_000,
-            killSignal: "SIGKILL",
-          },
-        );
-        return;
-      } catch (err) {
-        if (attempt === 2) throw err;
-        sleepSync(1_000 * (attempt + 1));
-      }
-    }
-  } finally {
-    try {
-      unlinkSync(file);
-    } catch {
-      // Temp cleanup is best-effort.
-    }
-  }
-}
-
 function ensureE2EFixtures() {
   const pngBytes = Buffer.from(solidPngBase64(1080, 1080), "base64");
   const pngB64 = pngBytes.toString("base64");
@@ -102,37 +57,6 @@ function ensureE2EFixtures() {
 test.beforeAll(() => {
   ensureE2EFixtures();
 });
-
-function hashLocalPassword(password: string) {
-  const salt = randomBytes(16);
-  const hash = pbkdf2Sync(password, salt, 100_000, 32, "sha256");
-  return `pbkdf2_sha256$100000$${salt.toString("hex")}$${hash.toString("hex")}`;
-}
-
-function sqlLiteral(value: string | null) {
-  if (value === null) return "NULL";
-  return `'${value.replaceAll("'", "''")}'`;
-}
-
-function seedLocalVerifiedUser({
-  name,
-  username,
-  email,
-  phone,
-  password,
-}: {
-  name: string;
-  username: string;
-  email: string;
-  phone: string | null;
-  password: string;
-}) {
-  const now = new Date().toISOString();
-  const id = randomUUID();
-  const passwordHash = hashLocalPassword(password);
-  const sql = `INSERT INTO users (id, name, username, email, phone, password_hash, role, created_at, updated_at) VALUES (${sqlLiteral(id)}, ${sqlLiteral(name)}, ${sqlLiteral(username)}, ${sqlLiteral(email)}, ${sqlLiteral(phone)}, ${sqlLiteral(passwordHash)}, 'member', ${sqlLiteral(now)}, ${sqlLiteral(now)});`;
-  runLocalD1(sql);
-}
 
 // Minimal valid 1x1 GIF89a bytes so upload verification exercises real magic-byte checks.
 const TINY_GIF = Buffer.from(
