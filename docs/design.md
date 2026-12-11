@@ -193,9 +193,11 @@ Rules:
   the target toward 90% and never reaches it, a `requestAnimationFrame` loop
   (0.22 ease) glides the displayed value toward that target so the colour
   sweep never crawls, and finishing jumps to 100% then fades in 120ms.
-  Nothing appears until a navigation has run for 180ms, so the fast
-  navigations prefetch plus `loading.tsx` already give us show no bar at all,
-  and a 4s fail-safe clears any bar whose completion signal goes missing. It
+  The strip is revealed as soon as navigation starts and is held for at least
+  320ms before the sweep — prefetched routes finish in milliseconds, so a
+  delayed reveal made the bar invisible on the fastest navigations. A 4s
+  fail-safe clears any bar whose completion signal goes missing. It also shows
+  on the first full page load while the document is still loading, and it
   lives in the root layout (so `/admin` gets it too) and stays hidden on
   portal routes, which keep their own palette.
   Starts on same-origin anchor clicks and `popstate`; finishes on

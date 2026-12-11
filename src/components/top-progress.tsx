@@ -14,10 +14,12 @@ import { isPortalPath } from "@/lib/portal-routes";
  *
  * ## When it appears
  *
- * Nothing is shown until a navigation has been running for `SHOW_DELAY_MS`, so
- * the fastest navigations this app already has (prefetch + `loading.tsx`) still
- * produce no bar. Once shown it cannot vanish before the fade because the
- * display value eases toward its target rather than snapping.
+ * On every in-app link click (and on back/forward). Prefetched routes can
+ * finish in a few milliseconds, so the strip is revealed immediately and then
+ * held for `MIN_VISIBLE_MS` before the sweep starts — a fast navigation still
+ * shows a bar instead of a blink that is gone before the eye catches it.
+ * Once shown it cannot vanish before the fade because the display value eases
+ * toward its target rather than snapping.
  *
  * ## How progress is faked
  *
@@ -36,8 +38,8 @@ import { isPortalPath } from "@/lib/portal-routes";
 
 /* Tuning ------------------------------------------------------------------ */
 
-/** Navs faster than this never produce a bar (Turbo uses 500ms; we are tighter). */
-const SHOW_DELAY_MS = 180;
+/** Even a prefetched navigation keeps the strip visible this long. */
+const MIN_VISIBLE_MS = 320;
 /** Trickle cadence. Kept short so the colour sweep never feels like a crawl. */
 const TRICKLE_MS = 140;
 /** The trickle approaches but never reaches this on its own. */
@@ -67,8 +69,8 @@ const INITIAL = 0.08;
  * Vedixa orb colours in `globals.css`.
  */
 const BANDS = [
-  { upto: 0.18, color: "#f1f0e8" }, // paper — opens the bar
-  { upto: 0.44, color: "#c8f169" }, // lime — brand, widest non-flag slice
+  { upto: 0.18, color: "var(--color-paper)" }, // paper — opens the bar
+  { upto: 0.44, color: "var(--color-lime)" }, // lime — brand, widest non-flag slice
   { upto: 0.56, color: "#ffffff" }, // safed — dead centre, narrowest slice
   { upto: 0.7, color: "#138808" }, // hara
   { upto: 1, color: "#ff9933" }, // kesari — last, widest of all
@@ -81,7 +83,7 @@ function bandFor(value: number): string {
   return BANDS[BANDS.length - 1].color; // value === 1 lands on kesari
 }
 
-type Phase = "idle" | "scheduled" | "running" | "finishing" | "fading";
+type Phase = "idle" | "running" | "finishing" | "fading";
 
 /* Component --------------------------------------------------------------- */
 
@@ -98,9 +100,10 @@ export function TopProgress() {
 
   const rafRef = useRef<number | null>(null);
   const trickleRef = useRef<number | null>(null);
-  const showRef = useRef<number | null>(null);
+  const finishTimerRef = useRef<number | null>(null);
   const failRef = useRef<number | null>(null);
   const fadeUntilRef = useRef(0);
+  const shownAtRef = useRef(0);
 
   /** Called by the URL effect below; assigned inside the mount effect. */
   const finishRef = useRef<() => void>(() => {});
@@ -133,10 +136,10 @@ export function TopProgress() {
       }
     };
 
-    const clearShow = () => {
-      if (showRef.current !== null) {
-        window.clearTimeout(showRef.current);
-        showRef.current = null;
+    const clearFinishTimer = () => {
+      if (finishTimerRef.current !== null) {
+        window.clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
       }
     };
     const clearTrickle = () => {
@@ -159,22 +162,33 @@ export function TopProgress() {
     };
 
     const finish = () => {
-      const phase = phaseRef.current;
-      // Nothing has been shown yet: drop the pending reveal, the nav was fast.
-      if (phase === "scheduled") {
-        clearShow();
-        phaseRef.current = "idle";
-        setState("idle");
+      if (phaseRef.current !== "running") return; // idle or already finishing
+      // Prefetched navigations can finish in milliseconds. Hold the strip
+      // long enough to register, then sweep to the end — a fast nav still
+      // gets a visible bar instead of a blink nobody sees.
+      const remaining = MIN_VISIBLE_MS - (performance.now() - shownAtRef.current);
+      if (remaining > 0) {
+        if (finishTimerRef.current === null) {
+          finishTimerRef.current = window.setTimeout(() => {
+            finishTimerRef.current = null;
+            finish();
+          }, remaining);
+        }
         return;
       }
-      if (phase !== "running") return; // idle or already finishing — no-op
       clearTrickle();
       clearFail();
       targetRef.current = 1;
       phaseRef.current = "finishing";
       setState("finishing");
     };
-    finishRef.current = finish;
+    // During a first load the pathname effect also runs on mount. Ignore that
+    // signal until the document has actually loaded — the `load` listener
+    // below owns the finish for that case.
+    finishRef.current = () => {
+      if (document.readyState !== "complete") return;
+      finish();
+    };
 
     const loop = () => {
       const phase = phaseRef.current;
@@ -209,22 +223,26 @@ export function TopProgress() {
     };
 
     const show = () => {
-      showRef.current = null;
-      if (phaseRef.current !== "scheduled") return;
       // Re-read the URL rather than a ref: it is current at reveal time and
       // keeps the long-lived listener free of render-phase ref writes.
       if (isPortalPath(window.location.pathname)) return;
+
+      // A new navigation can interrupt the previous one's fade, so nothing
+      // from the old run is allowed to keep ticking.
+      clearRaf();
+      clearTrickle();
+      clearFail();
+      clearFinishTimer();
 
       phaseRef.current = "running";
       setState("running");
       targetRef.current = INITIAL;
       shownRef.current = 0;
+      shownAtRef.current = performance.now();
       paint(0);
 
-      clearRaf();
       rafRef.current = requestAnimationFrame(loop);
 
-      clearTrickle();
       trickleRef.current = window.setInterval(() => {
         if (phaseRef.current !== "running") return;
         const current = targetRef.current;
@@ -234,24 +252,14 @@ export function TopProgress() {
         );
       }, TRICKLE_MS);
 
-      clearFail();
       failRef.current = window.setTimeout(finish, FAIL_SAFE_MS);
     };
 
     const start = () => {
       if (isPortalPath(window.location.pathname)) return;
-      const phase = phaseRef.current;
-      // Re-entrant: a second click while already loading changes nothing.
-      if (phase === "scheduled" || phase === "running") return;
-
-      clearRaf();
-      clearTrickle();
-      clearFail();
-      clearShow();
-
-      phaseRef.current = "scheduled";
-      setState("scheduled");
-      showRef.current = window.setTimeout(show, SHOW_DELAY_MS);
+      // Re-entrant: a second click while the bar is filling changes nothing.
+      if (phaseRef.current === "running") return;
+      show();
     };
 
     /* Triggers ------------------------------------------------------------ */
@@ -267,6 +275,15 @@ export function TopProgress() {
       if (!href || !href.startsWith("/")) return; // external, mailto, #anchor
       if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
 
+      // No navigation happens on a hash/in-page link or on the current URL —
+      // arming the bar there would leave a strip hanging until the fail-safe.
+      const url = new URL(href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search
+      ) return;
+
       start();
     };
 
@@ -277,10 +294,20 @@ export function TopProgress() {
     setState("idle");
     paint(0);
 
+    // A full page load hydrates before the document finishes loading more
+    // often than people expect. Reveal the strip right away and let `load`
+    // finish it, so the bar shows on the first load too — not just on links.
+    const onInitialLoad = () => finish();
+    if (document.readyState !== "complete") {
+      show();
+      window.addEventListener("load", onInitialLoad, { once: true });
+    }
+
     return () => {
       document.removeEventListener("click", onAnchorClick, true);
       window.removeEventListener("popstate", start);
-      clearShow();
+      window.removeEventListener("load", onInitialLoad);
+      clearFinishTimer();
       clearTrickle();
       clearFail();
       clearRaf();
