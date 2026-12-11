@@ -64,7 +64,7 @@
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5",
+    "typescript": "^7",
     "wrangler": "^4.170.0"
   },
   "overrides": {
