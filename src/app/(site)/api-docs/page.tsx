@@ -168,7 +168,7 @@ export default function ApiDocsPage() {
           <div className="flex flex-wrap gap-3 pt-1">
             <a
               href="/openapi.json"
-              className="portal-orange-btn inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold"
+              className="portal-orange-btn inline-flex min-h-[44px] items-center gap-2 rounded-md px-5 py-2 text-sm font-semibold"
             >
               <Braces className="h-4 w-4" aria-hidden="true" />
               <span>OpenAPI 3.1 JSON</span>

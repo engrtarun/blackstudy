@@ -197,12 +197,22 @@ export async function getRelatedResources(resource: CatalogResource, limit = 3) 
 export type EnrichedReview = Review & {
   authorUsername: string | null;
   authorVerified: boolean;
+  authorYellow: boolean;
   resolvedAvatarUrl: string | null;
+  /** Blue-badge-only second image, null for everyone else (same gate as avatars elsewhere). */
+  resolvedAvatarUrlSecondary: string | null;
 };
 
 function enrichReviewRow(
   review: Review,
-  user: { name: string; username: string; avatarUrl: string | null; verifiedBadge: number } | null,
+  user: {
+    name: string;
+    username: string;
+    avatarUrl: string | null;
+    avatarUrlSecondary: string | null;
+    verifiedBadge: number;
+    yellowBadge: number;
+  } | null,
 ): EnrichedReview {
   const isAccountReview = Boolean(review.userId && user);
   const resolvedAvatarUrl = isAccountReview
@@ -214,7 +224,10 @@ function enrichReviewRow(
     name: user?.name ?? review.name,
     authorUsername: user?.username ?? null,
     authorVerified: user?.verifiedBadge === 1,
+    authorYellow: user?.yellowBadge === 1,
     resolvedAvatarUrl,
+    resolvedAvatarUrlSecondary:
+      isAccountReview && user?.verifiedBadge === 1 ? user.avatarUrlSecondary ?? null : null,
   };
 }
 
@@ -226,12 +239,14 @@ export async function getResourceReviews(resourceId: string, limit = 20): Promis
       userName: users.name,
       userUsername: users.username,
       userAvatarUrl: users.avatarUrl,
+      userAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       userVerifiedBadge: users.verifiedBadge,
+      userYellowBadge: users.yellowBadge,
     })
     .from(reviews)
     .leftJoin(users, eq(reviews.userId, users.id))
     .where(and(eq(reviews.resourceId, resourceId), eq(reviews.status, "approved")))
-    .orderBy(desc(sql`coalesce(${users.verifiedBadge}, 0)`), desc(reviews.createdAt))
+    .orderBy(desc(sql`coalesce(${users.verifiedBadge}, 0)`), desc(sql`coalesce(${users.yellowBadge}, 0)`), desc(reviews.createdAt))
     .limit(limit);
 
   return rows.map((row) =>
@@ -242,7 +257,9 @@ export async function getResourceReviews(resourceId: string, limit = 20): Promis
             name: row.userName ?? row.review.name,
             username: row.userUsername,
             avatarUrl: row.userAvatarUrl,
+            avatarUrlSecondary: row.userAvatarUrlSecondary ?? null,
             verifiedBadge: row.userVerifiedBadge ?? 0,
+            yellowBadge: row.userYellowBadge ?? 0,
           }
         : null,
     ),
@@ -428,13 +445,15 @@ export async function listPublicReviews({
       userName: users.name,
       userUsername: users.username,
       userAvatarUrl: users.avatarUrl,
+      userAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       userVerifiedBadge: users.verifiedBadge,
+      userYellowBadge: users.yellowBadge,
     })
     .from(reviews)
     .leftJoin(resources, eq(reviews.resourceId, resources.id))
     .leftJoin(users, eq(reviews.userId, users.id))
     .where(where)
-    .orderBy(desc(sql`coalesce(${users.verifiedBadge}, 0)`), desc(reviews.createdAt));
+    .orderBy(desc(sql`coalesce(${users.verifiedBadge}, 0)`), desc(sql`coalesce(${users.yellowBadge}, 0)`), desc(reviews.createdAt));
 
   const rows = forHome
     ? await query.limit(pageSize)
@@ -449,7 +468,9 @@ export async function listPublicReviews({
               name: row.userName ?? row.review.name,
               username: row.userUsername,
               avatarUrl: row.userAvatarUrl,
+              avatarUrlSecondary: row.userAvatarUrlSecondary ?? null,
               verifiedBadge: row.userVerifiedBadge ?? 0,
+              yellowBadge: row.userYellowBadge ?? 0,
             }
           : null,
       ),
@@ -478,7 +499,9 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
     userName: users.name,
     userUsername: users.username,
     userAvatarUrl: users.avatarUrl,
+    userAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
     userVerifiedBadge: users.verifiedBadge,
+    userYellowBadge: users.yellowBadge,
   };
   const base = () =>
     db
@@ -488,10 +511,11 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
       .leftJoin(users, eq(reviews.userId, users.id));
   const approved = eq(reviews.status, "approved");
   const verifiedScore = desc(sql`coalesce(${users.verifiedBadge}, 0)`);
+  const yellowScore = desc(sql`coalesce(${users.yellowBadge}, 0)`);
   const newestFirst = desc(reviews.createdAt);
 
   const [latest, activeProgrammes] = await Promise.all([
-    base().where(approved).orderBy(verifiedScore, newestFirst).limit(60),
+    base().where(approved).orderBy(verifiedScore, yellowScore, newestFirst).limit(60),
     db
       .selectDistinct({ programme: subjects.programme })
       .from(subjects)
@@ -509,7 +533,7 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
     [...programmeTokens].slice(0, 12).map((token) =>
       base()
         .where(and(approved, like(reviews.course, likePattern(token))))
-        .orderBy(verifiedScore, newestFirst)
+        .orderBy(verifiedScore, yellowScore, newestFirst)
         .limit(10),
     ),
   );
@@ -525,7 +549,9 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
               name: row.userName ?? row.review.name,
               username: row.userUsername,
               avatarUrl: row.userAvatarUrl,
+              avatarUrlSecondary: row.userAvatarUrlSecondary ?? null,
               verifiedBadge: row.userVerifiedBadge ?? 0,
+              yellowBadge: row.userYellowBadge ?? 0,
             }
           : null,
       ),
@@ -534,7 +560,8 @@ export async function listHomeReviewPool(): Promise<PublicReview[]> {
     });
   }
   return [...merged.values()].sort((a, b) => {
-    const vDiff = (b.authorVerified ? 1 : 0) - (a.authorVerified ? 1 : 0);
+    const rank = (r: EnrichedReview) => (r.authorVerified ? 2 : r.authorYellow ? 1 : 0);
+    const vDiff = rank(b) - rank(a);
     if (vDiff !== 0) return vDiff;
     return b.createdAt.localeCompare(a.createdAt);
   });

@@ -38,7 +38,11 @@ export async function GET(request: Request) {
         avatarUrl: c.avatarUrl
           ? optimizeImageUrl(c.avatarUrl, { width: 80, height: 80, face: true })
           : null,
+        avatarUrlSecondary: c.avatarUrlSecondary
+          ? optimizeImageUrl(c.avatarUrlSecondary, { width: 80, height: 80, face: true })
+          : null,
         verifiedBadge: c.verifiedBadge,
+        yellowBadge: c.yellowBadge,
       })),
       articles: articlesData.items.map((a) => ({
         id: a.id,
@@ -47,6 +51,7 @@ export async function GET(request: Request) {
         subjectCode: a.subject?.code ?? null,
         authorUsername: a.author.username,
         authorVerified: a.author.verifiedBadge === 1,
+        authorYellow: a.author.yellowBadge === 1,
       })),
       resources: rankedResources.map((r) => ({
         id: r.id,

@@ -218,23 +218,23 @@ export function PortalMcpWorkbench() {
       <section className="px-4 pb-10 pt-8 sm:px-8 sm:pb-14 sm:pt-12">
         <div className="mx-auto max-w-7xl space-y-8">
           <div className="max-w-3xl space-y-4">
-            <p className="portal-mono text-xs uppercase tracking-[0.14em] text-[#ff9352]">
-              BlackStudy Developers · Public Read API &amp; MCP
+            <p className="portal-mono text-xs text-[#a1a1a8]">
+              For developers and AI agents building on BlackStudy
             </p>
-            <h1 className="portal-display text-3xl font-bold uppercase leading-[1.02] text-white sm:text-5xl lg:text-[56px]">
-              Query BlackStudy over <span className="text-[#f36712]">JSON or MCP.</span>
+            <h1 className="portal-display text-3xl font-bold leading-[1.08] text-white sm:text-5xl lg:text-[56px]">
+              Query BlackStudy over JSON or MCP
             </h1>
             <p className="max-w-2xl text-base leading-relaxed text-[#a1a1a8]">
               Read published notes, previous-year papers, syllabi, IST exam schedules, and
               Markdown tutorials through <code className="portal-mono text-white">POST /mcp</code>{" "}
-              (12 live tools) or <code className="portal-mono text-white">GET /api/v1/*</code>.
+              (18 live tools) or <code className="portal-mono text-white">GET /api/v1/*</code>.
               No API key needed. Writes stay behind signed-in sessions.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
                 href="#playground"
-                className="portal-orange-btn inline-flex min-h-[46px] items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold"
+                className="portal-orange-btn inline-flex min-h-[46px] items-center gap-2 rounded-md px-6 py-2.5 text-sm font-semibold"
               >
                 <span>Test live /mcp</span>
                 <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
@@ -264,7 +264,7 @@ export function PortalMcpWorkbench() {
             {PROTOCOL_GUIDE.map((item) => (
               <div
                 key={item.use}
-                className="rounded-2xl border border-white/10 bg-[#0e0e10] p-4 space-y-1.5"
+                className="rounded-lg border border-white/10 bg-[#0e0e10] p-4 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="portal-mono text-[11px] font-semibold text-[#ff9352]">
@@ -280,13 +280,13 @@ export function PortalMcpWorkbench() {
         </div>
       </section>
 
-      <PortalHatchBand label="01 · MCP Servers & Live Request Tracer" badge="1 Live + 3 Scoped Planes" />
+      <PortalHatchBand label="MCP servers and live request tracer" badge="1 live, 3 planned" />
 
       <section id="mcp-tiers" className="px-4 py-12 sm:px-8 sm:py-16">
         <div className="mx-auto max-w-7xl space-y-6">
           <div className="max-w-2xl space-y-2">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-4xl">
-              <span className="text-[#f36712]">Catalog /mcp</span> vs planned write planes
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-4xl">
+              Catalog /mcp and the planned write planes
             </h2>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
               Public read tools sit at <code className="portal-mono text-white">POST /mcp</code>.
@@ -301,7 +301,7 @@ export function PortalMcpWorkbench() {
             ref={tabListRef}
             role="tablist"
             aria-label="MCP Server Tiers"
-            className="relative grid gap-2 rounded-2xl border border-white/10 bg-[#0e0e10] p-2 sm:grid-cols-2 lg:grid-cols-4"
+            className="relative grid gap-2 rounded-lg border border-white/10 bg-[#0e0e10] p-2 sm:grid-cols-2 lg:grid-cols-4"
           >
             {pillStyle.ready ? (
               <span
@@ -370,7 +370,7 @@ export function PortalMcpWorkbench() {
                   <span className="portal-mono text-xs text-[#a1a1a8]">{current.endpoint}</span>
                 </div>
 
-                <h3 className="portal-display mt-4 text-2xl font-bold uppercase text-white">
+                <h3 className="portal-display mt-4 text-2xl font-bold text-white">
                   {current.name}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#c6c6ce]">{current.summary}</p>
@@ -399,7 +399,7 @@ export function PortalMcpWorkbench() {
                 <div className="mt-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="portal-mono text-[11px] uppercase tracking-wider text-[#a1a1a8]">
-                      {current.id === "live" ? "Tool Preview (12 total)" : "Planned Tool Scope"}
+                      {current.id === "live" ? "Tool preview" : "Planned tool scope"}
                     </span>
                     <Link
                       href="/docs#live-mcp"
@@ -472,7 +472,7 @@ export function PortalMcpWorkbench() {
                     type="button"
                     onClick={runLiveTool}
                     disabled={running}
-                    className="portal-orange-btn inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold disabled:opacity-60"
+                    className="portal-orange-btn inline-flex min-h-[42px] items-center gap-2 rounded-md px-5 py-2 text-xs font-semibold disabled:opacity-60"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
                     <span>{running ? "Tracing..." : "Execute Call"}</span>
@@ -574,7 +574,7 @@ export function PortalMcpWorkbench() {
         </div>
       </section>
 
-      <PortalHatchBand label="02 · Five-Stage Agent Pipeline" badge="/robots.txt -> /mcp" />
+      <PortalHatchBand label="Five-stage agent pipeline" badge="/robots.txt to /mcp" />
     </>
   );
 }

@@ -180,7 +180,10 @@ export function WelcomeGate({
   }, []);
 
   return (
-    <section className="relative isolate min-h-dvh overflow-x-clip bg-ink">
+    <section
+      data-theme-lock="dark"
+      className="relative isolate min-h-dvh overflow-x-clip bg-ink"
+    >
       <link
         rel="preload"
         as="image"

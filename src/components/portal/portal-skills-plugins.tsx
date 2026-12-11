@@ -125,7 +125,7 @@ export function PortalSkillsPlugins() {
               <span>Installable Agent Skill · blackstudy-catalog</span>
             </span>
 
-            <h3 className="portal-display text-2xl font-bold uppercase text-white">
+            <h3 className="portal-display text-2xl font-bold text-white">
               How developers get and install skills
             </h3>
 
@@ -163,7 +163,7 @@ export function PortalSkillsPlugins() {
               <button
                 type="button"
                 onClick={copyPrimarySkill}
-                className="portal-orange-btn inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold"
+                className="portal-orange-btn inline-flex min-h-[42px] items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold"
               >
                 {copiedSkill ? (
                   <>
@@ -222,12 +222,12 @@ export function PortalSkillsPlugins() {
       <SpotlightBentoCard className="p-5 sm:p-7">
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
           <div className="space-y-3 lg:col-span-5">
-            <h3 className="portal-display text-xl font-bold uppercase text-white sm:text-2xl">
+            <h3 className="portal-display text-xl font-bold text-white sm:text-2xl">
               Connect an MCP Client
             </h3>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
               Point Antigravity, Cursor, or Claude straight at{" "}
-              <code className="portal-mono text-white">POST /mcp</code> to access 12 live catalog
+              <code className="portal-mono text-white">POST /mcp</code> to access 18 live catalog
               tools with zero key setup.
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
@@ -267,7 +267,7 @@ export function PortalSkillsPlugins() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="portal-display text-xl font-bold uppercase text-white">
+            <h3 className="portal-display text-xl font-bold text-white">
               Contributor Skills in Git Repo ({filtered.length} / {WORKSPACE_SKILLS.length})
             </h3>
             <p className="mt-1 text-sm text-[#a1a1a8]">
@@ -303,7 +303,7 @@ export function PortalSkillsPlugins() {
             return (
               <div
                 key={skill.id}
-                className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0e0e10] p-4"
+                className="flex flex-col justify-between rounded-lg border border-white/10 bg-[#0e0e10] p-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">

@@ -6,7 +6,7 @@ import { parseCoverGalleryJson } from "@/lib/cover-gallery";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { resolveArticleSkin } from "@/lib/article-theme";
 import { Badge } from "@/components/ui/badge";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
 import { ArticleActionPills } from "@/components/article/article-action-pills";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
@@ -205,7 +205,11 @@ export function ArticleEditorialCard({
                 {article.author.name}
                 {article.collaborators.length > 0 ? ` + ${article.collaborators.length}` : ""}
               </span>
-              {article.author.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+              <AuthorBadge
+                verified={article.author.verifiedBadge}
+                yellow={article.author.yellowBadge}
+                size="xs"
+              />
               {article.collaborators.length === 0 ? (
                 <span className="label hidden truncate text-muted sm:inline">
                   @{article.author.username}

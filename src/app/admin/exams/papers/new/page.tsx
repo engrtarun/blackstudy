@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 import { listExamSessions, listSubjectSlugOptions } from "@/db/site-queries";
 import { getAdminSession } from "@/lib/security";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { PaperForm } from "../../form-fields";
 
 export const dynamic = "force-dynamic";
@@ -29,21 +29,18 @@ export default async function NewPaperPage({
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <div>
-        <p className="label text-muted/60">
-          <Link href="/admin/exams" className="hover:text-lime">
-            Exam schedule
-          </Link>{" "}
-          · New paper
-        </p>
-        <h1 className="mt-2 font-serif text-3xl text-paper">New paper</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          Added to: {session.label}
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Exam schedule"
+        title="New paper"
+        description={`Added to ${session.label}.`}
+        actions={
+          <Link href="/admin/exams" className="text-xs text-muted hover:text-lime">
+            All sessions
+          </Link>
+        }
+      />
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {error === "origin"
             ? "That request could not be verified. Reload and try again."
             : error === "subject"
@@ -51,9 +48,9 @@ export default async function NewPaperPage({
               : error === "session"
                 ? "Choose an existing session for this paper."
                 : "Some fields were not valid. Check the form and try again."}
-        </div>
+        </AdminNotice>
       ) : null}
-      <div className="rounded-lg border border-line bg-forest/40 p-5">
+      <div className="rounded-sm border border-line p-5">
         <PaperForm sessionId={session.id} subjects={subjects} />
       </div>
     </div>

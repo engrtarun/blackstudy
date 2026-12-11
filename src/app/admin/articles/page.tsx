@@ -6,6 +6,12 @@ import { moderateArticle } from "@/lib/actions/admin-articles";
 import { getAdminSession } from "@/lib/security";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminTabs,
+} from "@/components/admin/admin-ui";
 import { formatIstDateTime, isFutureSlot } from "@/lib/article-schedule";
 import { formatDate } from "@/lib/utils";
 
@@ -37,40 +43,47 @@ export default async function AdminArticlesPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label text-muted/60">Moderation</p>
-          <h1 className="mt-2 font-serif text-3xl text-paper">Community articles</h1>
-        </div>
+      <AdminPageHeader
+        eyebrow="Moderation"
+        title="Community articles"
+        description="Member writing held for a first review, plus scheduled and published guides."
+      />
 
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { label: "All", href: "/admin/articles", active: !status },
-            { label: "Pending review", href: "/admin/articles?status=pending", active: status === "pending" },
-            { label: "Scheduled", href: "/admin/articles?status=scheduled", active: status === "scheduled" },
-            { label: "Published", href: "/admin/articles?status=published", active: status === "published" },
-            { label: "Drafts", href: "/admin/articles?status=draft", active: status === "draft" },
-            { label: "Rejected", href: "/admin/articles?status=rejected", active: status === "rejected" },
-          ].map((tab) => (
-            <Link
-              key={tab.label}
-              href={tab.href}
-              className={`rounded-sm border px-3 py-1.5 text-xs ${
-                tab.active
-                  ? "border-lime/40 bg-card text-lime"
-                  : "border-line text-muted hover:text-paper"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </div>
-      </div>
+      <AdminTabs
+        items={[
+          { label: "All", href: "/admin/articles", active: !status },
+          {
+            label: "Pending",
+            href: "/admin/articles?status=pending",
+            active: status === "pending",
+          },
+          {
+            label: "Scheduled",
+            href: "/admin/articles?status=scheduled",
+            active: status === "scheduled",
+          },
+          {
+            label: "Published",
+            href: "/admin/articles?status=published",
+            active: status === "published",
+          },
+          {
+            label: "Drafts",
+            href: "/admin/articles?status=draft",
+            active: status === "draft",
+          },
+          {
+            label: "Rejected",
+            href: "/admin/articles?status=rejected",
+            active: status === "rejected",
+          },
+        ]}
+      />
 
       {sp.error === "cover-required" ? (
-        <p className="rounded-md border border-line bg-forest/60 px-4 py-3 text-sm text-paper">
+        <AdminNotice tone="warning">
           That article has no cover image. Ask the author to add one before approving it.
-        </p>
+        </AdminNotice>
       ) : null}
 
       {items.length > 0 ? (
@@ -101,7 +114,7 @@ export default async function AdminArticlesPage({
                   >
                     @{article.author.username}
                   </Link>
-                  <span className="label text-muted">· {formatDate(article.createdAt)}</span>
+                  <span className="label text-muted">Submitted {formatDate(article.createdAt)}</span>
                 </div>
                 <p className="font-serif text-xl text-paper">
                   <Link href={`/articles/${article.slug}`} className="hover:text-lime">
@@ -178,9 +191,9 @@ export default async function AdminArticlesPage({
           ))}
         </ul>
       ) : (
-        <p className="border-t border-line py-8 text-sm text-muted">
-          No community articles in this view yet.
-        </p>
+        <AdminEmptyState title="No community articles in this view">
+          Try another tab. Pending articles are the ones that need a decision.
+        </AdminEmptyState>
       )}
     </div>
   );

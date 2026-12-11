@@ -104,14 +104,7 @@ export function ProtocolMeshCanvas({
       ctx.scale(dpr, dpr);
       ctx.clearRect(0, 0, width, height);
 
-      const mx = (pointerRef.current.inside ? pointerRef.current.x : 0.5) * width;
-      const my = (pointerRef.current.inside ? pointerRef.current.y : 0.5) * height;
-
-      const bg = ctx.createRadialGradient(mx, my, 16, width * 0.5, height * 0.5, width * 0.72);
-      bg.addColorStop(0, "rgba(243, 103, 18, 0.11)");
-      bg.addColorStop(0.6, "rgba(14, 14, 16, 0.92)");
-      bg.addColorStop(1, "#0a0a0b");
-      ctx.fillStyle = bg;
+      ctx.fillStyle = "#0a0a0b";
       ctx.fillRect(0, 0, width, height);
 
       // Subtle structural 40px grid
@@ -278,7 +271,7 @@ export function ProtocolMeshCanvas({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/12 bg-[#0b0b0d]">
+    <div className="overflow-hidden rounded-lg border border-white/12 bg-[#0b0b0d]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-[#121215] px-4 py-2.5">
         <span className="portal-mono text-xs text-[#ededef]">
           BlackStudy Protocol Routing

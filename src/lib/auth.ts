@@ -8,6 +8,7 @@ import {
   captureSessionMetadata,
   type SessionAuthMethod,
 } from "@/lib/session-metadata";
+import { AUTH_GEN_COOKIE } from "@/lib/cache/auth-gen";
 
 export const USER_COOKIE = "bs_user";
 const ACCOUNT_COOKIE_PREFIX = "bs_account_";
@@ -361,6 +362,27 @@ export async function clearUserSessionCookie() {
   });
 }
 
+/**
+ * Bump the client-visible auth generation cookie whenever a session is
+ * created or revoked. The client cache composes `/api/auth/me` keys with
+ * this value (see `src/lib/cache/auth-gen.ts`), so login, logout and account
+ * switches invalidate cached auth state without any client-side hook.
+ * Carries only a timestamp — never a secret.
+ */
+async function bumpAuthGeneration() {
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("host") ?? "";
+  const local = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const store = await cookies();
+  store.set(AUTH_GEN_COOKIE, Date.now().toString(36), {
+    httpOnly: false,
+    sameSite: "lax",
+    secure: !local,
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+}
+
 export async function createUserSession(
   userId: string,
   authMethod: SessionAuthMethod = "password",
@@ -401,6 +423,7 @@ export async function createUserSession(
     .catch(() => undefined);
 
   await setUserSessionCookie(`${sessionId}.${rawSecret}`);
+  await bumpAuthGeneration();
 }
 
 export async function revokeCurrentUserSession() {
@@ -417,6 +440,7 @@ export async function revokeCurrentUserSession() {
     }
   }
   await clearUserSessionCookie();
+  await bumpAuthGeneration();
 }
 
 /**

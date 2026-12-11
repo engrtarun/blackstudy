@@ -27,7 +27,7 @@ import {
 
 export type ArticleAuthorSummary = Pick<
   UserRow,
-  "id" | "name" | "username" | "avatarUrl" | "avatarUrlSecondary" | "bio" | "role" | "verifiedBadge"
+  "id" | "name" | "username" | "avatarUrl" | "avatarUrlSecondary" | "bio" | "role" | "verifiedBadge" | "yellowBadge"
 >;
 export type ArticleCollaboratorSummary = ArticleAuthorSummary & {
   collaboratorRole: string;
@@ -43,6 +43,7 @@ const authorSummarySelect = {
   bio: users.bio,
   role: users.role,
   verifiedBadge: users.verifiedBadge,
+  yellowBadge: users.yellowBadge,
 };
 
 const subjectSummarySelect = {
@@ -193,6 +194,7 @@ async function attachArticleEngagement(
         bio: users.bio,
         role: users.role,
         verifiedBadge: users.verifiedBadge,
+        yellowBadge: users.yellowBadge,
       })
       .from(articleCollaborators)
       .innerJoin(users, eq(articleCollaborators.userId, users.id))
@@ -220,6 +222,7 @@ async function attachArticleEngagement(
       bio: row.bio,
       role: row.role,
       verifiedBadge: row.verifiedBadge,
+      yellowBadge: row.yellowBadge,
       collaboratorRole: row.collaboratorRole,
     });
     collabsByArticle.set(row.articleId, existing);
@@ -980,8 +983,10 @@ export type PublicCreatorSearchItem = {
   name: string;
   username: string;
   avatarUrl: string | null;
+  avatarUrlSecondary: string | null;
   bio: string | null;
   verifiedBadge: boolean;
+  yellowBadge: boolean;
 };
 
 export async function searchPublicCreators(q: string, limit = 8): Promise<PublicCreatorSearchItem[]> {
@@ -995,8 +1000,10 @@ export async function searchPublicCreators(q: string, limit = 8): Promise<Public
       name: users.name,
       username: users.username,
       avatarUrl: users.avatarUrl,
+      avatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       bio: users.bio,
       verifiedBadge: users.verifiedBadge,
+      yellowBadge: users.yellowBadge,
     })
     .from(users)
     .where(
@@ -1005,12 +1012,13 @@ export async function searchPublicCreators(q: string, limit = 8): Promise<Public
         or(like(users.username, term), like(users.name, term), like(users.bio, term)),
       ),
     )
-    .orderBy(desc(users.verifiedBadge), desc(users.followerOffset), desc(users.createdAt))
+    .orderBy(desc(users.verifiedBadge), desc(users.yellowBadge), desc(users.followerOffset), desc(users.createdAt))
     .limit(limit);
 
   return rows.map((r) => ({
     ...r,
     verifiedBadge: r.verifiedBadge === 1,
+    yellowBadge: r.yellowBadge === 1,
   }));
 }
 
@@ -1037,6 +1045,7 @@ export type AdminUserItem = {
   verifiedBadge: boolean;
   yellowBadge: boolean;
   hasPassword: boolean;
+  hasGoogle: boolean;
   createdAt: string;
   articleCount: number;
   followerCount: number;
@@ -1087,6 +1096,7 @@ export async function listAdminUsers({
         verifiedBadge: users.verifiedBadge,
         yellowBadge: users.yellowBadge,
         passwordHash: users.passwordHash,
+        googleId: users.googleId,
         followerOffset: users.followerOffset,
         createdAt: users.createdAt,
       })
@@ -1138,6 +1148,7 @@ export async function listAdminUsers({
       verifiedBadge: row.verifiedBadge === 1,
       yellowBadge: row.yellowBadge === 1,
       hasPassword: Boolean(row.passwordHash),
+      hasGoogle: Boolean(row.googleId),
       createdAt: row.createdAt,
       articleCount: articleMap.get(row.id) ?? 0,
       followerCount: (followerMap.get(row.id) ?? 0) + (row.followerOffset ?? 0),

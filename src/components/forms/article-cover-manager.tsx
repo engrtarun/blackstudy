@@ -6,26 +6,32 @@ import {
   useEffect,
   type ClipboardEvent,
   type DragEvent,
-  type PointerEvent,
 } from "react";
 import {
   ChevronDown,
   ChevronUp,
-  Crop,
   ImagePlus,
   Loader2,
-  Maximize2,
-  Move,
   Star,
   Trash2,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
+  ImageEditorDialog,
+  type AspectPreset,
+} from "@/components/media/image-editor-dialog";
+import {
   MAX_ARTICLE_COVERS,
   type ArticleCoverItem,
 } from "@/lib/cover-gallery";
 import { optimizeImageUrl } from "@/lib/image-optimize";
+
+const COVER_PRESETS: AspectPreset[] = [
+  { id: "hero", label: "16:9 hero", ratio: 16 / 9 },
+  { id: "classic", label: "4:3", ratio: 4 / 3 },
+  { id: "square", label: "1:1", ratio: 1 },
+];
 
 const BLANK_COVER: ArticleCoverItem = {
   url: "",
@@ -67,6 +73,8 @@ export function ArticleCoverManager({
   const [uploadIndex, setUploadIndex] = useState<number | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
+  const [editorFile, setEditorFile] = useState<File | null>(null);
+  const [editorIndex, setEditorIndex] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingIndexRef = useRef(0);
 
@@ -144,12 +152,38 @@ export function ArticleCoverManager({
     });
   };
 
-  const handleUploadedFile = async (file: File, index: number) => {
-    if (!IMAGE_FILE_RE.test(file.type)) return;
+  const uploadCoverFile = async (file: File, index: number) => {
     setUploadIndex(index);
     try {
       const url = await onUpload(file);
-      if (url) assignUrl(index, url);
+      if (url) {
+        assignUrl(index, url);
+        patch(index, { focusX: 50, focusY: 50, zoom: 1, fit: "cover" });
+      }
+    } finally {
+      setUploadIndex(null);
+    }
+  };
+
+  const handleUploadedFile = async (file: File, index: number) => {
+    if (!IMAGE_FILE_RE.test(file.type)) return;
+    // GIFs keep their animation, so they skip the canvas crop altogether.
+    if (file.type === "image/gif") {
+      await uploadCoverFile(file, index);
+      return;
+    }
+    setEditorIndex(index);
+    setEditorFile(file);
+  };
+
+  const handleEditorSave = async (cropped: File) => {
+    setUploadIndex(editorIndex);
+    try {
+      const url = await onUpload(cropped);
+      if (!url) throw new Error("Cover upload failed. Try a smaller image.");
+      assignUrl(editorIndex, url);
+      patch(editorIndex, { focusX: 50, focusY: 50, zoom: 1, fit: "cover" });
+      setEditorFile(null);
     } finally {
       setUploadIndex(null);
     }
@@ -194,17 +228,6 @@ export function ArticleCoverManager({
     if (IMAGE_URL_RE.test(text)) {
       assignUrl(firstEmptyIndex(), text);
     }
-  };
-
-  const pickFocus = (event: PointerEvent<HTMLDivElement>, index: number) => {
-    const bounds = event.currentTarget.getBoundingClientRect();
-    if (bounds.width === 0 || bounds.height === 0) return;
-    const focusX = Math.round(((event.clientX - bounds.left) / bounds.width) * 100);
-    const focusY = Math.round(((event.clientY - bounds.top) / bounds.height) * 100);
-    patch(index, {
-      focusX: Math.min(100, Math.max(0, focusX)),
-      focusY: Math.min(100, Math.max(0, focusY)),
-    });
   };
 
   return (
@@ -430,101 +453,6 @@ export function ArticleCoverManager({
                   </div>
                 </div>
               </div>
-
-              <details className="group mt-2">
-                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-muted hover:text-paper">
-                  <Move className="size-3.5" aria-hidden />
-                  Adjust crop
-                  <span className="text-[10px] text-muted">
-                    {cover.fit === "cover" ? "fill" : "fit"} · {Math.round(cover.zoom * 100)}%
-                    · focus {Math.round(cover.focusX)}/{Math.round(cover.focusY)}
-                  </span>
-                </summary>
-
-                <div className="mt-2 space-y-2 rounded-sm border border-line/70 bg-forest/40 p-2.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => patch(index, { fit: "cover" })}
-                      aria-pressed={cover.fit === "cover"}
-                      className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[11px] ${
-                        cover.fit === "cover"
-                          ? "border-lime/55 bg-lime/10 text-paper"
-                          : "border-line text-muted hover:text-paper"
-                      }`}
-                    >
-                      <Crop className="size-3" aria-hidden />
-                      Fill 16:9
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => patch(index, { fit: "contain" })}
-                      aria-pressed={cover.fit === "contain"}
-                      className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-[11px] ${
-                        cover.fit === "contain"
-                          ? "border-lime/55 bg-lime/10 text-paper"
-                          : "border-line text-muted hover:text-paper"
-                      }`}
-                    >
-                      <Maximize2 className="size-3" aria-hidden />
-                      Show full image
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => patch(index, { focusX: 50, focusY: 50, zoom: 1 })}
-                      className="inline-flex items-center gap-1 rounded-sm border border-line px-2 py-1 text-[11px] text-muted hover:text-paper"
-                    >
-                      Reset
-                    </button>
-                  </div>
-
-                  {previewSrc ? (
-                    <div
-                      onPointerDown={(event) => pickFocus(event, index)}
-                      className="relative h-24 w-full cursor-crosshair overflow-hidden rounded border border-line bg-forest/70"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={previewSrc}
-                        alt=""
-                        draggable={false}
-                        style={{
-                          objectPosition: position,
-                          transform: cropped ? `scale(${cover.zoom})` : undefined,
-                          transformOrigin: position,
-                        }}
-                        className={`h-full w-full ${
-                          cover.fit === "cover" ? "object-cover" : "object-contain"
-                        }`}
-                      />
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink bg-lime shadow"
-                        style={{ left: `${cover.focusX}%`, top: `${cover.focusY}%` }}
-                      />
-                    </div>
-                  ) : null}
-
-                  <label className="flex items-center gap-2 text-[11px] text-muted">
-                    <span className="w-14 shrink-0">Zoom</span>
-                    <input
-                      type="range"
-                      min={100}
-                      max={180}
-                      step={5}
-                      value={Math.round(cover.zoom * 100)}
-                      onChange={(event) =>
-                        patch(index, { zoom: Number(event.target.value) / 100 })
-                      }
-                      className="h-1 flex-1 accent-lime"
-                      aria-label={`Zoom for cover ${index + 1}`}
-                    />
-                    <span className="w-10 text-right font-mono">
-                      {Math.round(cover.zoom * 100)}%
-                    </span>
-                  </label>
-                </div>
-              </details>
             </div>
           );
         })}
@@ -553,6 +481,19 @@ export function ArticleCoverManager({
         Tip: paste anywhere in this box — a screenshot or a copied link lands in the first empty
         slot. On Android, Gboard clipboard images work the same way.
       </p>
+
+      <ImageEditorDialog
+        open={editorFile !== null}
+        file={editorFile}
+        title="Crop your cover"
+        description="Drag or pinch to frame it. GIF covers keep their animation and skip this step."
+        presets={COVER_PRESETS}
+        initialPresetId="hero"
+        maxWidth={1600}
+        quality={0.85}
+        onClose={() => setEditorFile(null)}
+        onSave={handleEditorSave}
+      />
     </div>
   );
 }

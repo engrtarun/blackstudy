@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Plus, Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { listAdminResources, listSubjectSemesters } from "@/db/admin-queries";
 import type { Resource } from "@/db/schema";
 import { getAdminSession } from "@/lib/security";
 import { deleteResource, toggleResourceFeatured } from "@/lib/actions/admin-resources";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
-import { cn, formatDate, kindLabel, plural } from "@/lib/utils";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminTabs,
+} from "@/components/admin/admin-ui";
+import { formatDate, kindLabel, plural } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -97,24 +103,20 @@ export default async function AdminResourcesPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label text-muted/60">Library</p>
-          <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Resources</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Notes, papers, videos, and reference links all live in one table. Published rows appear
-            in the public shelves; pending rows wait for review.
-          </p>
-        </div>
-        <Link href="/admin/resources/new" className={buttonStyles({ size: "sm" })}>
-          <Plus className="size-3.5" aria-hidden />
-          New resource
-        </Link>
-      </div>
+      <AdminPageHeader
+        eyebrow="Library"
+        title="Resources"
+        description="Notes, papers, videos and reference links. Published rows appear on the public shelves; pending rows wait for review."
+        actions={
+          <Link href="/admin/resources/new" className={buttonStyles({ size: "sm" })}>
+            <Plus className="size-3.5" aria-hidden />
+            New resource
+          </Link>
+        }
+      />
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
+        <AdminNotice tone="success">
           {done === "created"
             ? "Resource created."
             : done === "saved"
@@ -124,43 +126,29 @@ export default async function AdminResourcesPage({
                 : done === "featured"
                   ? "Featured flag updated."
                   : "Resource updated."}
-        </div>
+        </AdminNotice>
       ) : null}
-      {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {errorCopy(error, count)}
-        </div>
-      ) : null}
+      {error ? <AdminNotice tone="danger">{errorCopy(error, count)}</AdminNotice> : null}
 
-      <div className="flex flex-wrap gap-1 border-b border-line pb-3">
-        <Link
-          href={listHref({ kind, semester, q: q || undefined })}
-          className={cn(
-            "rounded-sm px-3 py-1.5 text-xs transition-colors",
-            !status ? "bg-card text-lime" : "text-muted hover:text-paper",
-          )}
-        >
-          All
-        </Link>
-        {STATUSES.map((tab) => (
-          <Link
-            key={tab.value}
-            href={listHref({ status: tab.value, kind, semester, q: q || undefined })}
-            className={cn(
-              "rounded-sm px-3 py-1.5 text-xs transition-colors",
-              status === tab.value ? "bg-card text-lime" : "text-muted hover:text-paper",
-            )}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
+      <AdminTabs
+        items={[
+          {
+            label: "All",
+            href: listHref({ kind, semester, q: q || undefined }),
+            active: !status,
+          },
+          ...STATUSES.map((tab) => ({
+            label: tab.label,
+            href: listHref({ status: tab.value, kind, semester, q: q || undefined }),
+            active: status === tab.value,
+          })),
+        ]}
+      />
 
       <form
         action="/admin/resources"
         method="get"
-        className="flex flex-wrap items-end gap-4 rounded-lg border border-line bg-forest/30 p-4"
+        className="flex flex-wrap items-end gap-4 border-y border-line py-3"
       >
         {status ? <input type="hidden" name="status" value={status} /> : null}
         <div>
@@ -236,7 +224,7 @@ export default async function AdminResourcesPage({
                     <Badge tone="quiet">{kindLabel(item.kind)}</Badge>
                     <Badge tone={statusTone[item.status]}>{item.status}</Badge>
                     {item.featured ? <Badge tone="lime">Featured</Badge> : null}
-                    <span className="label text-muted/50">
+                    <span className="label text-muted">
                       Sem {item.semester} · {item.subjectName}
                     </span>
                   </div>
@@ -249,7 +237,7 @@ export default async function AdminResourcesPage({
                   <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
                     {item.description}
                   </p>
-                  <p className="label mt-2 text-muted/60">
+                  <p className="label mt-2 text-muted">
                     {item.contributorName} · updated {formatDate(item.updatedAt)}
                     {item.status === "published" ? (
                       <>
@@ -287,7 +275,7 @@ export default async function AdminResourcesPage({
 
           {result.pageCount > 1 ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="label text-muted/50">
+              <p className="label text-muted">
                 Page {result.page} of {result.pageCount} · {plural(result.total, "resource")}
               </p>
               <div className="flex gap-2">
@@ -324,9 +312,24 @@ export default async function AdminResourcesPage({
           ) : null}
         </>
       ) : (
-        <p className="rounded-sm border border-dashed border-line px-4 py-12 text-center text-sm text-muted">
-          {activeFilters ? "No resources match these filters." : "No resources yet."}
-        </p>
+        <AdminEmptyState
+          title={activeFilters ? "No resources match these filters" : "No resources yet"}
+          action={
+            activeFilters ? (
+              <Link href="/admin/resources" className="text-xs text-lime hover:underline">
+                Clear filters
+              </Link>
+            ) : (
+              <Link href="/admin/resources/new" className="text-xs text-lime hover:underline">
+                Add the first resource
+              </Link>
+            )
+          }
+        >
+          {activeFilters
+            ? "Try a broader kind, semester or search term."
+            : "Notes, papers and videos added here appear on the public shelves."}
+        </AdminEmptyState>
       )}
     </div>
   );

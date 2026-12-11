@@ -1,7 +1,11 @@
 import {
+  classifyMediaUrl,
+  matchImageLine,
   parseInline,
+  sanitizeAudioSrc,
   sanitizeImageSrc,
   sanitizeLinkHref,
+  sanitizeVideoFileSrc,
   sanitizeVideoSrc,
   type InlineNode,
 } from "@/lib/article-markdown";
@@ -36,6 +40,8 @@ export type TiptapNode =
   | { type: "callout"; attrs: { tone: "note" | "tip" | "warn" }; content?: TiptapNode[] }
   | { type: "toggle"; attrs: { title: string }; content?: TiptapNode[] }
   | { type: "video"; attrs: { src: string } }
+  | { type: "audio"; attrs: { src: string } }
+  | { type: "videoFile"; attrs: { src: string } }
   | { type: "bookmark"; attrs: { href: string } }
   | { type: "toc" }
   | { type: "image"; attrs: { src: string; alt?: string; title?: string } };
@@ -108,7 +114,27 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
 
   while (i < lines.length) {
     const line = lines[i] ?? "";
-    const trimmed = line.trim();
+    let trimmed = line.trim();
+
+    // YouTube's "Embed" dialog copies a multi-line <iframe> snippet. Collapse
+    // it into one line before matching, otherwise every attribute line becomes
+    // a separate paragraph and the embed is lost.
+    if (/^<iframe\b/i.test(trimmed) && !/<\/iframe>/i.test(trimmed)) {
+      const joined: string[] = [trimmed];
+      i += 1;
+      while (i < lines.length) {
+        const next = (lines[i] ?? "").trim();
+        joined.push(next);
+        i += 1;
+        if (/<\/iframe>/i.test(next)) break;
+      }
+      trimmed = joined.join(" ").replace(/\s+/g, " ");
+      const media = classifyMediaUrl(trimmed);
+      if (media?.kind === "video") {
+        content.push({ type: "video", attrs: { src: media.src } });
+      }
+      continue;
+    }
 
     if (!trimmed) {
       i += 1;
@@ -182,7 +208,7 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
       continue;
     }
 
-    const imageMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/);
+    const imageMatch = matchImageLine(trimmed);
     if (imageMatch) {
       const src = sanitizeImageSrc(imageMatch[2] ?? "");
       if (src) {
@@ -203,12 +229,21 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
       continue;
     }
 
-    // A line that is exactly one URL becomes a video embed (YouTube/Vimeo)
-    // or a bookmark card for any other linkable URL.
-    if (/^https?:\/\/\S+$/.test(trimmed)) {
-      const videoSrc = sanitizeVideoSrc(trimmed);
-      if (videoSrc) {
-        content.push({ type: "video", attrs: { src: videoSrc } });
+    // A line that is exactly one media URL (or a pasted YouTube/Vimeo iframe)
+    // becomes a real embed: privacy-enhanced video, native audio/video player,
+    // image/GIF, or a bookmark card for everything else.
+    if (/^https?:\/\/\S+$/.test(trimmed) || /^<iframe\b/i.test(trimmed)) {
+      const media = classifyMediaUrl(trimmed);
+      if (media) {
+        if (media.kind === "video") {
+          content.push({ type: "video", attrs: { src: media.src } });
+        } else if (media.kind === "audio") {
+          content.push({ type: "audio", attrs: { src: media.src } });
+        } else if (media.kind === "video-file") {
+          content.push({ type: "videoFile", attrs: { src: media.src } });
+        } else {
+          content.push({ type: "image", attrs: { src: media.src, alt: "" } });
+        }
         i += 1;
         continue;
       }
@@ -218,8 +253,8 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
         i += 1;
         continue;
       }
-      // Unlinkable URL (mailto:, javascript:, credentials): skip the line so
-      // the paragraph branch below never sees an unconsumable line.
+      // Unlinkable URL / unsupported iframe: skip the line so the paragraph
+      // branch below never sees an unconsumable line.
       i += 1;
       continue;
     }
@@ -365,7 +400,9 @@ export function markdownToTiptapDoc(source: string): TiptapDoc {
         /^[-*+]\s+/.test(cur) ||
         /^\d+\.\s+/.test(cur) ||
         /^(-{3,}|\*{3,}|_{3,})$/.test(cur) ||
-        /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/.test(cur)
+        Boolean(matchImageLine(cur)) ||
+        /^https?:\/\/\S+$/.test(cur) ||
+        /^<iframe\b/i.test(cur)
       ) {
         break;
       }
@@ -493,6 +530,18 @@ function sanitizeNode(raw: unknown, depth = 0): TiptapNode | null {
       const src = sanitizeVideoSrc(rawSrc);
       if (!src) return null;
       return { type: "video", attrs: { src } };
+    }
+    case "audio": {
+      const rawSrc = typeof node.attrs?.src === "string" ? node.attrs.src : "";
+      const src = sanitizeAudioSrc(rawSrc);
+      if (!src) return null;
+      return { type: "audio", attrs: { src } };
+    }
+    case "videoFile": {
+      const rawSrc = typeof node.attrs?.src === "string" ? node.attrs.src : "";
+      const src = sanitizeVideoFileSrc(rawSrc);
+      if (!src) return null;
+      return { type: "videoFile", attrs: { src } };
     }
     case "bookmark": {
       const rawHref = typeof node.attrs?.href === "string" ? node.attrs.href : "";

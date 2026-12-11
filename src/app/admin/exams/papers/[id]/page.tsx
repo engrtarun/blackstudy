@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertTriangle, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { getExamPaper, listExamSessions, listSubjectSlugOptions } from "@/db/site-queries";
 import { getAdminSession } from "@/lib/security";
 import { deletePaper } from "@/lib/actions/admin-exams";
 import { Button } from "@/components/ui/button";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { PaperForm } from "../../form-fields";
 
 export const dynamic = "force-dynamic";
@@ -36,33 +37,30 @@ export default async function EditPaperPage({
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <div>
-        <p className="label text-muted/60">
-          <Link href="/admin/exams" className="hover:text-lime">
-            Exam schedule
-          </Link>{" "}
-          · Edit
-        </p>
-        <h1 className="mt-2 font-serif text-3xl text-paper">{paper.subject}</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          {paper.code} · {paper.date} · {paper.start}–{paper.end}
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Exam schedule"
+        title={paper.subject}
+        description={`${paper.code} · ${paper.date} · ${paper.start}–${paper.end}`}
+        actions={
+          <Link href="/admin/exams" className="text-xs text-muted hover:text-lime">
+            All sessions
+          </Link>
+        }
+      />
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {error === "origin"
             ? "That request could not be verified. Reload and try again."
             : error === "subject"
               ? "That catalog subject does not exist. Pick one from the list."
               : "Some fields were not valid. Check the form and try again."}
-        </div>
+        </AdminNotice>
       ) : null}
-      <div className="rounded-lg border border-line bg-forest/40 p-5">
+      <div className="rounded-sm border border-line p-5">
         <PaperForm paper={paper} sessionId={session.id} subjects={subjects} />
       </div>
 
-      <div className="rounded-lg border border-[#5c3029] bg-[#2a1714] p-5">
+      <div className="rounded-sm border border-[#5c3029] bg-[#2a1714] p-5">
         <h2 className="font-serif text-xl text-paper">Delete this paper</h2>
         <p className="mt-2 text-sm leading-relaxed text-[#f0c5ba]">
           The row is removed from the schedule. Reviews and library entries are not touched.

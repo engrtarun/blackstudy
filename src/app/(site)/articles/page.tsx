@@ -18,7 +18,8 @@ import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
 import { libraryMetadata } from "@/lib/seo/metadata";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { resolveArticleSkin } from "@/lib/article-theme";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 
@@ -136,12 +137,15 @@ function FeaturedLeadCard({
             className="inline-flex items-center gap-3 hover:opacity-90"
           >
             {authorAvatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <AvatarCycle
                 src={authorAvatar}
+                secondarySrc={
+                  article.author.verifiedBadge === 1 && article.author.avatarUrlSecondary
+                    ? optimizeImageUrl(article.author.avatarUrlSecondary, { width: 96, height: 96, face: true })
+                    : null
+                }
                 alt={article.author.name}
-                referrerPolicy="no-referrer"
-                className="size-10 rounded-full border border-line object-cover"
+                className="size-10 rounded-full border border-line"
               />
             ) : (
               <span className="flex size-10 items-center justify-center rounded-full border border-line bg-ink font-mono text-xs text-lime">
@@ -151,7 +155,11 @@ function FeaturedLeadCard({
             <div>
               <p className="inline-flex items-center gap-1.5 text-sm font-medium text-paper">
                 <span>{article.author.name}</span>
-                {article.author.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+                <AuthorBadge
+                  verified={article.author.verifiedBadge}
+                  yellow={article.author.yellowBadge}
+                  size="xs"
+                />
               </p>
               <p className="label text-muted">
                 @{article.author.username} · {formatDate(displayDate)}

@@ -25,7 +25,13 @@ import { siteBase } from "@/lib/seo/site";
  * that endpoint by construction.
  */
 
-export const CREATOR_SCOPES = ["articles:read", "articles:write", "articles:publish"] as const;
+export const CREATOR_SCOPES = [
+  "articles:read",
+  "articles:write",
+  "articles:publish",
+  "calendar:read",
+  "calendar:write",
+] as const;
 export type CreatorScope = (typeof CREATOR_SCOPES)[number];
 
 export const DEFAULT_SCOPE = CREATOR_SCOPES.join(" ");

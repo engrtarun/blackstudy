@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { listSubjectsForAdmin } from "@/db/admin-queries";
 import { getAdminSession } from "@/lib/security";
 import { deleteSubject } from "@/lib/actions/admin-subjects";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+} from "@/components/admin/admin-ui";
 import { plural } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -53,40 +58,31 @@ export default async function AdminSubjectsPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label text-muted/60">Catalog</p>
-          <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Subjects</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Subjects drive the library shelves, the semester filters, and the exam paper links. A
-            subject can only be deleted once no resource points at it.
-          </p>
-        </div>
-        <Link href="/admin/subjects/new" className={buttonStyles({ size: "sm" })}>
-          <Plus className="size-3.5" aria-hidden />
-          New subject
-        </Link>
-      </div>
+      <AdminPageHeader
+        eyebrow="Catalog"
+        title="Subjects"
+        description="Subjects drive the library shelves, semester filters and exam paper links. A subject can only be deleted once no resource points at it."
+        actions={
+          <Link href="/admin/subjects/new" className={buttonStyles({ size: "sm" })}>
+            <Plus className="size-3.5" aria-hidden />
+            New subject
+          </Link>
+        }
+      />
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
+        <AdminNotice tone="success">
           Subject {done === "created" ? "created" : done === "saved" ? "saved" : "deleted"}.
-        </div>
+        </AdminNotice>
       ) : null}
-      {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {errorCopy(error, count)}
-        </div>
-      ) : null}
+      {error ? <AdminNotice tone="danger">{errorCopy(error, count)}</AdminNotice> : null}
 
       {groups.length > 0 ? (
         groups.map(([semester, list]) => (
           <section key={semester}>
             <div className="flex items-baseline justify-between gap-3 border-b border-line pb-3">
               <h2 className="font-serif text-2xl text-paper">Semester {semester}</h2>
-              <span className="label text-muted/50">{plural(list.length, "subject")}</span>
+              <span className="label text-muted">{plural(list.length, "subject")}</span>
             </div>
             <ul>
               {list.map((subject) => (
@@ -97,7 +93,7 @@ export default async function AdminSubjectsPage({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="quiet">{subject.code}</Badge>
-                      <span className="label text-muted/50">
+                      <span className="label text-muted">
                         {subject.programme}
                         {subject.university ? ` · ${subject.university}` : ""}
                       </span>
@@ -106,7 +102,7 @@ export default async function AdminSubjectsPage({
                     <p className="mt-1 max-w-3xl text-sm leading-relaxed text-muted">
                       {subject.description}
                     </p>
-                    <p className="label mt-2 text-muted/60">
+                    <p className="label mt-2 text-muted">
                       {plural(subject.resourceCount, "resource")}
                     </p>
                   </div>
@@ -130,9 +126,16 @@ export default async function AdminSubjectsPage({
           </section>
         ))
       ) : (
-        <p className="rounded-sm border border-dashed border-line px-4 py-12 text-center text-sm text-muted">
-          No subjects yet. Create the first one to start the catalog.
-        </p>
+        <AdminEmptyState
+          title="No subjects yet"
+          action={
+            <Link href="/admin/subjects/new" className="text-xs text-lime hover:underline">
+              Create the first subject
+            </Link>
+          }
+        >
+          Subjects keep the library shelves and exam links organised.
+        </AdminEmptyState>
       )}
     </div>
   );

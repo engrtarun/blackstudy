@@ -1,13 +1,13 @@
 import type { Resource } from "@/db/schema";
 
 const VERIFICATION_STATUSES = [
-  { value: "pending", label: "Pending — nothing checked yet" },
-  { value: "link_verified", label: "Link verified — the URL resolves" },
-  { value: "source_verified", label: "Source verified — publisher/author confirmed" },
-  { value: "academically_verified", label: "Academically verified — right paper, year and syllabus" },
-  { value: "needs_review", label: "Needs review — something looks wrong" },
-  { value: "broken", label: "Broken — the file or page is gone" },
-  { value: "archived", label: "Archived — kept for history, hidden from search" },
+  { value: "pending", label: "Pending: nothing checked yet" },
+  { value: "link_verified", label: "Link verified: the URL resolves" },
+  { value: "source_verified", label: "Source verified: publisher/author confirmed" },
+  { value: "academically_verified", label: "Academically verified: right paper, year and syllabus" },
+  { value: "needs_review", label: "Needs review: something looks wrong" },
+  { value: "broken", label: "Broken: the file or page is gone" },
+  { value: "archived", label: "Archived: kept for history, hidden from search" },
 ] as const;
 
 const LINK_STATUSES = [
@@ -18,7 +18,7 @@ const LINK_STATUSES = [
 ] as const;
 
 const COPYRIGHT_STATUSES = [
-  { value: "unknown", label: "Unknown — verify terms before quoting" },
+  { value: "unknown", label: "Unknown: verify terms before quoting" },
   { value: "open_licence", label: "Open licence (CC / Public domain / Open book)" },
   { value: "fair_reference", label: "Fair academic reference & citation" },
   { value: "official_link_only", label: "Official university / board link only" },
@@ -43,7 +43,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="resource-publisher" className="field-label mb-2 block">
-            Source publisher <span className="text-muted/60">(optional)</span>
+            Source publisher <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-publisher"
@@ -57,7 +57,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
         </div>
         <div>
           <label htmlFor="resource-source-institution" className="field-label mb-2 block">
-            Source institution <span className="text-muted/60">(optional)</span>
+            Source institution <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-source-institution"
@@ -71,7 +71,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
         </div>
         <div>
           <label htmlFor="resource-source-author" className="field-label mb-2 block">
-            Source author <span className="text-muted/60">(optional)</span>
+            Source author <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-source-author"
@@ -85,7 +85,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
         </div>
         <div>
           <label htmlFor="resource-licence" className="field-label mb-2 block">
-            Licence <span className="text-muted/60">(optional)</span>
+            Licence <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-licence"
@@ -133,7 +133,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
         </div>
         <div>
           <label htmlFor="resource-verified-at" className="field-label mb-2 block">
-            Last verified <span className="text-muted/60">(optional)</span>
+            Last verified <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-verified-at"
@@ -145,7 +145,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
         </div>
         <div>
           <label htmlFor="resource-next-review" className="field-label mb-2 block">
-            Next review <span className="text-muted/60">(optional)</span>
+            Next review <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-next-review"
@@ -174,7 +174,7 @@ export function ProvenanceFields({ resource }: { resource?: Resource }) {
         </div>
         <div>
           <label htmlFor="resource-link-checked" className="field-label mb-2 block">
-            Link checked <span className="text-muted/60">(optional)</span>
+            Link checked <span className="text-muted">(optional)</span>
           </label>
           <input
             id="resource-link-checked"

@@ -5,6 +5,8 @@ import Link from "next/link";
 import gsap from "gsap";
 import { Check, Copy, KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { CreatorSetupGallery } from "@/components/creator/creator-setup-gallery";
+import { authGeneration } from "@/lib/cache/auth-gen";
+import { CacheHttpError, cachedFetchJson } from "@/lib/cache/cached-fetch";
 import { buttonStyles } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/section";
 
@@ -318,26 +320,34 @@ export function CreatorMcpHub({ endpoint }: { endpoint: string }) {
     let active = true;
     async function load() {
       try {
-        const res = await fetch("/api/creator/tokens", { cache: "no-store" });
+        // 60 s fresh window: revisiting the hub within a minute reuses the
+        // browser copy instead of another Worker invocation. `varyKey` folds
+        // the auth generation in: the token list is per-account, so without
+        // it a cached copy could outlive a login/logout or account switch.
+        const json = await cachedFetchJson<{ data?: TokenRow[]; error?: string }>(
+          "/api/creator/tokens",
+          { ttlMs: 60_000, staleMs: 300_000, varyKey: authGeneration() },
+        );
         if (!active) return;
-        if (res.status === 401) {
-          setAuthState("guest");
-          return;
-        }
-        const json = (await res.json()) as { data?: TokenRow[]; error?: string };
-        if (!active) return;
-        if (!res.ok || !json.data) {
-          setError(json.error ?? "Could not load your tokens.");
+        if (!json.data) {
+          setError("Could not load your tokens.");
           setAuthState("guest");
           return;
         }
         setTokens(json.data);
         setAuthState("ready");
-      } catch {
-        if (active) {
-          setError("Could not reach the server. Check your connection and reload.");
+      } catch (err) {
+        if (!active) return;
+        if (err instanceof CacheHttpError && err.status === 401) {
           setAuthState("guest");
+          return;
         }
+        setError(
+          err instanceof CacheHttpError
+            ? err.message
+            : "Could not reach the server. Check your connection and reload.",
+        );
+        setAuthState("guest");
       }
     }
     void load();
@@ -347,10 +357,18 @@ export function CreatorMcpHub({ endpoint }: { endpoint: string }) {
   }, []);
 
   async function refreshTokens() {
-    const res = await fetch("/api/creator/tokens", { cache: "no-store" });
-    if (!res.ok) return;
-    const json = (await res.json()) as { data?: TokenRow[] };
-    if (json.data) setTokens(json.data);
+    try {
+      // fresh: bypass the cache so create/revoke show the new list at once.
+      // Same `varyKey` as the initial load — `fresh` rewrites the entry, so
+      // the key must stay identical or the two calls would split.
+      const json = await cachedFetchJson<{ data?: TokenRow[] }>("/api/creator/tokens", {
+        fresh: true,
+        varyKey: authGeneration(),
+      });
+      if (json.data) setTokens(json.data);
+    } catch {
+      // The mutation itself succeeded; keep showing the current list.
+    }
   }
 
   async function createToken() {

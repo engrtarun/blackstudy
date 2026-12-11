@@ -623,7 +623,7 @@ export function PartnerQuotesSection() {
                             onMouseEnter={(e) => popWord(e.currentTarget)}
                             className={
                               isMuted
-                                ? "pq-word-inner inline-block cursor-default text-[#A8A7A0]"
+                                ? "pq-word-inner inline-block cursor-default text-muted"
                                 : "pq-word-inner inline-block cursor-default text-paper"
                             }
                           >
@@ -700,7 +700,7 @@ export function PartnerQuotesSection() {
                         className="pq-arc"
                         d="M4 11 C 58 4, 152 4, 214 10"
                         fill="none"
-                        stroke="#C8F169"
+                        stroke="var(--color-lime)"
                         strokeWidth="2.4"
                         strokeLinecap="round"
                       />
@@ -717,7 +717,7 @@ export function PartnerQuotesSection() {
                   </span>
 
                   {activeSlide.highlightPunctuation ? (
-                    <span className="pq-word-before inline-block text-[#A8A7A0]">
+                    <span className="pq-word-before inline-block text-muted">
                       {activeSlide.highlightPunctuation}
                     </span>
                   ) : null}

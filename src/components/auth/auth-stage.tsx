@@ -422,7 +422,10 @@ export function AuthStage({
   const isLogin = mode === "login";
 
   return (
-    <section className="relative isolate flex min-h-[calc(100dvh-7rem)] items-center justify-center overflow-hidden px-3 py-3 lg:min-h-[calc(100dvh-3.5rem)] lg:px-10 lg:py-8">
+    <section
+      data-theme-lock="dark"
+      className="relative isolate flex min-h-[calc(100dvh-7rem)] items-center justify-center overflow-hidden px-3 py-3 lg:min-h-[calc(100dvh-3.5rem)] lg:px-10 lg:py-8"
+    >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         <div className="sticky top-0 h-dvh w-full">
           <AuthConstellation mode={mode} />

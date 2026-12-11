@@ -34,6 +34,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { collectionPageJsonLd, jsonLdGraph } from "@/lib/seo/json-ld";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { formatDate } from "@/lib/utils";
+import { subjectCovers } from "@/lib/subject-covers";
 
 export const dynamic = "force-dynamic";
 
@@ -44,19 +45,6 @@ export const metadata: Metadata = pageMetadata({
   path: "/",
   ogEyebrow: "ALL COURSES · OPEN LIBRARY",
 });
-
-// Cover art for the exam subjects. The rest get a typographic cover, so the
-// row keeps the same rhythm without borrowing an unrelated photo.
-const subjectCovers: Record<string, string> = {
-  "probability-statistics": "/subjects/probability-and-statistics.jpg",
-  dbms: "/subjects/dbms.jpg",
-  "python-programming": "/subjects/python-programming.jpg",
-  "data-analytics-using-spreadsheet": "/subjects/data-analytics-using-spreadsheet.jpg",
-  "software-engineering": "/subjects/software-engineering.jpg",
-  "class-10-cbse-maths": "/subjects/class-10-maths.jpg",
-  "class-10-cbse-hindi": "/subjects/class-10-hindi.jpg",
-  "class-10-cbse-english": "/subjects/class-10-english.jpg",
-};
 
 function subjectInitials(name: string) {
   return name
@@ -91,7 +79,9 @@ export default async function HomePage() {
       resourceTitle: review.resourceTitle,
       date: formatDate(review.createdAt),
       avatarUrl: review.resolvedAvatarUrl,
+      avatarUrlSecondary: review.resolvedAvatarUrlSecondary,
       verified: review.authorVerified,
+      yellow: review.authorYellow,
       authorUsername: review.authorUsername,
     });
   }

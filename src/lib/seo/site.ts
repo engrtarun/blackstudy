@@ -118,6 +118,7 @@ export const STATIC_SEO_ROUTES = [
   { path: "/library", changeFrequency: "daily", priority: 0.9, lastModified: "2026-12-06" },
   { path: "/articles", changeFrequency: "daily", priority: 0.9, lastModified: "2026-12-06" },
   { path: "/exams", changeFrequency: "daily", priority: 0.9, lastModified: "2026-12-06" },
+  { path: "/calendar", changeFrequency: "monthly", priority: 0.7, lastModified: "2026-12-11" },
   { path: "/notes", changeFrequency: "weekly", priority: 0.8, lastModified: "2026-12-06" },
   { path: "/papers", changeFrequency: "weekly", priority: 0.8, lastModified: "2026-12-06" },
   { path: "/videos", changeFrequency: "weekly", priority: 0.7, lastModified: "2026-12-06" },

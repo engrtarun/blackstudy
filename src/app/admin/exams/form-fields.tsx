@@ -20,7 +20,7 @@ export function Field({
         {label}
       </label>
       {children}
-      {hint ? <p className="mt-1.5 text-xs text-muted/60">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-xs text-muted">{hint}</p> : null}
     </div>
   );
 }

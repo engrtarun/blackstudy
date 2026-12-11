@@ -8,6 +8,10 @@ interface CloudflareEnv {
   TURNSTILE_SECRET_KEY?: string;
   TURNSTILE_SITE_KEY?: string;
   NEXT_PUBLIC_SITE_URL?: string;
+  // Public GIPHY beta key for the article editor's GIF search. NEXT_PUBLIC
+  // keys ship inside the browser bundle by design: GIPHY terms require
+  // client-side calls (no server proxy). Set in `.env.local` / CI vars.
+  NEXT_PUBLIC_GIPHY_API_KEY?: string;
   // Must match the downloader service. Set with `wrangler secret put`.
   DOWNLOAD_SIGNING_SECRET?: string;
   // Optional external media CDN for user article uploads (defaults to D1 storage).
@@ -27,4 +31,18 @@ interface CloudflareEnv {
   SENDGRID_API_KEY?: string;
   SMTP2GO_API_KEY?: string;
   EMAIL_FROM?: string;
+  // Read-only Cloudflare control-plane access for the /admin/ops console.
+  // Token scopes: Account Settings:Read, Pages:Read, Workers Scripts:Read,
+  // D1:Read, R2:Read, KV:Read, Analytics:Read, Zone:Read, Cache Purge:Purge.
+  // The token is a Worker secret (`wrangler secret put CLOUDFLARE_API_TOKEN`).
+  CLOUDFLARE_API_TOKEN?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_ZONE_ID?: string;
+  CLOUDFLARE_PAGES_PROJECT?: string;
+  // Public site tag for the Cloudflare Web Analytics beacon. Not a secret: it
+  // ships inside the HTML. Empty means the beacon is not rendered.
+  CLOUDFLARE_WEB_ANALYTICS_TAG?: string;
+  // First-party page-view dataset. Write-only in the Worker; /admin/ops reads
+  // it through the Analytics Engine SQL API with CLOUDFLARE_API_TOKEN.
+  ANALYTICS_ENGINE?: AnalyticsEngineDataset;
 }

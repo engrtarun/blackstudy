@@ -22,10 +22,40 @@ export const dynamic = "force-dynamic";
 
 export default async function ExamsPage() {
   const { sessions, documents } = await getExamData();
-  const shortNames = [...new Set(sessions.flatMap((session) => session.papers.map((paper) => paper.subject)))]
-    .filter((name) => name.length <= 16);
-  const stride = Math.max(1, Math.ceil(shortNames.length / 10));
-  const scrollerNames = shortNames.filter((_, index) => index % stride === 0).slice(0, 10);
+
+  // The drum is decorative (aria-hidden), so a thin schedule must never
+  // collapse it into one repeated subject: real short paper subjects come
+  // first, then a curated top-up takes the list to fifteen names — psychology
+  // and sex education included — so the animation always has variety.
+  const curatedSubjects = [
+    "Mathematics",
+    "Physics",
+    "Chemistry",
+    "Biology",
+    "Psychology",
+    "Sex Education",
+    "English",
+    "History",
+    "Geography",
+    "Economics",
+    "Accountancy",
+    "Computer Science",
+    "Sociology",
+    "Business Studies",
+    "Fine Arts",
+  ];
+  const seenSubjects = new Set<string>();
+  const scrollerNames: string[] = [];
+  for (const subject of [
+    ...new Set(sessions.flatMap((session) => session.papers.map((paper) => paper.subject))),
+    ...curatedSubjects,
+  ]) {
+    const clean = subject.trim();
+    if (!clean || clean.length > 16 || seenSubjects.has(clean)) continue;
+    seenSubjects.add(clean);
+    scrollerNames.push(clean);
+    if (scrollerNames.length >= 15) break;
+  }
 
   const jsonLd = jsonLdGraph([
     webPageJsonLd({

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 import { getAdminSession } from "@/lib/security";
 import { createSubject } from "@/lib/actions/admin-subjects";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { invalidFieldsMessage, subjectFieldLabels } from "@/lib/validation/admin-catalog";
 
 export const dynamic = "force-dynamic";
@@ -36,23 +36,15 @@ export default async function NewSubjectPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">Catalog</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">New subject</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          The slug is generated from the name and stays fixed afterwards, so pick the name you want
-          in the URL. Code, programme, and semester decide where the subject sits in the shelves.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Catalog"
+        title="New subject"
+        description="The slug is generated from the name and stays fixed. Code, programme and semester decide where the subject sits in the shelves."
+      />
 
-      {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {errorCopy}
-        </div>
-      ) : null}
+      {error ? <AdminNotice tone="danger">{errorCopy}</AdminNotice> : null}
 
-      <form action={createSubject} className="space-y-5 rounded-lg border border-line bg-forest/30 p-5">
+      <form action={createSubject} className="space-y-5 border-y border-line py-6">
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="subject-name" className="field-label mb-2 block">
@@ -98,7 +90,7 @@ export default async function NewSubjectPage({
           </div>
           <div>
             <label htmlFor="subject-university" className="field-label mb-2 block">
-              University <span className="text-muted/60">(optional)</span>
+              University <span className="text-muted">(optional)</span>
             </label>
             <input
               id="subject-university"
@@ -126,7 +118,7 @@ export default async function NewSubjectPage({
           </div>
           <div>
             <label htmlFor="subject-syllabus" className="field-label mb-2 block">
-              Official syllabus URL <span className="text-muted/60">(optional)</span>
+              Official syllabus URL <span className="text-muted">(optional)</span>
             </label>
             <input
               id="subject-syllabus"
@@ -140,7 +132,7 @@ export default async function NewSubjectPage({
           </div>
           <div>
             <label htmlFor="subject-year" className="field-label mb-2 block">
-              Academic year <span className="text-muted/60">(optional)</span>
+              Academic year <span className="text-muted">(optional)</span>
             </label>
             <input
               id="subject-year"

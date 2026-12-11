@@ -16,8 +16,8 @@ export default function RootNotFound() {
         </Link>
       }
       secondaryAction={
-        <Link href="/library" className={buttonStyles({ variant: "outline" })}>
-          Library
+        <Link href="/feed" className={buttonStyles({ variant: "outline" })}>
+          Feed
         </Link>
       }
     />

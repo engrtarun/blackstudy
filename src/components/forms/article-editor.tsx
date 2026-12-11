@@ -27,6 +27,7 @@ import {
   PenLine,
   Quote,
   Redo2,
+  Search,
   Strikethrough,
   Table2,
   Trash2,
@@ -54,7 +55,8 @@ import { dominantColorFromPixels, normaliseHex } from "@/lib/article-color";
 import { parseCoverGalleryJson, type ArticleCoverItem } from "@/lib/cover-gallery";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { markdownToTiptapDoc } from "@/lib/tiptap-doc";
-import { sanitizeVideoSrc } from "@/lib/article-markdown";
+import { classifyMediaUrl, sanitizeImageSrc } from "@/lib/article-markdown";
+import type { MediaSearchItem } from "@/lib/media-search";
 import { clearQueuedPostChime, primePostAudio, queuePostChime } from "@/lib/sound-effects";
 import { initials } from "@/lib/utils";
 import { idleState } from "@/lib/validation";
@@ -67,9 +69,21 @@ import {
 } from "@/lib/validation/articles";
 import { TiptapRenderer } from "@/components/tiptap-renderer";
 import { ArticleCoverManager } from "@/components/forms/article-cover-manager";
+import { ArticleMediaPicker } from "@/components/forms/article-media-picker";
+import {
+  ImageEditorDialog,
+  type AspectPreset,
+} from "@/components/media/image-editor-dialog";
 import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts";
 import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { Button } from "@/components/ui/button";
+
+const BODY_IMAGE_PRESETS: AspectPreset[] = [
+  { id: "original", label: "Original", ratio: 1 },
+  { id: "wide", label: "16:9", ratio: 16 / 9 },
+  { id: "classic", label: "4:3", ratio: 4 / 3 },
+  { id: "square", label: "1:1", ratio: 1 },
+];
 
 type SubjectOption = {
   id: string;
@@ -391,6 +405,8 @@ export function ArticleEditor({
   }, [state, revealErrorLocation, shakeTarget]);
 
   const [panel, setPanel] = useState<"none" | "link" | "mediaUrl" | "video">("none");
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [bodyEditorFile, setBodyEditorFile] = useState<File | null>(null);
   const [linkLabel, setLinkLabel] = useState("");
   const [linkHref, setLinkHref] = useState("");
   const [mediaUrlInput, setMediaUrlInput] = useState("");
@@ -708,7 +724,7 @@ export function ArticleEditor({
     });
   };
 
-  const uploadBodyImage = async (file: File) => {
+  const performBodyUpload = async (file: File) => {
     setUploadingBody(true);
 
     try {
@@ -723,18 +739,28 @@ export function ArticleEditor({
       });
       const data = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !data.url) {
-        toast.error(data.error ?? "Upload failed.");
-        return;
+        throw new Error(data.error ?? "Upload failed.");
       }
 
       const cleanAlt = file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "") || "Visual";
       insertAtCursor(`\n![${cleanAlt}](${data.url})\n`);
       toast.success("Image or GIF added to your article.");
-    } catch {
-      toast.error("Could not upload the file right now.");
     } finally {
       setUploadingBody(false);
     }
+  };
+
+  const uploadBodyImage = async (file: File) => {
+    if (!file.type.startsWith("image/")) return;
+    if (file.type === "image/gif") {
+      try {
+        await performBodyUpload(file);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not upload the file right now.");
+      }
+      return;
+    }
+    setBodyEditorFile(file);
   };
 
   const handleDrop = (e: React.DragEvent<HTMLTextAreaElement>) => {
@@ -750,7 +776,18 @@ export function ArticleEditor({
     if (file) {
       e.preventDefault();
       void uploadBodyImage(file);
+      return;
     }
+
+    // A pasted media URL or iframe embed becomes a block embed, the same way a
+    // standalone URL line does — even when the cursor sits mid-paragraph.
+    const text = e.clipboardData.getData("text/plain").trim();
+    if (!text) return;
+    if (!/^<iframe\b/i.test(text) && text.includes("\n")) return;
+    const media = classifyMediaUrl(text);
+    if (!media) return;
+    e.preventDefault();
+    insertAtCursor(`\n${media.src}\n`);
   };
 
   const handleInsertLink = () => {
@@ -766,26 +803,51 @@ export function ArticleEditor({
   const handleInsertMediaUrl = () => {
     const url = mediaUrlInput.trim();
     if (!url) return;
+    const safeSrc = sanitizeImageSrc(url);
+    if (!safeSrc) {
+      toast.error("Paste a direct image or GIF link (https://…jpg, .png, .webp, .gif).");
+      return;
+    }
     const alt = mediaCaption.trim() || "Visual";
     const safeCap = mediaCaption.trim().replace(/"/g, "");
-    const markdown = safeCap ? `\n![${alt}](${url} "${safeCap}")\n` : `\n![${alt}](${url})\n`;
+    const markdown = safeCap
+      ? `\n![${alt}](${safeSrc} "${safeCap}")\n`
+      : `\n![${alt}](${safeSrc})\n`;
     insertAtCursor(markdown);
     setMediaUrlInput("");
     setMediaCaption("");
     setPanel("none");
   };
 
-  const handleInsertVideo = () => {
-    const url = videoUrlInput.trim();
-    if (!url) return;
-    if (!sanitizeVideoSrc(url)) {
-      toast.error("Only YouTube and Vimeo links work. Paste the full video URL.");
+  const handleInsertEmbed = () => {
+    const raw = videoUrlInput.trim();
+    if (!raw) return;
+    const media = classifyMediaUrl(raw);
+    if (!media) {
+      toast.error(
+        "Paste a YouTube/Vimeo link or embed code, an MP4/WebM or MP3/WAV URL, or an image/GIF link.",
+      );
       return;
     }
-    // A standalone URL line becomes a responsive embed in the renderer.
-    insertAtCursor(`\n${url}\n`);
+    // A standalone URL line becomes the matching embed; iframe snippets are
+    // normalized to their privacy-enhanced URL.
+    insertAtCursor(`\n${media.src}\n`);
     setVideoUrlInput("");
     setPanel("none");
+  };
+
+  const handleInsertSearchResult = (item: MediaSearchItem) => {
+    const alt = (item.alt || item.title || "Visual")
+      .replace(/[[\]()]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120) || "Visual";
+    const caption = (item.credit || `${item.title} · ${item.license}`)
+      .replace(/"/g, "'")
+      .trim()
+      .slice(0, 190);
+    insertAtCursor(`\n![${alt}](${item.url} "${caption}")\n`);
+    toast.success(item.kind === "gif" ? "GIF added with credit." : "Image added with credit.");
   };
 
   const publishLabel = pending
@@ -1279,6 +1341,15 @@ export function ArticleEditor({
 
               <button
                 type="button"
+                onClick={() => setMediaPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-lime/40 bg-lime/10 px-2.5 py-1.5 text-xs font-medium text-lime hover:bg-lime/15"
+              >
+                <Search className="size-3.5" aria-hidden />
+                Find image / GIF
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setPanel((p) => (p === "mediaUrl" ? "none" : "mediaUrl"))}
                 className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-muted hover:bg-card hover:text-paper"
               >
@@ -1291,7 +1362,7 @@ export function ArticleEditor({
                 className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-muted hover:bg-card hover:text-paper"
               >
                 <Video className="size-3.5" aria-hidden />
-                Video URL
+                Video / Audio
               </button>
             </div>
 
@@ -1351,7 +1422,7 @@ export function ArticleEditor({
             <div className="flex flex-wrap items-end gap-3 border-b border-line bg-ink/60 p-3">
               <div className="min-w-[200px] flex-[2]">
                 <label className="label mb-1 block text-muted">
-                  Image or GIF URL (Giphy, Tenor, ImageKit, etc.)
+                  Image or GIF URL (Giphy, ImageKit, Wikimedia, etc.)
                 </label>
                 <input
                   type="url"
@@ -1381,7 +1452,7 @@ export function ArticleEditor({
             <div className="flex flex-wrap items-end gap-3 border-b border-line bg-ink/60 p-3">
               <div className="min-w-[240px] flex-[3]">
                 <label className="label mb-1 block text-muted">
-                  YouTube or Vimeo link (privacy-enhanced embed)
+                  Video, audio or embed link (YouTube, Vimeo, MP4/WebM, MP3/WAV)
                 </label>
                 <input
                   type="url"
@@ -1390,15 +1461,15 @@ export function ArticleEditor({
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      handleInsertVideo();
+                      handleInsertEmbed();
                     }
                   }}
-                  placeholder="https://www.youtube.com/watch?v=..."
+                  placeholder="https://www.youtube.com/watch?v=… or https://cdn.example.com/clip.mp4"
                   className="field min-h-9 py-1.5 text-sm"
                 />
               </div>
-              <Button size="sm" onClick={handleInsertVideo}>
-                Embed video
+              <Button size="sm" onClick={handleInsertEmbed}>
+                Embed media
               </Button>
             </div>
           ) : null}
@@ -1416,7 +1487,7 @@ export function ArticleEditor({
                 onChange={(e) => commitContent(e.target.value)}
                 onDrop={handleDrop}
                 onPaste={handlePaste}
-                placeholder={`Write your article...\n\n## Why this topic matters\nExplain clearly with tables, code blocks and examples.\n\n- Drag & drop or paste screenshots / GIFs directly here\n- Add links like [NPTEL Lecture](https://nptel.ac.in)\n- Or embed GIF URLs with ![Demo](https://media.giphy.com/...)`}
+                placeholder={`Write your article...\n\n## Why this topic matters\nExplain clearly with tables, code blocks and examples.\n\n- Drag & drop or paste screenshots / GIFs directly here\n- Add links like [NPTEL Lecture](https://nptel.ac.in)\n- Paste a YouTube/Vimeo link, an MP4/WebM or MP3/WAV URL on its own line\n- Paste an image/GIF URL on its own line to embed it`}
                 className="w-full resize-y bg-transparent font-sans text-base leading-relaxed text-paper outline-none placeholder:text-muted/70"
                 aria-invalid={hasFieldError("content") || undefined}
               />
@@ -2114,6 +2185,28 @@ export function ArticleEditor({
           </Button>
         </form>
       ) : null}
+
+      <ArticleMediaPicker
+        open={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        onInsert={handleInsertSearchResult}
+      />
+
+      <ImageEditorDialog
+        open={bodyEditorFile !== null}
+        file={bodyEditorFile}
+        title="Crop your article image"
+        description="Frame it like it should appear in the published article. GIFs skip this step."
+        presets={BODY_IMAGE_PRESETS}
+        initialPresetId="original"
+        maxWidth={1600}
+        quality={0.9}
+        onClose={() => setBodyEditorFile(null)}
+        onSave={async (cropped) => {
+          await performBodyUpload(cropped);
+          setBodyEditorFile(null);
+        }}
+      />
     </div>
   );
 }

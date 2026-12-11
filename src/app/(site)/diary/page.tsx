@@ -9,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { inviteToSharedDiary, respondToSharedDiaryInvite, revokeSharedDiary, saveDiaryBook } from "@/lib/actions/diary";
 import { getDiaryStreak } from "@/lib/diary-streak";
+import { DiaryCoverField } from "@/components/diary/diary-cover-field";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your diary", robots: { index: false, follow: false } };
@@ -96,7 +97,10 @@ export default async function DiaryPage({ searchParams }: { searchParams: Promis
         {coverError && <p role="alert" className="mt-3 text-sm text-red-300">{coverError === "size" ? "Choose an image no larger than 900 KB." : "Use a JPG, PNG, WebP, or GIF image."}</p>}
         <form action={saveDiaryBook} className="mt-5 space-y-4">
           <label className="block text-sm text-muted">Book title<input name="bookTitle" defaultValue={book[0]?.title || "My Diary"} maxLength={80} className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper outline-none focus:border-lime"/></label>
-          <label className="block text-sm text-muted">Cover image<input name="cover" type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="mt-2 block w-full text-xs text-muted file:mr-3 file:min-h-10 file:rounded-sm file:border-0 file:bg-paper/10 file:px-3 file:text-paper"/><span className="mt-1 block text-xs text-muted">JPG, PNG, WebP, or GIF · max 900 KB</span></label>
+          <div className="block text-sm text-muted">
+            Cover image
+            <DiaryCoverField />
+          </div>
           <div className="flex flex-wrap gap-3"><button className="min-h-11 rounded-sm bg-lime px-4 text-sm font-semibold text-ink">Save cover</button>{book[0]?.coverMimeType && <button name="removeCover" value="1" className="min-h-11 rounded-sm border border-line px-4 text-sm text-muted">Remove image</button>}</div>
         </form>
       </div>

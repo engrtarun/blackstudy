@@ -5,6 +5,7 @@ import { FooterDockWordmark } from "@/components/footer-dock-wordmark";
 
 const links: { href: string; label: string; external?: boolean }[] = [
   { href: "/about", label: "About" },
+  { href: "/calendar", label: "Calendar" },
   { href: "/subscription", label: "Subscription" },
   { href: "/developer", label: "Developer" },
   { href: "/docs", label: "Docs" },
@@ -67,7 +68,7 @@ const socials = [
 
 export function SiteFooter() {
   return (
-    <footer className="site-footer-surface relative overflow-hidden border-t border-line px-5 pt-12 pb-0 md:px-10">
+    <footer className="site-footer-surface relative overflow-hidden border-t border-line px-5 pt-8 pb-0 md:px-10 md:pt-10">
       <div className="mx-auto flex max-w-6xl flex-col items-center gap-7 text-center">
         <nav
           aria-label="Footer"

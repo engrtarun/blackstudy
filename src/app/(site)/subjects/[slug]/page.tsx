@@ -18,6 +18,7 @@ import { SubjectExamDocuments } from "@/components/subject-exam-documents";
 import { examDocuments } from "@/data/exams";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
+import { AuthorBadge } from "@/components/ui/author-badge";
 import { EmptyState } from "@/components/ui/section";
 import { SourceCitation } from "@/components/ui/source-citation";
 import { Badge } from "@/components/ui/badge";
@@ -632,8 +633,14 @@ export default async function SubjectPage({
                   className="group flex flex-col justify-between rounded-lg border border-line bg-forest/30 p-5 transition-colors hover:border-lime/50 hover:bg-card"
                 >
                   <div>
-                    <p className="label text-muted">
-                      @{article.authorUsername} · {formatDate(article.publishedAt ?? article.createdAt)}
+                    <p className="label inline-flex items-center gap-1.5 text-muted">
+                      <span>@{article.authorUsername}</span>
+                      <AuthorBadge
+                        verified={article.authorVerifiedBadge}
+                        yellow={article.authorYellowBadge}
+                        size="xs"
+                      />
+                      <span>· {formatDate(article.publishedAt ?? article.createdAt)}</span>
                     </p>
                     <h3 className="mt-2 font-serif text-xl leading-snug text-paper group-hover:text-lime">
                       {article.title}

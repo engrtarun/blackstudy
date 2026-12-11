@@ -134,6 +134,7 @@ export function publicArticle(article: ArticleLike, options: { content?: boolean
           avatarUrl: enriched.author.avatarUrl,
           bio: enriched.author.bio,
           verified: Boolean(enriched.author.verifiedBadge),
+          yellowVerified: Boolean(enriched.author.yellowBadge),
           html: `/u/${enriched.author.username}`,
         }
       : null,
@@ -169,6 +170,7 @@ export function publicProfile(profile: PublicProfile) {
     location: profile.location,
     socialLinks: profile.socialLinks,
     verified: profile.verifiedBadge,
+    yellowVerified: profile.yellowBadge,
     role: profile.role,
     joinedAt: profile.createdAt,
     stats: {

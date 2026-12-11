@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUp, Menu, Terminal, X } from "lucide-react";
+import { FooterDockWordmark } from "@/components/footer-dock-wordmark";
 import { PortalScrollProgress } from "./portal-motion";
 
 export type PortalRouteId = "developer" | "docs" | "api-docs";
@@ -44,22 +45,8 @@ export function PortalShell({ activeRoute, children }: PortalShellProps) {
             href="/developer"
             className="flex min-w-0 items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f36712]"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#f36712]/45 bg-[#18120e]">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M12 2.5 20.5 7.25v9.5L12 21.5 3.5 16.75v-9.5L12 2.5Z"
-                  stroke="#ff8133"
-                  strokeWidth="1.9"
-                />
-                <path
-                  d="M12 7.2 16.2 9.6v4.8L12 16.8l-4.2-2.4V9.6L12 7.2Z"
-                  fill="#f36712"
-                />
-              </svg>
-            </span>
-
             <span className="flex items-center gap-2 truncate">
-              <span className="portal-display text-base font-bold uppercase tracking-tight text-white sm:text-lg">
+              <span className="portal-display text-base font-bold tracking-tight text-white sm:text-lg">
                 BlackStudy
               </span>
               <span className="portal-mono rounded-full border border-[#f36712]/40 bg-[#f36712]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#ff9352]">
@@ -150,6 +137,32 @@ export function PortalShell({ activeRoute, children }: PortalShellProps) {
         ) : null}
       </header>
 
+      <div className="border-b border-white/[0.08] bg-[#0e0e10]">
+        <p className="portal-mono mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-[11px] leading-relaxed text-[#a1a1a8] sm:px-8">
+          <span className="text-[#ededef]">Updated 11 December 2026</span>
+          <span aria-hidden="true">·</span>
+          <span>Reading is open. No API key for GET /api/v1 or POST /mcp.</span>
+          <span aria-hidden="true">·</span>
+          <span>Writes need a signed-in session.</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Counts here come from the live code: 18 MCP tools, 16 REST v1 routes, 20 D1 tables.
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Base URL <code className="text-[#ededef]">blackstudy.pages.dev</code> · MCP{" "}
+            <code className="text-[#ededef]">POST /mcp</code> · Spec{" "}
+            <a href="/openapi.json" className="underline hover:text-[#ff9352]">
+              /openapi.json
+            </a>{" "}
+            · Agent index{" "}
+            <a href="/llms.txt" className="underline hover:text-[#ff9352]">
+              /llms.txt
+            </a>
+          </span>
+        </p>
+      </div>
+
       <main className="flex-1 min-w-0">{children}</main>
 
       <footer className="mt-16 overflow-hidden border-t border-white/[0.09] bg-[#09090b]">
@@ -158,7 +171,7 @@ export function PortalShell({ activeRoute, children }: PortalShellProps) {
             <div className="space-y-3">
               <div className="flex items-center gap-2">
                 <Terminal className="h-4 w-4 text-[#f36712]" aria-hidden="true" />
-                <span className="portal-display text-sm font-bold uppercase tracking-tight text-white">
+                <span className="portal-display text-sm font-bold tracking-tight text-white">
                   BlackStudy Developers
                 </span>
               </div>
@@ -213,7 +226,7 @@ export function PortalShell({ activeRoute, children }: PortalShellProps) {
                 </li>
                 <li>
                   <Link href="/docs#live-mcp" className="hover:text-[#ff9352]">
-                    12 Live POST /mcp Tools
+                    18 Live POST /mcp Tools
                   </Link>
                 </li>
                 <li>
@@ -265,16 +278,8 @@ export function PortalShell({ activeRoute, children }: PortalShellProps) {
           </div>
         </div>
 
-        <div
-          aria-hidden="true"
-          className="portal-giant-wordmark portal-display pointer-events-none mx-auto w-[calc(100%-24px)] max-w-[1280px] select-none text-center font-extrabold uppercase leading-[0.88] tracking-[-0.04em]"
-          style={{
-            fontSize: "clamp(46px, 14.2vw, 224px)",
-            marginBottom: "-0.126em",
-            clipPath: "inset(0px 0px 0.126em)",
-          }}
-        >
-          BLACKSTUDY
+        <div className="mx-auto w-full max-w-[1248px]" style={{ containerType: "inline-size" }}>
+          <FooterDockWordmark />
         </div>
       </footer>
     </div>

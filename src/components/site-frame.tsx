@@ -23,7 +23,7 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
 
   if (isPortal) {
     return (
-      <div data-portal-root="" className="min-h-dvh">
+      <div data-portal-root="" data-theme-lock="dark" className="min-h-dvh">
         {children}
       </div>
     );
@@ -31,7 +31,7 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
 
   if (pathname === "/subscription") {
     return (
-      <div data-site-root="" className="min-h-dvh">
+      <div data-site-root="" data-theme-lock="dark" className="min-h-dvh">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-sm focus:bg-lime focus:px-4 focus:py-2 focus:text-sm focus:text-ink"
@@ -46,14 +46,24 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
   }
 
   const isAuthPage = pathname === "/login" || pathname === "/signup";
-  const railVisible = !isAuthPage;
+  const isCalendarPage = pathname === "/calendar";
+  // /feed is the cinema surface: full-bleed black canvas, floating nav pill,
+  // no rail and no footer. Reference: Prime Video PC billboard. It is dark-only
+  // — `data-theme-lock="dark"` keeps every token dark even in light mode.
+  const isFeedPage = pathname === "/feed";
+  const railVisible = !isAuthPage && !isFeedPage;
 
   return (
     <div
       data-site-root=""
+      data-calendar-surface={isCalendarPage ? "" : undefined}
+      data-feed-surface={isFeedPage ? "" : undefined}
+      data-theme-lock={isFeedPage ? "dark" : undefined}
       className={cn(
         "min-h-dvh",
         railVisible && "lg:grid lg:grid-cols-[72px_minmax(0,1fr)]",
+        isCalendarPage && "bg-ink text-paper",
+        isFeedPage && "bg-black text-paper",
       )}
     >
       <a
@@ -66,12 +76,17 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
       <SiteSidebar visible={railVisible} />
 
       {/* Keep the footer wordmark close to the dock while clearing its safe area. */}
-      <div className="flex min-h-dvh min-w-0 flex-col pb-[calc(4rem_+_max(1rem,_env(safe-area-inset-bottom)))] lg:pb-0">
-        <Topbar railVisible={railVisible} />
+      <div
+        className={cn(
+          "flex min-h-dvh min-w-0 flex-col",
+          "pb-[calc(4rem_+_max(1rem,_env(safe-area-inset-bottom)))] lg:pb-0",
+        )}
+      >
+        {isCalendarPage ? null : <Topbar railVisible={railVisible} />}
         <main id="main" className="flex-1">
           {children}
         </main>
-        {!isAuthPage ? <SiteFooter /> : null}
+        {!isAuthPage && !isCalendarPage && !isFeedPage ? <SiteFooter /> : null}
       </div>
 
       <BottomTabBar />

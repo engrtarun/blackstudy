@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { getSiteSettings, listSubjectSlugOptions } from "@/db/site-queries";
 import { getAdminSession } from "@/lib/security";
 import { saveSiteSettings } from "@/lib/actions/admin-settings";
 import { siteUserStats } from "@/lib/site-users";
 import { Button } from "@/components/ui/button";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -46,33 +46,25 @@ export default async function AdminSettingsPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">Homepage</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Site settings</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          The homepage numbers and subject cards. The exam banner text comes from the exam
-          session label — edit it under{" "}
-          <Link href="/admin/exams" className="text-lime hover:text-paper">
-            Exam schedule
+      <AdminPageHeader
+        eyebrow="Homepage"
+        title="Site settings"
+        description="The homepage counter and subject cards. Exam banner text comes from the exam session label."
+        actions={
+          <Link href="/admin/exams" className="text-xs text-muted hover:text-lime">
+            Exam schedule →
           </Link>
-          .
-        </p>
-      </div>
+        }
+      />
 
-      {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
-          Settings saved.
-        </div>
-      ) : null}
+      {done ? <AdminNotice tone="success">Settings saved.</AdminNotice> : null}
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {errorMessages[error] ?? "That action could not be completed. Reload and try again."}
-        </div>
+        </AdminNotice>
       ) : null}
 
-      <form action={saveSiteSettings} className="space-y-6 rounded-lg border border-line bg-forest/40 p-5">
+      <form action={saveSiteSettings} className="space-y-6 border-y border-line py-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="counter-base" className="label mb-2 block text-muted">
@@ -88,7 +80,7 @@ export default async function AdminSettingsPage({
               defaultValue={settings.counterBase}
               className="field"
             />
-            <p className="mt-1.5 text-xs leading-relaxed text-muted/60">
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
               The real count today. The counter starts here and grows to the target. Update it
               after a spike or a quiet month.
             </p>
@@ -107,7 +99,7 @@ export default async function AdminSettingsPage({
               defaultValue={settings.counterTarget}
               className="field"
             />
-            <p className="mt-1.5 text-xs leading-relaxed text-muted/60">
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">
               The number the counter reaches on the target date, then stops.
             </p>
           </div>
@@ -141,7 +133,7 @@ export default async function AdminSettingsPage({
             />
           </div>
         </div>
-        <p className="text-xs leading-relaxed text-muted/60">
+        <p className="text-xs leading-relaxed text-muted">
           The number follows the exact clock. Saved campaign right now:{" "}
           <span className="font-mono text-paper">
             {counterPreview.value} / {settings.counterTarget}
@@ -163,11 +155,11 @@ export default async function AdminSettingsPage({
             className="field"
             placeholder="dbms, python-programming, software-engineering"
           />
-          <p className="mt-1.5 text-xs leading-relaxed text-muted/60">
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">
             Comma-separated slugs, in display order. Leave empty to show the exam-session subjects
             instead (this is the default).
           </p>
-          <p className="mt-2 break-all font-mono text-[0.6875rem] leading-relaxed text-muted/50">
+          <p className="mt-2 break-all font-mono text-[0.6875rem] leading-relaxed text-muted">
             Available: {subjects.map((subject) => subject.slug).join(", ")}
           </p>
         </div>

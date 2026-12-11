@@ -52,7 +52,7 @@ export function PortalApiExplorer() {
   }
 
   return (
-    <div className="rounded-2xl border border-white/12 bg-[#0e0e10] p-4 sm:p-6">
+    <div className="rounded-lg border border-white/12 bg-[#0e0e10] p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="portal-mono text-xs uppercase tracking-wider text-[#ff9352]">
@@ -68,7 +68,7 @@ export function PortalApiExplorer() {
           type="button"
           onClick={runGetRequest}
           disabled={running}
-          className="portal-orange-btn inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold disabled:opacity-60"
+          className="portal-orange-btn inline-flex min-h-[42px] items-center gap-2 rounded-md px-5 py-2 text-xs font-semibold disabled:opacity-60"
         >
           <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
           <span>{running ? "Fetching..." : "Send GET"}</span>

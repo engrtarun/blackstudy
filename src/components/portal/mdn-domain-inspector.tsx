@@ -109,7 +109,7 @@ export function MdnDomainInspector() {
   const current = DOMAINS.find((d) => d.id === selectedId) ?? DOMAINS[0];
 
   return (
-    <div className="rounded-2xl border border-white/12 bg-[#0e0e10] p-4 sm:p-6 space-y-5">
+    <div className="rounded-lg border border-white/12 bg-[#0e0e10] p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="portal-mono text-xs uppercase tracking-wider text-[#ff9352]">

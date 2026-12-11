@@ -52,8 +52,8 @@ export default function DeveloperPage() {
         <div className="mx-auto max-w-7xl space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="max-w-2xl space-y-2">
-              <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-4xl">
-                <span className="text-[#f36712]">5-Stage</span> Agent Pipeline
+              <h2 className="portal-display text-2xl font-bold text-white sm:text-4xl">
+                Agent pipeline, in five stages
               </h2>
               <p className="text-sm text-[#a1a1a8]">
                 Standard request order from crawler policy through tool execution.
@@ -84,7 +84,7 @@ export default function DeveloperPage() {
                   <span className="portal-mono inline-flex rounded-md border border-[#f36712]/45 bg-[#f36712]/12 px-2 py-0.5 text-xs font-bold text-[#ff9352]">
                     {stage.step}
                   </span>
-                  <h3 className="portal-display mt-3 text-base font-bold uppercase text-white">
+                  <h3 className="portal-display mt-3 text-base font-bold text-white">
                     {stage.phase}
                   </h3>
                   <p className="portal-mono mt-1 text-[11px] text-[#ff9352]">{stage.endpoint}</p>
@@ -123,13 +123,13 @@ export default function DeveloperPage() {
         </div>
       </section>
 
-      <PortalHatchBand label="03 · Skills Installer & MCP Client Configs" badge="/api/v1/skills" />
+      <PortalHatchBand label="Skills installer and MCP client configs" badge="/api/v1/skills" />
 
       <section id="skills-plugins" className="px-4 py-12 sm:px-8 sm:py-16">
         <div className="mx-auto max-w-7xl space-y-6">
           <div className="max-w-2xl space-y-2">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-4xl">
-              <span className="text-[#f36712]">Skills</span> &amp; Client Configs
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-4xl">
+              Skills and client configs
             </h2>
             <p className="text-sm text-[#a1a1a8]">
               Copy, curl, or download the external <code className="portal-mono text-white">blackstudy-catalog</code>{" "}
@@ -141,15 +141,15 @@ export default function DeveloperPage() {
         </div>
       </section>
 
-      <PortalHatchBand label="04 · Developer FAQ" badge="Quick Answers" />
+      <PortalHatchBand label="Developer FAQ" />
 
       <section id="faq" className="px-4 py-12 sm:px-8 sm:py-16">
         <div className="mx-auto max-w-4xl space-y-6">
-          <h2 className="portal-display text-center text-2xl font-bold uppercase text-white sm:text-4xl">
-            <span className="text-[#f36712]">Questions,</span> answered
+          <h2 className="portal-display text-center text-2xl font-bold text-white sm:text-4xl">
+            Questions, answered
           </h2>
 
-          <div className="rounded-2xl border border-white/10 bg-[#0e0e10] px-4 py-1 sm:px-7">
+          <div className="rounded-lg border border-white/10 bg-[#0e0e10] px-4 py-1 sm:px-7">
             {DEV_FAQS.map((item, idx) => (
               <details
                 key={item.q}

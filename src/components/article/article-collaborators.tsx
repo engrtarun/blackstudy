@@ -6,7 +6,7 @@ import gsap from "gsap";
 import { ChevronDown, Users, X } from "lucide-react";
 import type { ArticleAuthorSummary, ArticleCollaboratorSummary } from "@/db/article-queries";
 import { optimizeImageUrl } from "@/lib/image-optimize";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
 import { initials } from "@/lib/utils";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
 
@@ -112,6 +112,8 @@ export function ArticleCollaboratorsByline({
           <AvatarCircle
             name={author.name}
             avatarUrl={author.avatarUrl}
+            avatarUrlSecondary={author.avatarUrlSecondary}
+            verifiedBadge={author.verifiedBadge}
             sizeClass="size-11"
             ringClass="border border-paper/15"
           />
@@ -119,7 +121,7 @@ export function ArticleCollaboratorsByline({
         <div>
           <p className="inline-flex items-center gap-1.5 text-sm font-medium text-paper transition-colors group-hover:text-[var(--article-accent,var(--color-lime))]">
             <span>{author.name}</span>
-            {author.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+            <AuthorBadge verified={author.verifiedBadge} yellow={author.yellowBadge} size="xs" />
           </p>
           <p className="label text-muted">@{author.username}</p>
         </div>
@@ -151,6 +153,8 @@ export function ArticleCollaboratorsByline({
               <AvatarCircle
                 name={creator.name}
                 avatarUrl={creator.avatarUrl}
+                avatarUrlSecondary={creator.avatarUrlSecondary}
+                verifiedBadge={creator.verifiedBadge}
                 sizeClass="size-10 sm:size-11"
                 ringClass="ring-2 ring-[var(--article-bg,var(--color-ink))]"
               />
@@ -165,7 +169,7 @@ export function ArticleCollaboratorsByline({
               className="inline-flex items-center gap-1 font-medium text-paper hover:text-[var(--article-accent,var(--color-lime))]"
             >
               <span className="truncate">{author.name}</span>
-              {author.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+              <AuthorBadge verified={author.verifiedBadge} yellow={author.yellowBadge} size="xs" />
             </Link>
             <span className="text-muted">and</span>
             {coCount === 1 ? (
@@ -174,7 +178,11 @@ export function ArticleCollaboratorsByline({
                 className="inline-flex items-center gap-1 font-medium text-paper hover:text-[var(--article-accent,var(--color-lime))]"
               >
                 <span className="truncate">{collaborators[0].name}</span>
-                {collaborators[0].verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+                <AuthorBadge
+                  verified={collaborators[0].verifiedBadge}
+                  yellow={collaborators[0].yellowBadge}
+                  size="xs"
+                />
               </Link>
             ) : (
               <button
@@ -240,13 +248,15 @@ export function ArticleCollaboratorsByline({
                   <AvatarCircle
                     name={creator.name}
                     avatarUrl={creator.avatarUrl}
+                    avatarUrlSecondary={creator.avatarUrlSecondary}
+                    verifiedBadge={creator.verifiedBadge}
                     sizeClass="size-9"
                     ringClass="border border-paper/15"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-medium text-paper">{creator.name}</span>
-                      {creator.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+                      <AuthorBadge verified={creator.verifiedBadge} yellow={creator.yellowBadge} size="xs" />
                     </div>
                     <p className="label truncate text-muted">@{creator.username}</p>
                   </div>

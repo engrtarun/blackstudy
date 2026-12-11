@@ -10,6 +10,7 @@ export type CommentAuthor = {
   avatarUrl: string | null;
   avatarUrlSecondary: string | null;
   verifiedBadge: boolean;
+  yellowBadge: boolean;
 };
 
 export type CommentNode = {
@@ -44,11 +45,13 @@ type FlatCommentRow = {
   authorAvatarUrl: string | null;
   authorAvatarUrlSecondary: string | null;
   authorVerifiedBadge: number;
+  authorYellowBadge: number;
 };
 
 function sortNodes(nodes: CommentNode[], isRootLevel: boolean) {
   nodes.sort((a, b) => {
-    const vDiff = (b.author.verifiedBadge ? 1 : 0) - (a.author.verifiedBadge ? 1 : 0);
+    const rank = (n: CommentNode) => (n.author.verifiedBadge ? 2 : n.author.yellowBadge ? 1 : 0);
+    const vDiff = rank(b) - rank(a);
     if (vDiff !== 0) return vDiff;
     return isRootLevel
       ? b.createdAt.localeCompare(a.createdAt)
@@ -88,6 +91,7 @@ export function buildCommentTree(rows: FlatCommentRow[]): ThreadBundle {
         avatarUrl: row.authorAvatarUrl,
         avatarUrlSecondary: row.authorAvatarUrlSecondary,
         verifiedBadge: row.authorVerifiedBadge === 1,
+        yellowBadge: row.authorYellowBadge === 1,
       },
       replies: [],
       totalDescendants: 0,
@@ -139,6 +143,7 @@ export async function getCommentTree({
       authorAvatarUrl: users.avatarUrl,
       authorAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       authorVerifiedBadge: users.verifiedBadge,
+      authorYellowBadge: users.yellowBadge,
     })
     .from(comments)
     .innerJoin(users, eq(comments.userId, users.id))
@@ -150,7 +155,7 @@ export async function getCommentTree({
         sql`${users.role} != 'banned'`,
       ),
     )
-    .orderBy(desc(users.verifiedBadge), asc(comments.createdAt))
+    .orderBy(desc(users.verifiedBadge), desc(users.yellowBadge), asc(comments.createdAt))
     .limit(limit);
 
   return buildCommentTree(rows);
@@ -185,6 +190,7 @@ export async function getCommentTreesForTargets({
       authorAvatarUrl: users.avatarUrl,
       authorAvatarUrlSecondary: sql<string | null>`CASE WHEN ${users.verifiedBadge} = 1 THEN ${users.avatarUrlSecondary} ELSE NULL END`,
       authorVerifiedBadge: users.verifiedBadge,
+      authorYellowBadge: users.yellowBadge,
     })
     .from(comments)
     .innerJoin(users, eq(comments.userId, users.id))
@@ -196,7 +202,7 @@ export async function getCommentTreesForTargets({
         sql`${users.role} != 'banned'`,
       ),
     )
-    .orderBy(desc(users.verifiedBadge), asc(comments.createdAt))
+    .orderBy(desc(users.verifiedBadge), desc(users.yellowBadge), asc(comments.createdAt))
     .limit(limit);
 
   const grouped = new Map<string, FlatCommentRow[]>();

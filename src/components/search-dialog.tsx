@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, FileText, Search, User } from "lucide-react";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
+import { cachedFetchJson } from "@/lib/cache/cached-fetch";
 import { cn, initials } from "@/lib/utils";
 
 const quickLinks = [
@@ -20,7 +22,9 @@ type DialogSearchPayload = {
     name: string;
     username: string;
     avatarUrl: string | null;
+    avatarUrlSecondary?: string | null;
     verifiedBadge: boolean;
+    yellowBadge?: boolean;
   }[];
   articles: {
     id: string;
@@ -29,6 +33,7 @@ type DialogSearchPayload = {
     subjectCode: string | null;
     authorUsername: string;
     authorVerified?: boolean;
+    authorYellow?: boolean;
   }[];
   resources: {
     id: string;
@@ -69,12 +74,16 @@ export function SearchDialog({
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as DialogSearchPayload;
+        // Same IndexedDB SWR cache as the search pill, so both surfaces
+        // share one Worker hit per unique query.
+        const data = await cachedFetchJson<DialogSearchPayload>(
+          `/api/search?q=${encodeURIComponent(trimmed)}`,
+          {
+            ttlMs: 5 * 60_000,
+            staleMs: 30 * 60_000,
+            signal: controller.signal,
+          },
+        );
         if (!controller.signal.aborted) {
           setLiveResults(data);
         }
@@ -158,12 +167,11 @@ export function SearchDialog({
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
                           {c.avatarUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
+                            <AvatarCycle
                               src={c.avatarUrl}
+                              secondarySrc={c.avatarUrlSecondary}
                               alt={c.name}
-                              referrerPolicy="no-referrer"
-                              className="size-6 shrink-0 rounded-full border border-line object-cover"
+                              className="size-6 shrink-0 rounded-full border border-line"
                             />
                           ) : (
                             <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line bg-ink font-mono text-[0.6rem] text-lime">
@@ -171,7 +179,7 @@ export function SearchDialog({
                             </span>
                           )}
                           <span className="truncate font-medium">{c.name}</span>
-                          {c.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+                          <AuthorBadge verified={c.verifiedBadge} yellow={c.yellowBadge} size="xs" />
                           <span className="label truncate text-muted">@{c.username}</span>
                         </span>
                         <User className="size-3.5 shrink-0 text-muted" aria-hidden />
@@ -198,7 +206,7 @@ export function SearchDialog({
                           <span className="truncate">{a.title}</span>
                           <span className="label inline-flex shrink-0 items-center gap-1 text-muted">
                             @{a.authorUsername}
-                            {a.authorVerified ? <VerifiedBadge size="xs" /> : null}
+                            <AuthorBadge verified={a.authorVerified} yellow={a.authorYellow} size="xs" />
                           </span>
                         </span>
                         <ArrowRight className="size-3.5 shrink-0 opacity-50" aria-hidden />

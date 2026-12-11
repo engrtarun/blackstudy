@@ -9,8 +9,10 @@ import {
   Source_Serif_4,
 } from "next/font/google";
 import { Suspense } from "react";
+import Script from "next/script";
 import { Toaster } from "sonner";
 import { AgentationDev } from "@/components/agentation-dev";
+import { ThemeProvider } from "@/components/theme/theme-provider";
 import { TopProgress } from "@/components/top-progress";
 import "./globals.css";
 
@@ -138,9 +140,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} ${portalDisplay.variable} ${portalSans.variable} ${portalMono.variable} ${tagSans.variable} h-full`}
     >
       <body className="min-h-dvh bg-ink font-sans text-paper antialiased">
+        {/* Restore the desktop light preference before the first paint. The
+            light tokens only exist above 1024px, so a phone never sees them.
+            Keep the key in sync with THEME_STORAGE_KEY in src/lib/theme.ts. */}
+        <Script id="blackstudy-theme-init" strategy="beforeInteractive">
+          {`(function(){try{var t=localStorage.getItem("blackstudy:pc-theme");if(t!=="light"&&t!=="dark"){t="dark";}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="dark";}})();`}
+        </Script>
+        <ThemeProvider />
         {/* Navigation progress bar. Suspense because it reads useSearchParams;
             `fallback={null}` so it never delays first paint. */}
         <Suspense fallback={null}>

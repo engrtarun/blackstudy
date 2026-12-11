@@ -106,6 +106,7 @@ export default async function ArticleDetailPage({ params }: { params: Params }) 
         avatarUrl: user.avatarUrl,
         avatarUrlSecondary: user.verifiedBadge ? user.avatarUrlSecondary : null,
         verifiedBadge: user.verifiedBadge,
+        yellowBadge: user.yellowBadge,
       }
     : null;
   const currentSeriesIndex = seriesParts.findIndex((p) => p.id === article.id);

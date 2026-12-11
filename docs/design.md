@@ -59,6 +59,56 @@ and custom accents are moved in HSL until they clear 4.5:1. Listing cards reuse
 the same resolver for their own cover tint; tag chips are omitted there and stay
 on the article page.
 
+### Desktop light theme + Liquid Glass switch
+
+Dark mode is the site default. A reader on a PC can flip to the warm-paper
+light theme with the Liquid Glass switch; the choice is stored under
+`blackstudy:pc-theme` and restored before first paint (`next/script`
+`beforeInteractive`). The whole feature is desktop-only by contract:
+
+- The token override and the switch both live behind `min-width: 1024px`.
+  Below that, the site is always dark, even if a shared browser profile has
+  `light` saved. The switch is additionally `display: none` under 1024px and is
+  never rendered in the mobile menu or bottom tab bar.
+- **Placement:** one switch sits immediately left of the `Vedixa AI` pill in
+  the topbar on `/` and `/u/*` only. A second, slightly larger variant is
+  docked above the account cluster in the desktop rail and is visible whenever
+  the rail is expanded (`inert` while collapsed).
+- **Shape:** four layers taken from the Dribbble reference: a frosted stadium
+  track carrying the label, a glass lens about 1.5x the track height that
+  overhangs the stadium on every side, a second lens that lags and fades (the
+  liquid dumbbell), and a squircle knob at ~95% of the track height holding the
+  sun/moon glyph. The button box equals the lens bounds, so the glass is never
+  clipped and the overhang itself is clickable. GSAP drives the knob travel,
+  the lagging trail, the squash/stretch settle, the old icon's burst, the new
+  icon's spin-in, the label cross-fade and a one-shot spark ring;
+  `prefers-reduced-motion` swaps states without motion. The switch skin flips
+  from React state on the click frame; the page tokens cross-fade ~400ms later,
+  once the knob has landed, so the long-page style recalc cannot swallow the
+  travel. Sizes: topbar track 98x32 with a 50px lens (button 120x50, travel
+  70); rail track 122x38 with a 56px lens (button 146x56, travel 94).
+- **Theme-aware motion:** a GSAP tween that touches a branded colour must
+  resolve the CSS token when the tween starts, never bake a hex at mount. When
+  the page flips, clear any inline colours the timeline left behind and
+  `invalidate()` it so the next beat reads the live tokens. The founder-quote
+  reading wave does this from a `data-theme` observer; without it the wave kept
+  dark-theme paper inline and the words vanished on the light surface. Do not
+  rebuild the quote timeline on a theme change — that froze the switch for
+  ~700ms.
+- **Palette:** the same three brand colours re-weighted, not a new set —
+  `ink #F2F0E7`, `forest #E9E5D8`, `card #DED9CA`, `line #C9C3B3`,
+  `paper #141610`, `muted #6B675B`, `lime #4C6F09`. The darker lime keeps AA
+  contrast for `text-lime` on paper and for `bg-lime` + `text-ink` buttons.
+- **Exempt surfaces:** the article reading route (the author's cover palette
+  owns the whole route, chrome included), the auth stage, the developer
+  portal, the welcome gate and the subscription window keep their dark art
+  direction. The auth, portal and subscription roots carry
+  `data-theme-lock="dark"`; article routes are locked in CSS because their
+  palette is set by the author's inline style. Everywhere else the site chrome
+  follows the reader's choice.
+- The giant footer wordmark switches to an ink gradient on paper. Do not
+  reintroduce a lime-on-paper wordmark.
+
 ## Type
 
 | Role | Family | Notes |
@@ -354,6 +404,105 @@ Rules:
 - **Notion-style blocks & post chime**: the body toolbar inserts `:::callout` (note/tip/warn tone), `:::toggle` spoiler blocks, and a GFM/Notion to-do checklist (`- [ ]` / `- [x]`, rendered as native disabled checkboxes tinted with the article accent and struck through once done) — all parsed by `markdownToTiptapDoc` and rendered by `TiptapRenderer` — and the Schedule/Publish buttons unlock Web Audio then queue a Facebook-style two-note chime (`src/lib/sound-effects.ts`) that plays on the destination article page (`ArticleMotionLayer`); a failed submit clears the queued tone.
 - **Embeds, marks & inline TOC (`/write`)**: a body line that is exactly a YouTube/Vimeo URL becomes a responsive 16:9 `video` block (`youtube-nocookie.com` and `player.vimeo.com` only — `sanitizeVideoSrc` re-whitelists the src at parse, sanitize and render time, so no raw iframe src is ever trusted; CSP `frame-src` lists both hosts). Any other bare URL line becomes a `bookmark` card (favicon-less: accent icon, host + path, opens in a new tab with `nofollow`). `:::toc` inserts an inline "In this article" nav built from the same deterministic headings as the sidebar TOC. Inline marks: `~~strikethrough~~` (`<del>`, muted) and `==highlight==` (`<mark>` tinted 22% of the article accent), both in the toolbar next to Bold/Italic. The parser gained a progress guarantee — an unknown `:::marker` or a rejected image URL line is skipped instead of spinning, fixing a pre-existing event-loop hang in `markdownToTiptapDoc` that autosave/publish both run through.
 
+## Feed (`/feed`)
+
+- **Prime Video-style wall, PC-only for now.** `/feed` replaces `/library` in
+  the desktop rail (`site-sidebar.tsx`) and the topbar quick-nav; the phone
+  bottom dock keeps its Library tab because the feed is not built for narrow
+  screens yet. The `/library` route itself is untouched — it stays reachable
+  (row "See more", resource pages, `?programme=` links) and only the desktop
+  nav entries moved. Both 404 screens' secondary button points at `/feed` too.
+  On `/feed` the rail is hidden entirely (`site-frame.tsx`): the page is a
+  full-bleed black canvas in both themes. The nav starts flush and transparent
+  over the billboard (a soft top gradient instead of a panel) and morphs into a
+  floating frosted glass pill inset from the viewport edges once the wall
+  scrolls under it (`data-scrolled`), matching the two nav states in
+  `references/Feed/`. Hero copy, row headings and card tracks share one
+  `clamp(24px, 4.7vw, 90px)` gutter.
+- **Structure** (`src/app/(site)/feed/page.tsx`): a full-bleed `FeedHero`
+  billboard over horizontal `FeedRow` shelves — Continue reading (local shelf
+  history), Top 10 subjects (ranked), Latest articles, Subjects, the live exam
+  schedule, Notes/papers/videos, Programmes (tall 2:3 cards, the placeholder
+  shelf for the coming ebooks). Presentation only: every row reads the same
+  queries `/library`, `/articles` and `/subjects` already use, so there is no
+  feed-exclusive data model.
+- **Loading screen** (`feed-loader.tsx`): a three-second water-fill splash on
+  every entry into `/feed` — fresh load, rail click, or back from an article.
+  The overlay renders only while `usePathname()` is `/feed`, so leaving and
+  re-entering unmounts and recreates it, which restarts its CSS clocks without
+  any replay flag. Pure black, black like the Framer reference: the BlackStudy
+  wordmark is stacked twice — a 40% ghost and a white copy clipped to the
+  rising level — with a small right-aligned `LOADING 46%` sans readout counted
+  by a CSS counter so it runs from first paint instead of hydration, and no
+  crest line at the water level. The fill is a CSS animation too, so the three
+  seconds start at first paint; a slow dev compile cannot stretch it. At 100%
+  it holds for half a second before a 500ms CSS fade; a zero-duration step at
+  4s removes the invisible overlay from hit-testing. Scroll stays locked for
+  exactly the wall's lifetime, a `progressbar` exposes the live value, a late
+  hydration that finds the clock already finished simply hides the overlay,
+  `prefers-reduced-motion` removes it before paint, and `<noscript>` hides it
+  when JavaScript is off.
+- **Hero** (`feed-hero.tsx`): cross-fading slides (7s), circular prev/next
+  revealed on hover/focus, dots + an APG-compliant rotation stop/start control
+  that stays visually hidden until keyboard focus. Follows the W3C APG
+  carousel pattern — `aria-roledescription="carousel"`, each slide a `group`
+  labelled "n of N", inactive slides `aria-hidden`, `aria-live="off"` while
+  auto-rotating and `polite` once the reader stops it. Rotation pauses on
+  hover and on keyboard focus, and never starts under `prefers-reduced-motion`
+  (`references/feed-prime-video-style/02-carousel-a11y-and-scroll-snap.md`).
+- **Nine admin-managed hero slots** (`migrations/0033_hero_slots.sql`,
+  `db/hero-slots.ts`, `lib/feed-hero-slots.ts`): `/admin/feed` edits exactly
+  nine ordered slots. A slot is either `auto` (one of the live queries:
+  featured, exam, fresh, subject, resource, programme, review, subjectNext) or
+  `custom` (its own eyebrow/title/dek/href/cta/image/video/chip/meta). Disabled,
+  empty or unresolvable slots are skipped, so the dot count always matches the
+  rendered slides; the pure `buildHeroSlides` resolver is unit-tested
+  (`tests/unit/feed-hero-slots.test.ts`) and falls back to the auto defaults
+  when the table is empty. The current custom slot is the CC Python trailer.
+- **Hero video**: a custom slot may point at a locally hosted mp4
+  (`public/videos/hero/`, fetched with `bun run hero:video <youtube-url> <slug>`
+  via yt-dlp). The `<video>` sits above the poster image with `muted loop
+  playsInline preload="metadata"`; the active slide calls `play()` from an
+  effect (no `autoPlay` attribute, so nine videos never burst on mount), a
+  load error falls back to the poster (`onError`), and reduced motion holds
+  the poster/first frame. The worker cannot write static assets, so videos
+  ship with the build like any other `public/` file. When the active slide
+  actually has a video, a circular speaker toggle sits at the hero's top-right
+  (same gutter as the copy): it flips one shared `muted` state across the
+  videos without restarting the ken-burns, exposes `aria-pressed`, and is
+  hidden under reduced motion.
+- **Rows** (`feed-row.tsx`): `scroll-snap-type: x mandatory` flex track with
+  `scroll-padding-left` set to the shared gutter (so the first card snaps to
+  the gutter instead of jumping), hidden scrollbars, clean hard edges like the
+  reference wall, and arrows revealed on row hover/focus. "See more" header
+  link. Cards (`feed-card.tsx`) are 16:9 media at `clamp(200px, 17.9vw, 344px)`
+  with a status chip; the resting shelf is pure artwork, and the title + meta
+  fade in over the art on hover/focus like Prime. Save sits *outside* the
+  anchor so a button is never nested in a link; it writes the same
+  `blackstudy.bookmarks.v1` shelf `/library` reads. Items without a cover get
+  an editorial title card (kind-tinted gradient, dot grid, kind label, glyph,
+  and the item's own title printed on the art) instead of a dead black tile.
+  Subjects, programmes and exams get no Save — the shelf resolves those slugs
+  to `/library/<slug>` and would link wrong.
+- **Row variants** (`variant` prop): `portrait` switches the card to the
+  reference's tall 2:3 poster (`clamp(176px, 13.5vw, 258px)`) for the
+  Programmes/ebooks shelf; `ranked` prints the oversized hollow rank number
+  (`text-white/15`) behind each standard card for the Top 10 row. On pointer
+  devices, hovering a landscape card raises a `FeedPreview` above the track —
+  a 1.55× wider card (capped at 560px and flipped left near the right edge)
+  with the art, chip, title, meta, description and kind/Open footer. It is
+  rendered outside the scroller so the track cannot clip it, disappears on
+  scroll/leave, and is `aria-hidden`/untabbable because the card itself stays
+  the accessible control.
+
+- **Motion (GSAP 3.15)**: `gsap` + `ScrollTrigger` own every feed animation —
+  hero ken-burns (`scale 1.07 → 1` over the slide interval) with a staggered
+  copy rise per slide change, row reveal on first viewport entry
+  (`once: true`), and eased `scrollLeft` tweens for the row arrows. All of it
+  lives in client `useEffect`s wrapped in `gsap.context()` (revert on cleanup)
+  and is skipped entirely under `prefers-reduced-motion`; SSR output never
+  depends on it. Plan + mapping: `references/feed-prime-video-style/03-comparison-and-gsap-plan.md`.
+
 ## Links
 
 - Internal links use `next/link` and stay in the same tab.
@@ -440,7 +589,7 @@ The voice sheet, reading level, and before/after examples live in
 - **Verified account perks**: accounts with `verifiedBadge = 1` rank first in search results (`/api/search`, `listArticles`, creator search), reviews, and top-level discussion comments, display `VerifiedBadge`, publish articles directly without holding in the first-article moderation queue, and receive higher hourly write quotas.
 - **Error & missing routes**: `(site)/error.tsx`, `(site)/not-found.tsx`, and `app/not-found.tsx` render a full-screen `ErrorRobotScreen` (`fixed inset-0 z-[70]`, `data-error-screen="true"` hiding background chrome) pairing `Try again` and `Go home` (`/`) controls with `GlassShatterCanvas` (dual desktop/mobile break patterns) and shoulder-locked ceramic mini-bot animation (static settled state under `prefers-reduced-motion`).
 - **Phone-only bottom floating pill (`BottomTabBar`, `< 1024px`)**: renders a floating frosted dock (`px-4`, `h-[60px]`, `max-w-[440px]`, ~92% phone viewport width matching Pixel/Instagram proportions: 414x60px on 449px width, 18px bottom inset) carrying the 5 primary tabs (`Home`, `Library`, `Articles`, `Exams`, `Profile [DP]`) with the same Lucide SVG family (`Home`, `LibraryBig`, `FileText`, `CalendarDays`, `User`/DP) as the desktop rail, an optimistic-tap GPU-accelerated `w-1/5` moving `<ul>` carrier (`translate3d`, fast smooth `260ms cubic-bezier(0.22, 1, 0.36, 1)`) holding the `84px` `2.mp4` conical spotlight polygon (`clip-path: polygon(30% 0, 70% 0, 100% 100%, 0% 100%)`) + `34px × 4px` top glowing lime indicator bar (`.bs-dock-spotlight-track` + `.bs-dock-spotlight-beam` + `.bs-dock-icon-active` bounce), live signed-in avatar DP + unread indicator, tap-to-top, and `sr-only` accessibility labels; `<MobileMenu />` opens cleanly from the mobile `Topbar` hamburger trigger while desktop (`lg+`) keeps its left icon rail unchanged.
-- **Isolated Developer & Reference Portal (`/developer`, `/docs`, `/api-docs`)**: `/developer` (with `/devloper` redirect), `/docs`, and `/api-docs` bypass BlackStudy's sidebar, topbar, lime theme, and editorial typography (`SiteFrame` renders `PortalShell` edge-to-edge under `.portal-universe`). They keep the BlackStudy name (paired with `Developers`, `Reference`, or `API v1` badges) inside a separate dark-carbon + orange palette (`#0A0A0B` / `#0E0E10` / `#F36712` / `#EDEDEF`) and scoped `next/font/google` families (`Archivo` + `Geist` + `JetBrains_Mono`), featuring `ProtocolMeshCanvas`, measured `ResizeObserver` sliding tier tabs, 4-stage live `POST /mcp` request tracer + `GET /api/v1/*` runner, downloadable `blackstudy-catalog` skill (`/api/v1/skills`), giant orange clipped `BLACKSTUDY` footer wordmark, and MDN-organized `/docs` with interactive `MdnDomainInspector`, animated TOC bar, and mobile-first cards + desktop tables (snappy `150–250ms` ease-out & tactile `scale(0.97)` press physics, all disabled cleanly under `prefers-reduced-motion`). Meanwhile main footer keeps a giant lime `BLACKSTUDY` wordmark and omits `/admin` public links (security stays enforced server-side by `getAdminSession()` + `assertSameOrigin()`).
+- **Isolated Developer & Reference Portal (`/developer`, `/docs`, `/api-docs`)**: `/developer` (with `/devloper` redirect), `/docs`, and `/api-docs` bypass BlackStudy's sidebar, topbar, lime theme, and editorial typography (`SiteFrame` renders `PortalShell` edge-to-edge under `.portal-universe`). They keep the BlackStudy name (paired with `Developers`, `Reference`, or `API v1` badges) inside a separate dark-carbon + orange palette (`#0A0A0B` / `#0E0E10` / `#F36712` / `#EDEDEF`) and scoped `next/font/google` families (`Archivo` + `Geist` + `JetBrains_Mono`), featuring `ProtocolMeshCanvas`, measured `ResizeObserver` sliding tier tabs, 4-stage live `POST /mcp` request tracer + `GET /api/v1/*` runner, downloadable `blackstudy-catalog` skill (`/api/v1/skills`), the main-site `FooterDockWordmark` in the portal footer (same logic as `SiteFooter`: an inline-size container wrapper, `cqw` sizing capped at 140px, lime `.giant-wordmark` gradient, drag pull on touch), an info bar under the portal header with the update date and the live counts (18 MCP tools, 16 REST v1 routes, 20 D1 tables), and MDN-organized `/docs` with interactive `MdnDomainInspector`, animated TOC bar, and mobile-first cards + desktop tables (flat solid orange buttons with no gradient or glow, hairline section bands with no hatch pattern, cards at 8px radius with no spotlight glow, sentence-case headings, counts derived from `LIVE_MCP_TOOLS` / `MDN_SIDEBAR_GROUPS` where the UI prints them; snappy `150–250ms` ease-out & tactile `scale(0.97)` press physics, all disabled cleanly under `prefers-reduced-motion`). Meanwhile main footer keeps a giant lime `BLACKSTUDY` wordmark and omits `/admin` public links (security stays enforced server-side by `getAdminSession()` + `assertSameOrigin()`).
 - **Rotating partner perspectives (`PartnerQuotesSection`)**: sits directly above `What students say` (`Student reviews`) on `/` (`src/components/partner-quotes-section.tsx`). Cycles cleanly every 3.8s via `IntersectionObserver` + `gsap.delayedCall` starting with **Harshit Sharma** (`AI Innovation Partner`, `public/avatars/harshit-sharma.jpg`, `#A855F7` violet ring + `#C8F169` lime highlight on `intelligent.`) and then **Aanchal Uttmani** (`Creative Experience Lead`, `public/avatars/aanchal-uttmani.jpg`, `#38BDF8` aqua ring + `#C8F169` lime highlight on `attention` before `. It earns it.`), framed with tight mobile spacing (`py-7 sm:py-12`), open borderless right-DP lockup (`50px`/`54px`), zero progress bar UI, full-section feathered cursor glow, decoupled `scrub` depth across scroll, 3D `gsap.quickTo` tilt, mobile swipe switching, and static reduced-motion fallback.
 - **Founder manifesto quote (`FounderQuoteSection`)**: sits right after the homepage `Share your study material` block above `SubjectFocusScroller` (`src/components/founder-quote-section.tsx`). Renders `"Nothing is new, everything is a combination of two or more things."` with pure `gsap` + `ScrollTrigger` (`gsap.context` + `gsap.matchMedia`, reset-replay on scroll entry): every word enters with 3D `rotationX` / `scale` / `skewY` spring and luminance flash (`#A8A7A0` slate -> `#F1F0E8` warm ivory), dual plates (`#E86A28` sunlit terracotta + `#C8F169` electric lime) collide onto `combination` releasing four micro-sparks + SVG stroke-drawn twin arcs, and an ongoing offscreen-paused ~3s rhythmic reading wave + hover/tap bounce keep every word kinetic. Below the quote sits an open borderless lockup (`Tarun Dilwal` / `Founder & Creative Director`) with the `50px`/`54px` portrait DP (`public/avatars/tarun-dilwal.jpg`) anchored on the **right** inside a pulsing terracotta ring (static immediate fallback under `prefers-reduced-motion`).
 
@@ -454,7 +603,211 @@ The voice sheet, reading level, and before/after examples live in
 - **Deliberate refusals**: no server-side URL import (SSRF and copyright), no PDF text extraction in the Worker (CPU/memory and rights), no AI comments/replies, no media deletion. Base64 upload plus a human review is the supported path; the AI is told to refuse paid textbook PDFs and scans it has no right to share.
 - **Honest client matrix**: Gemini, ChatGPT, Claude and Grok expose native custom MCP connectors. GitHub Copilot (VS Code), Qwen Code, Kimi Code and Mistral Vibe are MCP clients, not hosted connectors. DeepSeek, Microsoft 365 Copilot (outside Copilot Studio) and Arena AI have no native MCP host, so the setup page labels them as a bridge. Verified against vendor docs on 2026-12-08; plan and region gates are stated next to the steps instead of being hidden.
 
-## Accessibility
+## Client cache (IndexedDB)
+
+- **Why**: every client `fetch("/api/...")` is one Cloudflare Worker request
+  against the Workers Free budget (100,000/day) plus D1 row reads. Repeat
+  traffic — re-typed search terms, `/api/auth/me` on every navigation, the
+  picker reopening the same query — is served from the browser instead. This
+  layer owns API JSON only; documents, RSC payloads and static files are
+  owned by the service worker in *Hybrid cache architecture* below.
+- **Where**: `src/lib/cache/` —
+  - `cache-store.ts`: IndexedDB (`blackstudy-cache`, `entries` store; the
+    service worker's `pages` store lives in the same database at schema
+    version 2) with a 1000-entry oldest-first eviction cap,
+    `QuotaExceededError` clear-and-retry, and an automatic in-memory
+    fallback for private mode, blocked storage, SSR and unit tests (Bun has
+    no IndexedDB). Every operation fails soft: a broken cache must never
+    break a fetch.
+  - `cached-fetch.ts`: `cachedFetchJson()` stale-while-revalidate over that
+    store — fresh reads skip the network, stale reads return instantly and
+    revalidate in the background (deduped per key), misses go to the network.
+    HTTP errors throw `CacheHttpError` and are never cached; a network failure
+    serves the expired copy instead of an empty screen. `invalidateCache(prefix)`
+    drops matching entries; `getCacheStats()` exposes hits/misses/network counts
+    (used by `tests/unit/cache.test.ts`).
+  - `auth-gen.ts`: the `bs_auth_gen` cookie (bumped by `bumpAuthGeneration()`
+    in `src/lib/auth.ts` on session create/revoke) is folded into auth cache
+    keys via `varyKey`, so login, logout and account switches invalidate
+    `/api/auth/me` and `/api/auth/accounts` with no client-side hooks.
+- **Wired call sites**: search pill + search dialog (`/api/search`, 5 min
+  fresh / 30 min stale, public — no `varyKey` needed), article media picker
+  (`/api/media/search`, 5/30 min; GIPHY stays uncached — external API),
+  `useAuthUser` (`/api/auth/me`, 20 s / 90 s + auth generation), account
+  switcher (`/api/auth/accounts`, 20/90 s), creator token hub
+  (`/api/creator/tokens`, 60 s / 5 min + auth generation on both calls —
+  the list is per-account, so a key without it could outlive a login or
+  account switch; `fresh: true` after create/revoke so mutations show
+  immediately).
+- **Invalidation rules**: profile edits and avatar uploads dispatch
+  `blackstudy:auth-changed`, whose handler calls `invalidateCache("/api/auth/me")`
+  before refetching; post-mutation refreshes use `fresh: true`. Only same-origin
+  GET JSON endpoints belong in this cache — never secrets, payments, or
+  must-be-live responses.
+
+## Hybrid cache architecture
+
+The client-cache section above owns API JSON. Everything else that crosses
+the wire is owned here. The design was checked against primary sources
+(Cloudflare pricing/docs, MDN, vendor docs) and cross-read against how
+Workbox/Serwist and TanStack Query persistence solve the same problems.
+
+**5W1H, short version**
+
+- **What**: a browser-side cache system that removes repeat requests from
+  the Cloudflare Worker quota — one service worker (`public/sw.js`) plus the
+  existing IndexedDB API layer — with exactly one owner per class of
+  response.
+- **Why (the billing math)**: every request to `blackstudy.pages.dev`
+  executes the Pages Function (`pages-proxy/_worker.js`) — one billed
+  Workers request against the 100,000/day free tier — and every request the
+  proxy forwards to the OpenNext Worker costs a second one. Server HTML and
+  RSC say `no-store`, so the browser HTTP cache never helps them. `/public`
+  files say `max-age=0, must-revalidate`, so the browser revalidates them on
+  *every* view and each conditional GET is still billed. Probed 2026-12-11:
+  | Response | Header evidence |
+  |---|---|
+  | `/` document | `cache-control: private, no-store`, no `CF-Cache-Status` |
+  | RSC payload | `cache-control: no-store, must-revalidate, no-cache, max-age=0, private` and `Vary: rsc next-router-state-tree next-router-prefetch next-router-segment-prefetch` — the origin's own Vary list is exactly the four headers the cache key hashes |
+  | `/_next/static/*` | `public, max-age=31536000, immutable`, `CF-Cache-Status: MISS → HIT` |
+  | `/avatars/*`, `/subjects/*` | `public, must-revalidate, max-age=0`, `CF-Cache-Status` MISS or HIT — the conditional GET runs the Pages Function either way |
+  | `/api/media/<uuid>` | `public, max-age=31536000, immutable` — already owned by the browser HTTP cache |
+  | `/api/search` | `no-store`, no personalization |
+- **Who owns what** — one owner per row, no layer does another's job:
+
+  | Response class | Owner | Policy |
+  |---|---|---|
+  | `/api/*.json` (6 call sites) | app IndexedDB (`src/lib/cache/`, `entries`) | SWR 20 s–5 min fresh, `varyKey: authGeneration()` where personalized |
+  | documents (navigations) | service worker, IDB `pages` | 60 s fresh / 5 min stale / 7 d offline life |
+  | App Router RSC payloads | service worker, IDB `pages` | same, keyed by router-header hash |
+  | `/_next/static/*` (content-hashed) | service worker, Cache API `bs-assets-v1` | cache-first — the URL cannot change content |
+  | `/public` files (avatars, covers, previews) | service worker, Cache API `bs-assets-v1` | 10 min fresh, stale-while-revalidate, 7 d prune |
+  | `/api/media/<uuid>` bytes | browser HTTP cache | origin already says immutable for 1 y — deliberately *not* double-cached |
+  | edge latency | Cloudflare cache | free for now but cache hits still bill (below) — never counted on for savings |
+- **When**: registered in production only (`src/components/sw-register.tsx`;
+  dev stays uncached so HMR is never stale), installs on the first page
+  view, takes control immediately (`skipWaiting` + `clients.claim`). The
+  first visit of any build still pays full price — cold caches are correct,
+  not optimized. Everything after that is served from the browser inside
+  its fresh window.
+- **Where**: `public/sw.js` (no build step — it must stay plain ESLint-clean
+  JS, and `eslint .` does not ignore `public/`), schema shared with
+  `src/lib/cache/cache-store.ts` (database `blackstudy-cache`, version 2,
+  stores `entries` + `pages`), registration and identity messages in
+  `src/components/sw-register.tsx`.
+- **How**: see the request path below.
+
+```
+browser request (same origin)
+ ├─ /api/* JSON ──── app cachedFetchJson → IDB `entries` ─ hit → done
+ │                   (SW steps aside: /api/ is skipped twice — path rule
+ │                    and the request's own cache:"no-store")
+ ├─ service worker /sw.js
+ │   ├─ skip rules: cross-origin, HEAD, Range, cache no-store|reload,
+ │   │   /api/, /admin, sensitive query (token/code/otp/secret/…)
+ │   ├─ navigate ────── IDB `pages`  key = doc:<url>|<routerHash>|<authGen>
+ │   ├─ RSC (RSC:1 /   IDB `pages`  key = rsc:<url>|<routerHash>|<authGen>
+ │   │  state-tree)        fresh 60 s → serve, zero network
+ │   │                     stale 5 min → serve now + revalidate (deduped)
+ │   │                     expired → network; on network failure serve the
+ │   │                               expired copy (offline fallback)
+ │   ├─ /_next/static/  Cache API   cache-first, x-bs-at prune at 7 d
+ │   ├─ public files    Cache API   10 min fresh → serve; stale → serve +
+ │   │                             background revalidate from OUR etag
+ │   └─ any failure ──── fail-open to network (never an error page)
+ └─ network → Pages proxy Worker (billed ×1) → origin Worker (billed ×1)
+```
+
+**Identity and invalidation (the part that has to be right)**
+
+- Keys fold in `bs_auth_gen` (the cookie `bumpAuthGeneration()` already
+  bumps on session create/revoke), read through the Cookie Store API inside
+  the worker — always current — with the value the page posts as fallback.
+  Unknown generation → pass-through, never a guess: one session can never be
+  served to another even if the `auth-changed` message is missed.
+- RSC payloads additionally hash the four Next router request headers
+  (`RSC`, `Next-Router-State-Tree`, `Next-Router-Prefetch`,
+  `Next-Router-Segment-Prefetch`) with separators, because a prefetch reply
+  (partial tree) and a full reply share a URL.
+- Successful same-origin mutations (POST/PUT/PATCH/DELETE) drop every
+  `doc:`/`rsc:` entry — server actions are POSTs, so a save, bookmark or
+  profile edit re-renders on the next navigation. The page's
+  `blackstudy:auth-changed` event does the same and re-posts the generation.
+- Never stored: non-200s, followed redirects (the body belongs to another
+  URL), `Vary: *`/`Vary: cookie`, `set-cookie` (a replayed Set-Cookie could
+  overwrite a newer session), `content-encoding`/`content-length` (the body
+  is re-wrapped by us).
+
+**Rejected alternatives, with primary sources**
+
+1. **Workers Cache (`cache.enabled: true` in `wrangler.jsonc`)** — the
+   capability exists (valid key in the wrangler 4.170 schema) but the
+   pricing says no. Workers pricing footnote 4: cache-*hit* requests bill at
+   the standard request rate, **including static asset requests**, which
+   footnote 3 keeps free today; the Workers Cache docs add the fine print
+   that "Workers runs before the Cloudflare cache … caching of a request
+   still incurs costs." Enabling it would convert currently-free asset
+   traffic into *billed* traffic and raise quota burn — edge caching buys
+   latency only, never request-count savings.
+2. **Edge-caching HTML/RSC** (strip `no-store`, Cache Rules): the responses
+   are personalized (avatar in the chrome, `?tab=friends`, the friends
+   diary tab), have no per-session purge path, and splitting on `Vary:
+   cookie` would key the cache per cookie value with no eviction story.
+   Session A must never be served to session B.
+3. **`assetPrefix` to workers.dev / a second static origin**: breaks the
+   `worker-src 'self' blob:` CSP and same-origin font loading, and buys
+   nothing — assets are already edge-cached *and* browser-cached.
+4. **Double-caching `/api/media/<uuid>` in the worker**: the origin already
+   sends `public, max-age=31536000, immutable`, so the browser HTTP cache
+   owns it; a second copy would spend storage to fix a non-problem.
+
+**References cross-checked**
+
+- Workbox/Serwist strategy split: `StaleWhileRevalidate` for HTML, `CacheFirst`
+  for content-hashed assets — same shape as this worker, minus Workbox's
+  build step (why `public/sw.js` is hand-written and `public/` has no
+  bundling).
+- TanStack Query `persistQueryClient` `buster` + `maxAge`: `bs_auth_gen` is
+  our buster; the TTL fields (`expiresAt`/`staleUntil`) mirror its
+  `maxAge`/`staleTime` split.
+- MDN on the Cache API: entries never expire on their own → versioned cache
+  names (`bs-assets-v1`, deleted on activate) plus an age sweep (`x-bs-at`).
+- Cookie Store API in service workers for always-current identity reads.
+
+**Trade-offs accepted, on purpose**
+
+- SW-served documents never reach `src/proxy.ts`, so pageview analytics
+  undercount repeat navigations (first views of a session still count).
+- Staleness ceiling: 5 min for documents/RSC, 10 min for public files,
+  plus each API call's own TTL. A deploy's new HTML may reference chunks
+  that are fetched fresh; old HTML keeps its old chunks alive for the ≤5 min
+  it can still be served (asset life 7 d ≫ doc life 5 min), so a deploy can
+  never strand a cached page.
+- The worker overrides the origin's `no-store` for documents/RSC — but only
+  under the identity + TTL + invalidation contract above. A response that
+  must never be cached can opt out with `Vary: cookie`/`*` (snapshot
+  refuses to store it) or a sensitive query parameter.
+- Mutations clear *all* documents/RSC (conservative): a write-heavy session
+  re-renders more often than strictly necessary. Correctness over hit rate.
+- Storage: `pages` capped at 240 entries (pruned to 180, 7 d life, key-only
+  cursor so bodies never load); Cache API bounded by the project's own file
+  set plus the 7 d sweep; everything fails soft — a full or blocked quota
+  degrades to the network, never to an error.
+
+**Verification**
+
+- Gates: `bun test tests/unit` (170 tests incl. the cache suite), `bun run
+  lint` (covers `public/sw.js`), `bun run typecheck`, `bun run build`.
+- Manual, production build only: DevTools → Application → Service Workers
+  (status `activated`), Cache Storage (`bs-assets-v1`), IndexedDB
+  (`blackstudy-cache` → `pages`); Network panel shows `(from
+  ServiceWorker)` for repeat navigations and public files; DevTools →
+  Network → Offline → back/forward still renders from the expired copy;
+  two browser profiles signed into different accounts must never show each
+  other's documents (compare `doc:` keys).
+- Production proof: Cloudflare dashboard → Workers → Requests shows the
+  per-day drop once returning traffic stops crossing the proxy.
+
 
 - Visible focus on every interactive element, never removed.
 - Body contrast at least 4.5:1; muted text is for metadata only.
