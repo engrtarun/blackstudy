@@ -11,7 +11,7 @@ documented below and stays off until `VIDEO_DOWNLOAD_URL` is set.
 | | |
 | --- | --- |
 | Public URL | <https://blackstudy.pages.dev> |
-| Worker backend | <https://blackstudy.poco-tarundilwal.workers.dev> |
+| Worker backend | <https://blackstudy.t9dev.workers.dev> |
 | Worker | `blackstudy` |
 | Pages project | `blackstudy` (`pages-proxy/`) |
 | D1 database | `blackstudy` (`b6ce57d3-1568-401b-a657-4c32259601ec`) |
@@ -25,7 +25,7 @@ seed run.
 ## Pages proxy
 
 The Worker's native hostname includes the Cloudflare account subdomain
-(`blackstudy.poco-tarundilwal.workers.dev`). A small Pages project named
+(`blackstudy.t9dev.workers.dev`). A small Pages project named
 `blackstudy` gives the site a clean public origin at
 `https://blackstudy.pages.dev` without changing the account subdomain or any
 other Worker.
@@ -156,7 +156,7 @@ apply migrations; run `db:migrate:remote` first.
 ## Turnstile
 
 The production widget already exists for both `blackstudy.pages.dev` and
-`blackstudy.poco-tarundilwal.workers.dev`, and its public site key is in
+`blackstudy.t9dev.workers.dev`, and its public site key is in
 `wrangler.jsonc` `vars.TURNSTILE_SITE_KEY`.
 
 1. Create a widget in the Cloudflare dashboard (Turnstile → Add widget) for

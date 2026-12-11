@@ -13,7 +13,7 @@ describe("requestPublicHost", () => {
     expect(
       requestPublicHost(
         requestWith({
-          host: "blackstudy.poco-tarundilwal.workers.dev",
+          host: "blackstudy.t9dev.workers.dev",
           "x-blackstudy-public-host": "blackstudy.pages.dev",
         }),
       ),
@@ -25,7 +25,7 @@ describe("requestPublicHost", () => {
       requestPublicHost(
         requestWith({
           "x-blackstudy-public-host": "blackstudy.pages.dev",
-          "x-forwarded-host": "blackstudy.poco-tarundilwal.workers.dev",
+          "x-forwarded-host": "blackstudy.t9dev.workers.dev",
         }),
       ),
     ).toBe("blackstudy.pages.dev");
@@ -35,7 +35,7 @@ describe("requestPublicHost", () => {
     expect(
       requestPublicHost(
         requestWith({
-          host: "blackstudy.poco-tarundilwal.workers.dev",
+          host: "blackstudy.t9dev.workers.dev",
           "x-forwarded-host": "blackstudy.pages.dev",
         }),
       ),
@@ -73,7 +73,7 @@ describe("isCanonicalOAuthHost", () => {
       isCanonicalOAuthHost("preview.blackstudy.pages.dev", "https://blackstudy.pages.dev"),
     ).toBe(false);
     expect(
-      isCanonicalOAuthHost("blackstudy.poco-tarundilwal.workers.dev", "https://blackstudy.pages.dev"),
+      isCanonicalOAuthHost("blackstudy.t9dev.workers.dev", "https://blackstudy.pages.dev"),
     ).toBe(false);
   });
 
