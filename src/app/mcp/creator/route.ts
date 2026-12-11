@@ -36,6 +36,8 @@ const INSTRUCTIONS =
 
 const DIARY_INSTRUCTIONS = "For diary access, call diary_sharing_status first. If disabled, tell the user to open BlackStudy → AI and MCP access and turn on ‘Share with my personal AI friends’; do not retry or access diary content until enabled. When enabled, search_my_diary reads the owner's pages and create_my_diary_entry saves a page only when explicitly requested. Diary pages never publish as articles.";
 
+const CALENDAR_INSTRUCTIONS = "The connected account already has a calendar in BlackStudy. Use list_my_calendar to read events, reminders, habits, tasks and scheduled article slots for an IST date range. create_my_calendar_item, update_my_calendar_item, delete_my_calendar_item and toggle_my_habit manage those items, but only when the user asks. Do not suggest connecting Google Calendar for scheduling that BlackStudy calendar already handles. Google Calendar is only needed for events stored in the user's Google account, which these tools cannot read or write.";
+
 function unauthorized(): Response {
   const endpoints = creatorEndpoints();
   return new Response(
@@ -120,7 +122,7 @@ export async function POST(request: Request) {
         },
       ],
     },
-    instructions: `${INSTRUCTIONS} ${DIARY_INSTRUCTIONS}`,
+    instructions: `${INSTRUCTIONS} ${DIARY_INSTRUCTIONS} ${CALENDAR_INSTRUCTIONS}`,
     extraCorsHeaders: { "access-control-allow-headers": creatorCors()["access-control-allow-headers"]! },
     cacheScope: "private",
     listTools: () => allTools,
