@@ -4,7 +4,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, FileText, Search, User } from "lucide-react";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
+import { cachedFetchJson } from "@/lib/cache/cached-fetch";
 import { initials } from "@/lib/utils";
 
 /**
@@ -27,7 +29,9 @@ type LiveSearchPayload = {
     name: string;
     username: string;
     avatarUrl: string | null;
+    avatarUrlSecondary?: string | null;
     verifiedBadge: boolean;
+    yellowBadge?: boolean;
   }[];
   articles: {
     id: string;
@@ -36,6 +40,7 @@ type LiveSearchPayload = {
     subjectCode: string | null;
     authorUsername: string;
     authorVerified?: boolean;
+    authorYellow?: boolean;
   }[];
   resources: {
     id: string;
@@ -64,12 +69,16 @@ export function SearchPill() {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
-          signal: controller.signal,
-          cache: "no-store",
-        });
-        if (!res.ok) return;
-        const data = (await res.json()) as LiveSearchPayload;
+        // IndexedDB SWR cache: repeat queries (same term re-typed, pill and
+        // dialog asking together) skip the Worker entirely.
+        const data = await cachedFetchJson<LiveSearchPayload>(
+          `/api/search?q=${encodeURIComponent(trimmed)}`,
+          {
+            ttlMs: 5 * 60_000,
+            staleMs: 30 * 60_000,
+            signal: controller.signal,
+          },
+        );
         if (!controller.signal.aborted) {
           setResults(data);
         }
@@ -193,12 +202,11 @@ export function SearchPill() {
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         {creator.avatarUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <AvatarCycle
                             src={creator.avatarUrl}
+                            secondarySrc={creator.avatarUrlSecondary}
                             alt={creator.name}
-                            referrerPolicy="no-referrer"
-                            className="size-7 shrink-0 rounded-full border border-line object-cover"
+                            className="size-7 shrink-0 rounded-full border border-line"
                           />
                         ) : (
                           <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-line bg-forest font-mono text-[0.65rem] text-lime">
@@ -208,7 +216,7 @@ export function SearchPill() {
                         <span className="min-w-0">
                           <span className="inline-flex items-center gap-1.5 truncate text-sm font-medium text-paper">
                             <span className="truncate">{creator.name}</span>
-                            {creator.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+                            <AuthorBadge verified={creator.verifiedBadge} yellow={creator.yellowBadge} size="xs" />
                           </span>
                           <span className="label block truncate text-muted">@{creator.username}</span>
                         </span>
@@ -240,7 +248,11 @@ export function SearchPill() {
                           </span>
                           <span className="label flex items-center gap-1 truncate text-muted">
                             {article.subjectCode ? `${article.subjectCode} · ` : ""}@{article.authorUsername}
-                            {article.authorVerified ? <VerifiedBadge size="xs" /> : null}
+                            <AuthorBadge
+                              verified={article.authorVerified}
+                              yellow={article.authorYellow}
+                              size="xs"
+                            />
                           </span>
                         </span>
                       </span>

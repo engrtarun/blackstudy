@@ -36,7 +36,7 @@ export const MDN_SIDEBAR_GROUPS: MdnNavGroup[] = [
   {
     group: "MCP Protocol & Workflows",
     items: [
-      { id: "live-mcp", title: "Live POST /mcp (15 Tools)", badge: "LIVE" },
+      { id: "live-mcp", title: "Live POST /mcp (18 Tools)", badge: "LIVE" },
       { id: "diary-mcp", title: "Personal Diary & MCP Access", badge: "PRIVATE" },
       { id: "mcp-tiers", title: "3-Tier MCP Roadmap" },
     ],

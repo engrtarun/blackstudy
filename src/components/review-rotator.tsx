@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Stars } from "@/components/stars";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { pickRealisticSeedAvatar } from "@/lib/avatars";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { initials } from "@/lib/utils";
@@ -22,7 +23,9 @@ export type ReviewEntry = {
   resourceTitle: string | null;
   date: string;
   avatarUrl?: string | null;
+  avatarUrlSecondary?: string | null;
   verified?: boolean;
+  yellow?: boolean;
   authorUsername?: string | null;
   /** Seeded starter copy, used only to fill the home rotator until enough
    *  approved reviews exist. Kept on the entry so it is easy to find. */
@@ -123,14 +126,15 @@ function ReviewFigure({ review }: { review: ReviewEntry }) {
     <figure className="py-6">
       <div className="flex flex-wrap items-center gap-3">
         {avatarSrc ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <AvatarCycle
             src={avatarSrc}
+            secondarySrc={
+              review.avatarUrlSecondary
+                ? optimizeImageUrl(review.avatarUrlSecondary, { width: 84, height: 84, face: true })
+                : null
+            }
             alt={review.name}
-            width={28}
-            height={28}
-            loading="lazy"
-            className="size-7 shrink-0 rounded-full border border-line bg-forest object-cover"
+            className="size-7 shrink-0 rounded-full border border-line bg-forest"
           />
         ) : (
           <span
@@ -143,7 +147,7 @@ function ReviewFigure({ review }: { review: ReviewEntry }) {
         <Stars rating={review.rating} />
         <span className="inline-flex items-center gap-1 text-sm font-medium text-paper">
           <span>{review.name}</span>
-          {review.verified ? <VerifiedBadge size="xs" /> : null}
+          <AuthorBadge verified={review.verified} yellow={review.yellow} size="xs" />
         </span>
         {review.course ? (
           <span className="text-sm text-muted">{review.course}</span>

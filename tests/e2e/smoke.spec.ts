@@ -7,7 +7,7 @@ test("home renders the catalog entry points", async ({ page }) => {
   );
   // Primary nav: bottom tabs on mobile, sidebar on desktop.
   await expect(page.getByRole("link", { name: /^Exam/ }).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Library", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Feed", exact: true }).first()).toBeVisible();
   // Select BCA to verify the course-aware ExamBanner Schedule entry point renders.
   await page.locator("button[data-course-slot]").first().click();
   await page.getByRole("option", { name: "BCA" }).click();

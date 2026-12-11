@@ -539,7 +539,7 @@ export function SubscriptionPlans() {
           <div
             aria-hidden="true"
             data-scroll-hint
-            className="pointer-events-none mt-2 text-paper/95 drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] [@media(max-height:740px)]:hidden"
+            className="pointer-events-none mt-2 text-paper/95 drop-shadow-[0_2px_14px_rgba(0,0,0,0.9)] [@media(max-height:560px)]:hidden"
           >
             <svg
               viewBox="0 0 28 26"

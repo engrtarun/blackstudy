@@ -13,7 +13,7 @@ import { communityNav, projectNav } from "@/lib/nav";
 
 // Primary page switches live in the bottom tab bar; the drawer keeps
 // everything else (including Saved bookmarks) so it stays one short scroll.
-const drawerNav = communityNav;
+const drawerNav = [{ href: "/calendar", label: "Calendar" }, ...communityNav];
 
 export function MobileMenu({
   open,

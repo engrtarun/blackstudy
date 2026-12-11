@@ -17,11 +17,13 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
+  // Native <audio>/<video> players stream from the original media host.
+  "media-src 'self' https: blob:",
   "font-src 'self' data:",
-  `connect-src 'self' https://challenges.cloudflare.com${agentationEndpoint}`,
+  `connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com${agentationEndpoint}`,
   "frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com",
   // pdf.js spawns its worker from a same-origin URL; blob: covers the
   // fallback path when the module URL worker cannot be constructed.

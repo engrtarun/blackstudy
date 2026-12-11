@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { getAdminResourceById } from "@/db/admin-queries";
 import { getPaperSolutionsForResource, getSyllabusUnits } from "@/db/catalog-queries";
 import { getSubjectsForSelect } from "@/db/queries";
@@ -12,6 +12,7 @@ import { evaluateResourceQuality } from "@/lib/content-quality";
 import { findDuplicateResources } from "@/lib/duplicate-detection";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { ProvenanceFields } from "@/components/admin/provenance-fields";
 import { invalidFieldsMessage, resourceFieldLabels } from "@/lib/validation/admin-catalog";
 import { formatDate, kindLabel, parseTags, plural } from "@/lib/utils";
@@ -88,40 +89,32 @@ export default async function EditResourcePage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">
-          <Link href="/admin/resources" className="hover:text-paper">
-            Resources
-          </Link>{" "}
-          · {kindLabel(resource.kind)}
-        </p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">{resource.title}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Slug <span className="font-mono text-paper/70">{resource.slug}</span> is the public URL
-          and is never changed here. Created {formatDate(resource.createdAt)} · updated{" "}
-          {formatDate(resource.updatedAt)} · {plural(detail.reviewCount, "review")}.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow={`Library · ${kindLabel(resource.kind)}`}
+        title={resource.title}
+        description={`Slug ${resource.slug} is the public URL and never changes here. Created ${formatDate(
+          resource.createdAt,
+        )} · updated ${formatDate(resource.updatedAt)} · ${plural(detail.reviewCount, "review")}.`}
+        actions={
+          <Link href="/admin/resources" className="text-xs text-muted hover:text-lime">
+            All resources
+          </Link>
+        }
+      />
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
+        <AdminNotice tone="success">
           {done === "saved"
             ? "Resource saved."
             : done === "deleted"
               ? "Resource deleted."
               : "Resource updated."}
-        </div>
+        </AdminNotice>
       ) : null}
-      {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {errorCopy(error, count, fields)}
-        </div>
-      ) : null}
+      {error ? <AdminNotice tone="danger">{errorCopy(error, count, fields)}</AdminNotice> : null}
 
       {duplicates.length > 0 ? (
-        <div className="rounded-lg border border-[#e6b36a]/40 bg-[#2a2114] p-4 text-sm text-[#f5d59c]">
+        <div className="rounded-sm border border-[#e6b36a]/40 bg-[#2a2114] p-4 text-sm text-[#f5d59c]">
           <p className="font-medium">Possible duplicate resources detected ({duplicates.length})</p>
           <ul className="mt-2 space-y-1 text-xs">
             {duplicates.map((dup) => (
@@ -136,7 +129,7 @@ export default async function EditResourcePage({
         </div>
       ) : null}
 
-      <div className="rounded-lg border border-line bg-forest/35 p-4 space-y-3">
+      <div className="rounded-sm border border-line bg-forest/35 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="field-label">Content Quality Gate (#31)</p>
@@ -160,7 +153,7 @@ export default async function EditResourcePage({
 
       <form
         action={updateResource}
-        className="space-y-6 rounded-lg border border-line bg-forest/30 p-5"
+        className="space-y-6 border-y border-line py-6"
       >
         <input type="hidden" name="id" value={resource.id} />
 
@@ -179,7 +172,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-subject" className="field-label mb-2 block">
-              Subject <span className="text-muted/60">(semester follows the subject)</span>
+              Subject <span className="text-muted">(semester follows the subject)</span>
             </label>
             <select
               id="resource-subject"
@@ -230,7 +223,7 @@ export default async function EditResourcePage({
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="resource-chapter" className="field-label mb-2 block">
-              Chapter <span className="text-muted/60">(optional)</span>
+              Chapter <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-chapter"
@@ -243,7 +236,7 @@ export default async function EditResourcePage({
           </div>
             <div>
               <label htmlFor="resource-topic" className="field-label mb-2 block">
-                Topic <span className="text-muted/60">(optional)</span>
+                Topic <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-topic"
@@ -256,7 +249,7 @@ export default async function EditResourcePage({
             </div>
             <div>
               <label htmlFor="resource-syllabus-unit" className="field-label mb-2 block">
-                Syllabus unit <span className="text-muted/60">(optional)</span>
+                Syllabus unit <span className="text-muted">(optional)</span>
               </label>
               <select
                 id="resource-syllabus-unit"
@@ -276,7 +269,7 @@ export default async function EditResourcePage({
 
         <div>
           <label htmlFor="resource-tags" className="field-label mb-2 block">
-            Tags <span className="text-muted/60">(comma separated)</span>
+            Tags <span className="text-muted">(comma separated)</span>
           </label>
           <input
             id="resource-tags"
@@ -291,7 +284,7 @@ export default async function EditResourcePage({
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="resource-url" className="field-label mb-2 block">
-              External link <span className="text-muted/60">(optional)</span>
+              External link <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-url"
@@ -305,7 +298,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-youtube" className="field-label mb-2 block">
-              YouTube ID <span className="text-muted/60">(optional)</span>
+              YouTube ID <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-youtube"
@@ -318,7 +311,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-channel" className="field-label mb-2 block">
-              Channel <span className="text-muted/60">(optional)</span>
+              Channel <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-channel"
@@ -331,7 +324,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-difficulty" className="field-label mb-2 block">
-              Difficulty <span className="text-muted/60">(optional)</span>
+              Difficulty <span className="text-muted">(optional)</span>
             </label>
             <select
               id="resource-difficulty"
@@ -348,7 +341,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-reason" className="field-label mb-2 block">
-              Recommendation reason <span className="text-muted/60">(optional)</span>
+              Recommendation reason <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-reason"
@@ -361,7 +354,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-university" className="field-label mb-2 block">
-              University <span className="text-muted/60">(optional)</span>
+              University <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-university"
@@ -374,7 +367,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-exam-type" className="field-label mb-2 block">
-              Exam type <span className="text-muted/60">(optional)</span>
+              Exam type <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-exam-type"
@@ -387,7 +380,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-year" className="field-label mb-2 block">
-              Academic year <span className="text-muted/60">(optional)</span>
+              Academic year <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-year"
@@ -401,7 +394,7 @@ export default async function EditResourcePage({
           </div>
           <div>
             <label htmlFor="resource-marks" className="field-label mb-2 block">
-              Max marks <span className="text-muted/60">(optional)</span>
+              Max marks <span className="text-muted">(optional)</span>
             </label>
             <input
               id="resource-marks"
@@ -464,9 +457,9 @@ export default async function EditResourcePage({
         </div>
       </form>
 
-      <section className="rounded-lg border border-line bg-forest/30 p-5 space-y-5">
+      <section className="border-y border-line py-6 space-y-5">
         <div>
-          <p className="label text-muted/60">Paper-Solution Mapping (#14)</p>
+          <p className="label text-muted">Paper-Solution Mapping (#14)</p>
           <h2 className="mt-1 font-serif text-xl text-paper">
             Worked solutions &amp; marking schemes ({solutions.length})
           </h2>
@@ -529,7 +522,7 @@ export default async function EditResourcePage({
         </form>
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/30 p-5">
+      <section className="border-y border-line py-6">
         <h2 className="font-serif text-xl text-paper">Delete this resource</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
           {detail.reviewCount > 0

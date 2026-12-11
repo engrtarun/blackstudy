@@ -9,7 +9,8 @@ import { logSearchQuery } from "@/lib/search-telemetry";
 import { ResourceRow } from "@/components/resource-row";
 import { EmptyState, Eyebrow } from "@/components/ui/section";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
+import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { buttonStyles } from "@/components/ui/button";
 import { cn, initials } from "@/lib/utils";
 
@@ -430,6 +431,9 @@ export async function LibraryScreen({
                   const avatar = creator.avatarUrl
                     ? optimizeImageUrl(creator.avatarUrl, { width: 96, height: 96, face: true })
                     : null;
+                  const avatarSecondary = creator.avatarUrlSecondary
+                    ? optimizeImageUrl(creator.avatarUrlSecondary, { width: 96, height: 96, face: true })
+                    : null;
                   return (
                     <Link
                       key={creator.id}
@@ -437,12 +441,11 @@ export async function LibraryScreen({
                       className="flex items-center gap-3.5 rounded-lg border border-line bg-forest/45 p-3.5 transition-colors hover:border-lime/50 hover:bg-card"
                     >
                       {avatar ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
+                        <AvatarCycle
                           src={avatar}
+                          secondarySrc={avatarSecondary}
                           alt={creator.name}
-                          referrerPolicy="no-referrer"
-                          className="size-11 shrink-0 rounded-full border border-line object-cover"
+                          className="size-11 shrink-0 rounded-full border border-line"
                         />
                       ) : (
                         <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-ink font-mono text-xs text-lime">
@@ -452,7 +455,7 @@ export async function LibraryScreen({
                       <div className="min-w-0 flex-1">
                         <p className="inline-flex max-w-full items-center gap-1.5 text-sm font-medium text-paper">
                           <span className="truncate">{creator.name}</span>
-                          {creator.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+                          <AuthorBadge verified={creator.verifiedBadge} yellow={creator.yellowBadge} size="xs" />
                         </p>
                         <p className="label truncate text-muted">@{creator.username}</p>
                       </div>

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 import { getSubjectsForSelect } from "@/db/queries";
 import { getAdminSession } from "@/lib/security";
 import { createResource } from "@/lib/actions/admin-resources";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { AdminEmptyState, AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { ProvenanceFields } from "@/components/admin/provenance-fields";
 import { invalidFieldsMessage, resourceFieldLabels } from "@/lib/validation/admin-catalog";
 
@@ -55,30 +55,29 @@ export default async function NewResourcePage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">Library</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">New resource</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          The slug comes from the title and the semester comes from the subject, so both stay
-          consistent with the public shelves. Tags are a comma-separated list.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Library"
+        title="New resource"
+        description="The slug comes from the title and the semester from the subject, so both stay consistent with the public shelves. Tags are comma-separated."
+      />
 
-      {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {errorCopy}
-        </div>
-      ) : null}
+      {error ? <AdminNotice tone="danger">{errorCopy}</AdminNotice> : null}
 
       {subjects.length === 0 ? (
-        <p className="rounded-sm border border-dashed border-line px-4 py-10 text-center text-sm text-muted">
-          Create a subject first. Every resource belongs to one.
-        </p>
+        <AdminEmptyState
+          title="No subjects yet"
+          action={
+            <Link href="/admin/subjects/new" className="text-xs text-lime hover:underline">
+              Create the first subject
+            </Link>
+          }
+        >
+          Every resource belongs to one subject, so add a subject before adding resources.
+        </AdminEmptyState>
       ) : (
         <form
           action={createResource}
-          className="space-y-6 rounded-lg border border-line bg-forest/30 p-5"
+          className="space-y-6 border-y border-line py-6"
         >
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
@@ -143,7 +142,7 @@ export default async function NewResourcePage({
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="resource-chapter" className="field-label mb-2 block">
-                Chapter <span className="text-muted/60">(optional)</span>
+                Chapter <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-chapter"
@@ -156,7 +155,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-topic" className="field-label mb-2 block">
-                Topic <span className="text-muted/60">(optional)</span>
+                Topic <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-topic"
@@ -171,7 +170,7 @@ export default async function NewResourcePage({
 
           <div>
             <label htmlFor="resource-tags" className="field-label mb-2 block">
-              Tags <span className="text-muted/60">(comma separated)</span>
+              Tags <span className="text-muted">(comma separated)</span>
             </label>
             <input
               id="resource-tags"
@@ -186,7 +185,7 @@ export default async function NewResourcePage({
           <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <label htmlFor="resource-url" className="field-label mb-2 block">
-                External link <span className="text-muted/60">(optional)</span>
+                External link <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-url"
@@ -200,7 +199,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-youtube" className="field-label mb-2 block">
-                YouTube ID <span className="text-muted/60">(optional)</span>
+                YouTube ID <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-youtube"
@@ -213,7 +212,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-channel" className="field-label mb-2 block">
-                Channel <span className="text-muted/60">(optional)</span>
+                Channel <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-channel"
@@ -226,7 +225,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-difficulty" className="field-label mb-2 block">
-                Difficulty <span className="text-muted/60">(optional)</span>
+                Difficulty <span className="text-muted">(optional)</span>
               </label>
               <select id="resource-difficulty" name="difficulty" defaultValue="" className="field">
                 {DIFFICULTIES.map((option) => (
@@ -238,7 +237,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-reason" className="field-label mb-2 block">
-                Recommendation reason <span className="text-muted/60">(optional)</span>
+                Recommendation reason <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-reason"
@@ -251,7 +250,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-university" className="field-label mb-2 block">
-                University <span className="text-muted/60">(optional)</span>
+                University <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-university"
@@ -263,7 +262,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-exam-type" className="field-label mb-2 block">
-                Exam type <span className="text-muted/60">(optional)</span>
+                Exam type <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-exam-type"
@@ -276,7 +275,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-year" className="field-label mb-2 block">
-                Academic year <span className="text-muted/60">(optional)</span>
+                Academic year <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-year"
@@ -290,7 +289,7 @@ export default async function NewResourcePage({
             </div>
             <div>
               <label htmlFor="resource-marks" className="field-label mb-2 block">
-                Max marks <span className="text-muted/60">(optional)</span>
+                Max marks <span className="text-muted">(optional)</span>
               </label>
               <input
                 id="resource-marks"

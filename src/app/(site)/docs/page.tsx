@@ -7,7 +7,7 @@ import { pageMetadata } from "@/lib/seo/metadata";
 export const metadata = pageMetadata({
   title: "MDN Reference · Complete BlackStudy Architecture & API Manual",
   description:
-    "MDN-style technical manual for BlackStudy: all 20 D1 tables, public routes, REST API v1, 12 live POST /mcp tools, verified perks, Reddit discussions, security & SEO boundaries.",
+    "MDN-style technical manual for BlackStudy: all 20 D1 tables, public routes, REST API v1, 18 live POST /mcp tools, verified perks, Reddit discussions, security & SEO boundaries. Updated 11 December 2026.",
   path: "/docs",
   keywords: [
     "BlackStudy Reference Docs",

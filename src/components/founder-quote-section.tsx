@@ -51,6 +51,23 @@ export function FounderQuoteSection() {
     const section = sectionRef.current;
     if (!section) return;
 
+    // Colours are resolved when a tween starts, not when the timeline is
+    // built. Rebuilding the whole timeline on a theme flip froze the main
+    // thread for ~700ms (killing the switch animation with it), and light
+    // mode still kept the dark lime because the hex was captured too early.
+    const liveColor = (name: string, fallback: string) => () => {
+      const value = getComputedStyle(document.documentElement)
+        .getPropertyValue(name)
+        .trim();
+      return value || fallback;
+    };
+    const COLORS = {
+      paper: liveColor("--color-paper", "#F1F0E8"),
+      muted: liveColor("--color-muted", "#A8A7A0"),
+      lime: liveColor("--color-lime", "#C8F169"),
+      terra: "#E86A28",
+    };
+
     let disposed = false;
     const mm = gsap.matchMedia(section);
 
@@ -115,14 +132,14 @@ export function FounderQuoteSection() {
                 {
                   y: -4,
                   scale: 1.05,
-                  color: "#F1F0E8",
+                  color: COLORS.paper,
                   duration: 0.17,
                   ease: "power2.out",
                 },
                 {
                   y: 0,
                   scale: 1,
-                  color: "#A8A7A0",
+                  color: COLORS.muted,
                   duration: 0.34,
                   ease: "power2.inOut",
                 },
@@ -141,14 +158,14 @@ export function FounderQuoteSection() {
                 {
                   y: -5,
                   scale: 1.05,
-                  color: "#C8F169",
+                  color: COLORS.lime,
                   duration: 0.17,
                   ease: "power2.out",
                 },
                 {
                   y: 0,
                   scale: 1,
-                  color: "#F1F0E8",
+                  color: COLORS.paper,
                   duration: 0.34,
                   ease: "power2.inOut",
                 },
@@ -215,14 +232,14 @@ export function FounderQuoteSection() {
                 {
                   y: -4,
                   scale: 1.05,
-                  color: "#E86A28",
+                  color: COLORS.terra,
                   duration: 0.16,
                   ease: "power2.out",
                 },
                 {
                   y: 0,
                   scale: 1,
-                  color: "#F1F0E8",
+                  color: COLORS.paper,
                   duration: 0.34,
                   ease: "power2.inOut",
                 },
@@ -292,9 +309,9 @@ export function FounderQuoteSection() {
           );
           tl.fromTo(
             wordsStartEnter,
-            { color: "#C8F169" },
+            { color: COLORS.lime },
             {
-              color: "#A8A7A0",
+              color: COLORS.muted,
               duration: 0.42,
               stagger: 0.06,
               ease: "power2.out",
@@ -321,9 +338,9 @@ export function FounderQuoteSection() {
           );
           tl.fromTo(
             wordsMidEnter,
-            { color: "#E86A28" },
+            { color: COLORS.terra },
             {
-              color: "#F1F0E8",
+              color: COLORS.paper,
               duration: 0.4,
               stagger: 0.055,
               ease: "power2.out",
@@ -458,9 +475,9 @@ export function FounderQuoteSection() {
           );
           tl.fromTo(
             wordsEndEnter,
-            { color: "#C8F169" },
+            { color: COLORS.lime },
             {
-              color: "#F1F0E8",
+              color: COLORS.paper,
               duration: 0.38,
               stagger: 0.05,
               ease: "power2.out",
@@ -510,6 +527,34 @@ export function FounderQuoteSection() {
             }
           },
         });
+
+        // The infinite reading wave records its colour targets inline on the
+        // word spans. Those recorded values belong to the theme that was live
+        // when the wave first ran; after a theme flip they paint warm-white
+        // text on the light paper surface (i.e. invisible). Drop the inline
+        // colour, clear GSAP's cached function values, and re-enter the wave
+        // so the next beat resolves the tokens that are live now.
+        const waveWords = [
+          ...wordsStartWave,
+          ...wordsMidWave,
+          ...wordsEndWave,
+        ];
+        const resyncWaveColours = () => {
+          const wasActive = waveTl.isActive();
+          waveTl.pause();
+          gsap.set(waveWords, { clearProps: "color" });
+          waveTl.invalidate();
+          if (wasActive) waveTl.restart(true);
+        };
+        const themeObserver = new MutationObserver(resyncWaveColours);
+        themeObserver.observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ["data-theme"],
+        });
+
+        return () => {
+          themeObserver.disconnect();
+        };
     });
 
     if (document.fonts?.ready) {
@@ -651,7 +696,7 @@ export function FounderQuoteSection() {
     <section
       ref={sectionRef}
       aria-label="Founder perspective"
-      className="border-t border-line bg-ink px-5 py-16 md:px-10 md:py-24 lg:py-28"
+      className="border-t border-line bg-ink px-5 pt-16 pb-10 md:px-10 md:pt-24 md:pb-14 lg:pt-28 lg:pb-16"
     >
       <figure className="mx-auto max-w-4xl text-center">
         <blockquote
@@ -673,7 +718,7 @@ export function FounderQuoteSection() {
                     onMouseEnter={(e) => {
                       if (canHoverPointer()) popWord(e.currentTarget);
                     }}
-                    className="fq-word-start-wave inline-block cursor-default text-[#A8A7A0]"
+                    className="fq-word-start-wave inline-block cursor-default text-muted"
                   >
                     {word}
                   </span>
@@ -785,7 +830,7 @@ export function FounderQuoteSection() {
                   className="fq-arc"
                   d="M4 11 C 58 4, 152 4, 214 10"
                   fill="none"
-                  stroke="#C8F169"
+                  stroke="var(--color-lime)"
                   strokeWidth="2.4"
                   strokeLinecap="round"
                 />

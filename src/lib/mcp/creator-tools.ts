@@ -3,8 +3,32 @@ import { revalidatePath } from "next/cache";
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { articles, contributions, creatorMcpAudit, diaryAiSharing, diaryEntries, mediaUploads, subjects, userFollows, users } from "@/db/schema";
+import {
+  createCalendarItemRecord,
+  deleteCalendarItemRecord,
+  getOwnedCalendarItem,
+  listCalendarChecks,
+  listCalendarItems,
+  listScheduledArticlesForUser,
+  setCalendarItemCheck,
+  updateCalendarItemRecord,
+} from "@/db/calendar-queries";
+import {
+  expandCalendarItems,
+  isCalendarKind,
+  isCalendarRepeat,
+  isIsoDateKey,
+  istRangeToUtc,
+  itemOccursOn,
+  normalizeCalendarNotes,
+  normalizeCalendarTitle,
+  normalizeClockTime,
+  type CalendarItem,
+  type CalendarItemInput,
+} from "@/lib/calendar-items";
+import { toCalendarArticleSlots } from "@/lib/calendar-articles";
 import { getEditableArticleById, getUserDashboardArticles } from "@/db/article-queries";
-import { getDiaryStreak } from "@/lib/diary-streak";
+import { dayKey, getDiaryStreak, offsetDay } from "@/lib/diary-streak";
 import {
   checkArticleQuality,
   qualityBlocks,
@@ -445,6 +469,100 @@ export const CREATOR_TOOLS: McpTool[] = [
     outputSchema: { type: "object", additionalProperties: true },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
+  {
+    name: "list_my_calendar",
+    title: "Read my calendar",
+    description:
+      "List the connected account's reminders, habits, tasks and events for an IST date range, with one expanded occurrence per date. Also returns scheduled article slots (read-only here) and which habit days are already checked.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "First IST date, YYYY-MM-DD. Defaults to today." },
+        to: { type: "string", description: "Last IST date, YYYY-MM-DD. Defaults to 30 days after from." },
+        includeArticles: { type: "boolean", default: true, description: "Include the account's scheduled article slots." },
+      },
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "create_my_calendar_item",
+    title: "Create a calendar item",
+    description:
+      "Create a reminder, habit, task or one-off event for the connected account. Dates are IST civil dates; times are 24-hour IST clock strings. A habit with repeat=daily or weekly appears on every matching date until it is deleted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 120 },
+        itemDate: { type: "string", description: "First occurrence, YYYY-MM-DD in IST." },
+        kind: { type: "string", enum: ["event", "reminder", "habit", "task"], default: "event" },
+        startTime: { type: "string", description: "Optional HH:MM (24-hour, IST), e.g. 09:00." },
+        endTime: { type: "string", description: "Optional HH:MM, must be after startTime." },
+        repeat: { type: "string", enum: ["none", "daily", "weekly"], default: "none" },
+        notes: { type: "string", maxLength: 2000 },
+      },
+      required: ["title", "itemDate"],
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "update_my_calendar_item",
+    title: "Update a calendar item",
+    description:
+      "Edit one of the connected account's calendar items. Send only the fields that change; omitted fields keep their current value. An empty startTime or endTime clears that time. The item must belong to this account.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        itemId: { type: "string", description: "Id from list_my_calendar." },
+        title: { type: "string", minLength: 1, maxLength: 120 },
+        itemDate: { type: "string", description: "YYYY-MM-DD in IST." },
+        kind: { type: "string", enum: ["event", "reminder", "habit", "task"] },
+        startTime: { type: "string", description: "HH:MM, or an empty string to clear." },
+        endTime: { type: "string", description: "HH:MM, or an empty string to clear." },
+        repeat: { type: "string", enum: ["none", "daily", "weekly"] },
+        notes: { type: "string", maxLength: 2000 },
+      },
+      required: ["itemId"],
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "delete_my_calendar_item",
+    title: "Delete a calendar item",
+    description:
+      "Delete one of the connected account's reminders, habits, tasks or events, including all its checked days. Only call after the user explicitly asks to delete it.",
+    inputSchema: {
+      type: "object",
+      properties: { itemId: { type: "string", description: "Id from list_my_calendar." } },
+      required: ["itemId"],
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "toggle_my_habit",
+    title: "Check or uncheck a habit day",
+    description:
+      "Mark a habit/task complete (or incomplete) on one IST date. Omit checked to toggle the current state. The item and date must both belong to this account's schedule.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        itemId: { type: "string", description: "Habit or task id from list_my_calendar." },
+        date: { type: "string", description: "IST date, YYYY-MM-DD. Defaults to today." },
+        checked: { type: "boolean", description: "true to check, false to uncheck. Omit to toggle." },
+      },
+      required: ["itemId"],
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
 ];
 
 /* -------------------------------------------------------------------------- */
@@ -461,6 +579,94 @@ function statusFilter(value: string | undefined) {
 
 function uuidish(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+/** Merge an MCP patch over an existing item; omitted fields keep their value. */
+function readCalendarInput(
+  rawArgs: Record<string, unknown>,
+  existing?: CalendarItem,
+): CalendarItemInput {
+  const title =
+    rawArgs.title !== undefined ? normalizeCalendarTitle(rawArgs.title) : existing?.title ?? "";
+  if (!title) throw new ToolInputError("title cannot be empty.");
+
+  const itemDate =
+    rawArgs.itemDate !== undefined
+      ? String(rawArgs.itemDate ?? "").trim()
+      : existing?.itemDate ?? "";
+  if (!isIsoDateKey(itemDate)) {
+    throw new ToolInputError("itemDate must be a real IST date in YYYY-MM-DD form.");
+  }
+
+  let kind = existing?.kind ?? "event";
+  if (rawArgs.kind !== undefined) {
+    const value = String(rawArgs.kind ?? "");
+    if (!isCalendarKind(value)) {
+      throw new ToolInputError("kind must be event, reminder, habit or task.");
+    }
+    kind = value;
+  }
+
+  let repeat = existing?.repeat ?? "none";
+  if (rawArgs.repeat !== undefined) {
+    const value = String(rawArgs.repeat ?? "");
+    if (!isCalendarRepeat(value)) {
+      throw new ToolInputError("repeat must be none, daily or weekly.");
+    }
+    repeat = value;
+  }
+
+  let startTime = existing?.startTime ?? null;
+  if (rawArgs.startTime !== undefined) {
+    startTime = normalizeClockTime(rawArgs.startTime);
+    if (String(rawArgs.startTime ?? "").trim() && !startTime) {
+      throw new ToolInputError("startTime must be HH:MM in 24-hour IST.");
+    }
+  }
+
+  let endTime = existing?.endTime ?? null;
+  if (rawArgs.endTime !== undefined) {
+    endTime = normalizeClockTime(rawArgs.endTime);
+    if (String(rawArgs.endTime ?? "").trim() && !endTime) {
+      throw new ToolInputError("endTime must be HH:MM in 24-hour IST.");
+    }
+  }
+  if (!startTime) endTime = null;
+  if (startTime && endTime && endTime <= startTime) {
+    throw new ToolInputError("endTime must be later than startTime.");
+  }
+
+  return {
+    title,
+    notes:
+      rawArgs.notes !== undefined
+        ? normalizeCalendarNotes(rawArgs.notes)
+        : existing?.notes ?? "",
+    kind,
+    itemDate,
+    startTime,
+    endTime,
+    repeat,
+  };
+}
+
+/** Best-effort audit trail; a logging failure must never undo the write. */
+async function dbAudit(
+  actor: AuthenticatedActor,
+  event: typeof creatorMcpAudit.$inferInsert["event"],
+  detail: string,
+) {
+  await (await getDb())
+    .insert(creatorMcpAudit)
+    .values({
+      id: crypto.randomUUID(),
+      userId: actor.userId,
+      tokenId: actor.tokenId,
+      event,
+      detail,
+      createdAt: new Date().toISOString(),
+    })
+    .catch(() => undefined);
 }
 
 type ExistingArticle = {
@@ -1027,7 +1233,10 @@ function readProfileCustomLinks(
   });
 }
 
-function assertScope(actor: AuthenticatedActor, scope: "articles:write" | "articles:publish") {
+function assertScope(
+  actor: AuthenticatedActor,
+  scope: "articles:write" | "articles:publish" | "calendar:read" | "calendar:write",
+) {
   if (!actor.scope.has(scope)) {
     throw new ToolInputError(
       `This token is missing the "${scope}" scope. Re-authorize with the full scope set.`,
@@ -1098,6 +1307,144 @@ export async function callCreatorTool(
       await db.insert(diaryEntries).values({ id, userId: actor.userId, title, body, mood, tags: JSON.stringify(tags), entryDate: now, createdAt: now, updatedAt: now });
       await db.insert(creatorMcpAudit).values({ id: crypto.randomUUID(), userId: actor.userId, tokenId: actor.tokenId, event: "diary_entry_created", detail: "Creator MCP created a diary page", createdAt: now }).catch(() => undefined);
       return { saved: true, pageId: id, entryId: id, title: title || "Untitled page", entryDate: now, message: "Saved as a page in the user's private diary. It is not a public article." };
+    }
+
+    case "list_my_calendar": {
+      assertScope(actor, "calendar:read");
+      const today = dayKey(new Date());
+      const from = optionalString(rawArgs, "from", 10) ?? today;
+      const to = optionalString(rawArgs, "to", 10) ?? offsetDay(from, 30);
+      if (!isIsoDateKey(from) || !isIsoDateKey(to) || to < from) {
+        throw new ToolInputError("from and to must be real IST dates in YYYY-MM-DD form, with to >= from.");
+      }
+      if (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 366 * 86_400_000) {
+        throw new ToolInputError("The range is capped at 366 days.");
+      }
+
+      const items = await listCalendarItems(actor.userId, from, to);
+      const checks = await listCalendarChecks(actor.userId, from, to);
+      const checkedByItem = new Map<string, string[]>();
+      for (const check of checks) {
+        const dates = checkedByItem.get(check.itemId) ?? [];
+        dates.push(check.checkDate);
+        checkedByItem.set(check.itemId, dates);
+      }
+
+      const includeArticles = rawArgs.includeArticles !== false;
+      const range = istRangeToUtc(from, to);
+      const scheduledArticles = includeArticles
+        ? toCalendarArticleSlots(
+            await listScheduledArticlesForUser(actor.userId, range.fromIso, range.toIso),
+          )
+        : [];
+
+      return {
+        timezone: "Asia/Kolkata",
+        from,
+        to,
+        items: items.map((item) => ({
+          ...item,
+          checkedDates: checkedByItem.get(item.id) ?? [],
+        })),
+        occurrences: expandCalendarItems(items, from, to).map(({ date, items: dayItems }) => ({
+          date,
+          items: dayItems.map((item) => ({
+            id: item.id,
+            title: item.title,
+            kind: item.kind,
+            startTime: item.startTime,
+            endTime: item.endTime,
+            repeat: item.repeat,
+            checked: (checkedByItem.get(item.id) ?? []).includes(date),
+          })),
+        })),
+        scheduledArticles: scheduledArticles.map((slot) => ({
+          id: slot.id,
+          slug: slot.slug,
+          title: slot.title,
+          status: slot.status,
+          date: slot.date,
+          time: slot.time,
+        })),
+        calendarUrl: absoluteUrl("/calendar"),
+        note: "Dates and times are IST. Scheduled article slots are read-only here; use schedule_article to change one.",
+      };
+    }
+
+    case "create_my_calendar_item": {
+      assertScope(actor, "calendar:write");
+      const limited = await rateLimit("mcp:calendar-write", actor.userId, 60, 3600);
+      if (!limited.allowed) {
+        throw new ToolInputError("Calendar write limit reached. Try again later.");
+      }
+      const input = readCalendarInput(rawArgs);
+      const item = await createCalendarItemRecord(actor.userId, input);
+      await dbAudit(actor, "calendar_item_created", `${item.kind}: ${item.title}`.slice(0, 180));
+      return {
+        created: true,
+        item,
+        calendarUrl: absoluteUrl("/calendar"),
+        message: "Saved to the private account calendar. It is not public.",
+      };
+    }
+
+    case "update_my_calendar_item": {
+      assertScope(actor, "calendar:write");
+      const itemId = requiredString(rawArgs, "itemId", 64);
+      if (!uuidish(itemId)) throw new ToolInputError("itemId must be a UUID.");
+      const current = await getOwnedCalendarItem(actor.userId, itemId);
+      if (!current) {
+        throw new ToolInputError("No calendar item with that id belongs to this account.");
+      }
+      const input = readCalendarInput(rawArgs, current);
+      const item = await updateCalendarItemRecord(actor.userId, itemId, input);
+      if (!item) throw new ToolInputError("The item disappeared before it could be updated.");
+      await dbAudit(actor, "calendar_item_updated", `${item.kind}: ${item.title}`.slice(0, 180));
+      return { updated: true, item, calendarUrl: absoluteUrl("/calendar") };
+    }
+
+    case "delete_my_calendar_item": {
+      assertScope(actor, "calendar:write");
+      const itemId = requiredString(rawArgs, "itemId", 64);
+      if (!uuidish(itemId)) throw new ToolInputError("itemId must be a UUID.");
+      const current = await getOwnedCalendarItem(actor.userId, itemId);
+      if (!current) {
+        throw new ToolInputError("No calendar item with that id belongs to this account.");
+      }
+      const deleted = await deleteCalendarItemRecord(actor.userId, itemId);
+      if (!deleted) throw new ToolInputError("The item could not be deleted.");
+      await dbAudit(actor, "calendar_item_deleted", `${current.kind}: ${current.title}`.slice(0, 180));
+      return { deleted: true, itemId, title: current.title, calendarUrl: absoluteUrl("/calendar") };
+    }
+
+    case "toggle_my_habit": {
+      assertScope(actor, "calendar:write");
+      const itemId = requiredString(rawArgs, "itemId", 64);
+      if (!uuidish(itemId)) throw new ToolInputError("itemId must be a UUID.");
+      const date = optionalString(rawArgs, "date", 10) ?? dayKey(new Date());
+      if (!isIsoDateKey(date)) {
+        throw new ToolInputError("date must be a real IST date in YYYY-MM-DD form.");
+      }
+      const item = await getOwnedCalendarItem(actor.userId, itemId);
+      if (!item) {
+        throw new ToolInputError("No calendar item with that id belongs to this account.");
+      }
+      if (!itemOccursOn(item, date)) {
+        throw new ToolInputError("That item does not occur on the requested date.");
+      }
+      const current = (await listCalendarChecks(actor.userId, date, date)).some(
+        (check) => check.itemId === itemId,
+      );
+      const checked =
+        typeof rawArgs.checked === "boolean" ? rawArgs.checked : !current;
+      await setCalendarItemCheck(actor.userId, itemId, date, checked);
+      return {
+        itemId,
+        date,
+        checked,
+        title: item.title,
+        message: checked ? "Marked complete for that day." : "Marked incomplete for that day.",
+      };
     }
 
     case "whoami": {

@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { listExamSessions } from "@/db/site-queries";
 import { getAdminSession } from "@/lib/security";
 import { deletePaper, deleteSession } from "@/lib/actions/admin-exams";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+} from "@/components/admin/admin-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -44,50 +49,47 @@ export default async function AdminExamsPage({
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="label text-muted/60">Schedule</p>
-          <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Exam schedule</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Sessions and their papers. The site uses the first session for the banner, the
-            homepage exam cards and the calendar file.
-          </p>
-        </div>
-        <Link
-          href="/admin/exams/sessions/new"
-          className="inline-flex h-10 items-center gap-2 rounded-sm bg-lime px-4 text-sm font-medium text-ink transition-colors hover:bg-paper"
-        >
-          <Plus className="size-4" aria-hidden />
-          New session
-        </Link>
-      </div>
+      <AdminPageHeader
+        eyebrow="Schedule"
+        title="Exam schedule"
+        description="Sessions and their papers. The first session feeds the banner, the homepage exam cards and the calendar file."
+        actions={
+          <Link href="/admin/exams/sessions/new" className={buttonStyles({ size: "sm" })}>
+            <Plus className="size-3.5" aria-hidden />
+            New session
+          </Link>
+        }
+      />
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
-          {doneMessages[done] ?? "Saved."}
-        </div>
+        <AdminNotice tone="success">{doneMessages[done] ?? "Saved."}</AdminNotice>
       ) : null}
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {errorMessages[error] ?? "That action could not be completed. Reload and try again."}
-        </div>
+        </AdminNotice>
       ) : null}
 
       {sessions.length === 0 ? (
-        <p className="rounded-sm border border-dashed border-line px-4 py-12 text-center text-sm text-muted">
-          No sessions yet. The site falls back to the built-in schedule until one exists.
-        </p>
+        <AdminEmptyState
+          title="No sessions yet"
+          action={
+            <Link href="/admin/exams/sessions/new" className="text-xs text-lime hover:underline">
+              Add the first session
+            </Link>
+          }
+        >
+          The site falls back to the built-in schedule until a session exists.
+        </AdminEmptyState>
       ) : (
         <div className="space-y-6">
           {sessions.map((session) => (
-            <section key={session.id} className="rounded-lg border border-line bg-forest/30 p-5">
+            <section key={session.id} className="rounded-sm border border-line p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="quiet">{session.programme}</Badge>
-                    <span className="label text-muted/50">
+                    <span className="label text-muted">
                       Semester {session.semester} · {session.timeZone}
                     </span>
                   </div>
@@ -156,8 +158,8 @@ export default async function AdminExamsPage({
                   ))}
                 </ul>
               ) : (
-                <p className="mt-4 rounded-sm border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-                  No papers yet.
+                <p className="mt-4 border-t border-line pt-4 text-sm text-muted">
+                  No papers in this session yet.
                 </p>
               )}
             </section>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowUpRight, Bookmark, ChevronRight, Info, Lightbulb } from "lucide-react";
 import { extractArticleToc } from "@/lib/article-toc";
-import { sanitizeLinkHref, sanitizeVideoSrc } from "@/lib/article-markdown";
+import { sanitizeAudioSrc, sanitizeLinkHref, sanitizeVideoFileSrc, sanitizeVideoSrc } from "@/lib/article-markdown";
 import { type TiptapMark, type TiptapNode } from "@/lib/tiptap-doc";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { ArticleHeadingsProvider, InlineToc } from "@/components/article/article-toc";
@@ -295,6 +295,34 @@ function renderNode(
         </figure>
       );
     }
+    case "audio": {
+      const audioSrc = sanitizeAudioSrc(node.attrs.src);
+      if (!audioSrc) return null;
+      return (
+        <figure key={key} className="my-8 overflow-hidden rounded-lg border border-line bg-forest/50 px-4 py-4">
+          <audio controls preload="metadata" src={audioSrc} className="w-full">
+            Your browser does not support audio playback.
+          </audio>
+        </figure>
+      );
+    }
+    case "videoFile": {
+      const fileSrc = sanitizeVideoFileSrc(node.attrs.src);
+      if (!fileSrc) return null;
+      return (
+        <figure key={key} className="my-8 overflow-hidden rounded-lg border border-line bg-forest/50">
+          <video
+            controls
+            playsInline
+            preload="metadata"
+            src={fileSrc}
+            className="mx-auto max-h-[560px] w-full bg-ink object-contain"
+          >
+            Your browser does not support video playback.
+          </video>
+        </figure>
+      );
+    }
     case "video": {
       // src already passed sanitizeVideoSrc at parse/sanitize time; re-check
       // anyway so a hand-crafted doc can never inject an arbitrary iframe.
@@ -308,6 +336,7 @@ function renderNode(
               src={embedSrc}
               title={isYouTube ? "YouTube video" : "Vimeo video"}
               loading="lazy"
+              referrerPolicy="strict-origin-when-cross-origin"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
               className="absolute inset-0 size-full border-0"

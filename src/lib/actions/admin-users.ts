@@ -6,6 +6,7 @@ import { and, eq, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { userSessions, users } from "@/db/schema";
 import { hashPassword } from "@/lib/auth";
+import { logAdminAction } from "@/lib/admin-audit";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
 import { fieldErrors, type ActionState } from "@/lib/validation";
 import {
@@ -88,9 +89,10 @@ export async function createAdminUser(
   const passwordHash = await hashPassword(input.password);
   const now = new Date().toISOString();
   const verified = input.verifiedBadge === "on" || input.verifiedBadge === "1" ? 1 : 0;
+  const newUserId = crypto.randomUUID();
 
   await db.insert(users).values({
-    id: crypto.randomUUID(),
+    id: newUserId,
     name: input.name,
     username: input.username,
     email: contact.kind === "email" ? contact.value : null,
@@ -102,6 +104,14 @@ export async function createAdminUser(
     socialLinks: "{}",
     createdAt: now,
     updatedAt: now,
+  });
+
+  await logAdminAction({
+    action: "user.create",
+    targetType: "user",
+    targetId: newUserId,
+    targetLabel: `@${input.username}`,
+    metadata: { role: input.role, verified: Boolean(verified) },
   });
 
   revalidatePath("/admin/users");
@@ -224,6 +234,18 @@ export async function updateAdminUser(
       .catch(() => undefined);
   }
 
+  await logAdminAction({
+    action: nextPasswordHash ? "user.password_reset.admin" : "user.update",
+    targetType: "user",
+    targetId: input.id,
+    targetLabel: `@${input.username}`,
+    metadata: {
+      role: input.role,
+      passwordReset: Boolean(nextPasswordHash),
+      verified: Boolean(verified),
+    },
+  });
+
   revalidatePath("/admin/users");
   revalidatePath("/admin");
   revalidatePath(`/u/${target.username}`);
@@ -260,6 +282,13 @@ export async function toggleUserVerifiedBadge(formData: FormData) {
     .set({ verifiedBadge: nextVal, updatedAt: new Date().toISOString() })
     .where(eq(users.id, target.id));
 
+  await logAdminAction({
+    action: nextVal ? "user.badge.blue.grant" : "user.badge.blue.revoke",
+    targetType: "user",
+    targetId: target.id,
+    targetLabel: `@${target.username}`,
+  });
+
   revalidatePath("/admin/users");
   revalidatePath(`/u/${target.username}`);
   revalidatePath("/articles");
@@ -277,6 +306,12 @@ export async function toggleUserYellowBadge(formData: FormData) {
   if (!target) redirect("/admin/users?error=missing");
   const nextVal = parsed.data.nextYellow === "1" ? 1 : 0;
   await db.update(users).set({ yellowBadge: nextVal, updatedAt: new Date().toISOString() }).where(eq(users.id, target.id));
+  await logAdminAction({
+    action: nextVal ? "user.badge.yellow.grant" : "user.badge.yellow.revoke",
+    targetType: "user",
+    targetId: target.id,
+    targetLabel: `@${target.username}`,
+  });
   revalidatePath("/admin/users");
   revalidatePath(`/u/${target.username}`);
   redirect(`/admin/users?done=${nextVal ? "yellow-verified" : "yellow-unverified"}`);
@@ -294,6 +329,13 @@ export async function deleteAdminUser(formData: FormData) {
     .delete(users)
     .where(eq(users.id, parsed.data.id))
     .returning({ username: users.username });
+
+  await logAdminAction({
+    action: "user.delete",
+    targetType: "user",
+    targetId: parsed.data.id,
+    targetLabel: deleted?.username ? `@${deleted.username}` : null,
+  });
 
   revalidatePath("/admin/users");
   revalidatePath("/admin");
@@ -322,6 +364,15 @@ export async function revokeAdminUserSession(formData: FormData) {
     )
     .returning({ id: userSessions.id });
 
+  if (removed.length > 0) {
+    await logAdminAction({
+      action: "user.session.revoke",
+      targetType: "user",
+      targetId: parsed.data.userId,
+      metadata: { sessionId: parsed.data.sessionId },
+    });
+  }
+
   revalidatePath("/admin/users");
   revalidatePath("/admin");
   redirect(`/admin/users?done=${removed.length > 0 ? "session-revoked" : "session-missing"}`);
@@ -337,6 +388,12 @@ export async function revokeAllAdminUserSessions(formData: FormData) {
 
   const db = await getDb();
   await db.delete(userSessions).where(eq(userSessions.userId, parsed.data.userId));
+
+  await logAdminAction({
+    action: "user.sessions.revoke",
+    targetType: "user",
+    targetId: parsed.data.userId,
+  });
 
   revalidatePath("/admin/users");
   revalidatePath("/admin");

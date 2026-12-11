@@ -20,6 +20,14 @@ const SCOPE_COPY: Record<string, { label: string; detail: string }> = {
     label: "Publish when you ask",
     detail: "Make an article public. Your first article still goes to admin review.",
   },
+  "calendar:read": {
+    label: "Read your calendar",
+    detail: "See your reminders, habits and scheduled article slots.",
+  },
+  "calendar:write": {
+    label: "Manage your calendar",
+    detail: "Create, update and delete your own reminders, habits and events.",
+  },
 };
 
 type Props = {

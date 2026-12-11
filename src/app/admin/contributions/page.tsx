@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { listContributions } from "@/db/queries";
 import type { Contribution } from "@/db/schema";
 import { getAdminSession } from "@/lib/security";
@@ -9,7 +9,13 @@ import { decideContribution } from "@/lib/actions/admin";
 import { findDuplicateResources } from "@/lib/duplicate-detection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn, formatDate, kindLabel } from "@/lib/utils";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminTabs,
+} from "@/components/admin/admin-ui";
+import { formatDate, kindLabel } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -59,57 +65,48 @@ export default async function AdminContributionsPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">Queue</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Contributions</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Approving creates a published resource from the suggestion. Check the link, the source, and
-          the copyright position first. Rejecting hides it permanently after the retention window.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Queue"
+        title="Contributions"
+        description="Approving creates a published resource. Check the link, the source and the copyright position first."
+      />
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
+        <AdminNotice tone="success">
           Suggestion {done === "approved" ? "approved and published" : "rejected"}.
-        </div>
+        </AdminNotice>
       ) : null}
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {error === "subject"
             ? "That suggestion has no subject. It cannot be published as-is."
             : "That action could not be completed. Reload and check the record."}
-        </div>
+        </AdminNotice>
       ) : null}
 
-      <div className="flex flex-wrap gap-1 border-b border-line pb-3">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.value}
-            href={tab.value === "pending" ? "/admin/contributions" : `/admin/contributions?status=${tab.value}`}
-            className={cn(
-              "rounded-sm px-3 py-1.5 text-xs transition-colors",
-              status === tab.value ? "bg-card text-lime" : "text-muted hover:text-paper",
-            )}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
+      <AdminTabs
+        items={tabs.map((tab) => ({
+          label: tab.label,
+          href:
+            tab.value === "pending"
+              ? "/admin/contributions"
+              : `/admin/contributions?status=${tab.value}`,
+          active: status === tab.value,
+        }))}
+      />
 
       {items.length > 0 ? (
-        <ul className="space-y-4">
+        <ul className="divide-y divide-line border-y border-line">
           {items.map((item) => (
-            <li key={item.id} className="rounded-lg border border-line bg-forest/30 p-5">
+            <li key={item.id} className="py-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="quiet">{kindLabel(item.kind)}</Badge>
                     {item.source === "mcp" ? <Badge tone="quiet">MCP</Badge> : null}
                     {item.examYear ? <Badge tone="quiet">{item.examYear}</Badge> : null}
-                    <span className="label text-muted/50">
-                      {item.subjectName ? `${item.subjectName} · Sem ${item.semester ?? "—"}` : "No subject"}
+                    <span className="label text-muted">
+                      {item.subjectName ? `${item.subjectName} · Sem ${item.semester ?? "not set"}` : "No subject"}
                     </span>
                   </div>
                   <h2 className="mt-3 font-serif text-xl leading-snug text-paper">{item.title}</h2>
@@ -145,7 +142,7 @@ export default async function AdminContributionsPage({
                       <ExternalLink className="size-3 shrink-0" aria-hidden />
                     </a>
                   ) : null}
-                  <p className="mt-3 text-xs text-muted/60">
+                  <p className="mt-3 text-xs text-muted">
                     From {item.contributorName} · {formatDate(item.createdAt)}
                     {item.reviewedAt ? ` · Reviewed ${formatDate(item.reviewedAt)}` : ""}
                   </p>
@@ -190,9 +187,9 @@ export default async function AdminContributionsPage({
           ))}
         </ul>
       ) : (
-        <p className="rounded-sm border border-dashed border-line px-4 py-12 text-center text-sm text-muted">
-          No {status} suggestions.
-        </p>
+        <AdminEmptyState title={`No ${status} suggestions`}>
+          Try another tab. Pending suggestions are the ones that need a decision.
+        </AdminEmptyState>
       )}
     </div>
   );

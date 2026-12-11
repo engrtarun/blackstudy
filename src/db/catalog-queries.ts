@@ -577,6 +577,7 @@ export async function getSubjectHubData(slug: string) {
         authorUsername: users.username,
         authorAvatarUrl: users.avatarUrl,
         authorVerifiedBadge: users.verifiedBadge,
+        authorYellowBadge: users.yellowBadge,
       })
       .from(articles)
       .innerJoin(users, eq(articles.authorId, users.id))
@@ -620,6 +621,7 @@ export async function getSubjectHubData(slug: string) {
     relatedArticles: articleRows.map((a) => ({
       ...a,
       authorVerifiedBadge: a.authorVerifiedBadge === 1,
+      authorYellowBadge: a.authorYellowBadge === 1,
     })),
     adjacentSubjects,
   };

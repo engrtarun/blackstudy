@@ -113,26 +113,13 @@ interface SpotlightBentoCardProps {
 }
 
 /**
- * Clean flat-bordered dark carbon surface with subtle orange radial spotlight on hover
- * and zero layout-shifting tilt jitter.
+ * Flat bordered surface. Border colour on hover only, no spotlight or glow.
  */
 export function SpotlightBentoCard({
   children,
   className = "",
   accent = "default",
 }: SpotlightBentoCardProps) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
-    if (e.pointerType !== "mouse") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${Math.round(e.clientX - rect.left)}px`);
-    el.style.setProperty("--my", `${Math.round(e.clientY - rect.top)}px`);
-  }
-
   const borderClass =
     accent === "orange"
       ? "border-[#f36712]/40 bg-[#121215]"
@@ -140,25 +127,11 @@ export function SpotlightBentoCard({
         ? "border-amber-400/35 bg-[#121110]"
         : "border-white/10 bg-[#0e0e10]";
 
-  const glowColor =
-    accent === "amber"
-      ? "rgba(245, 158, 11, 0.12)"
-      : "rgba(243, 103, 18, 0.14)";
-
   return (
     <div
-      ref={ref}
-      onPointerMove={handlePointerMove}
-      className={`group relative overflow-hidden rounded-2xl border transition-colors duration-150 hover:border-[#f36712]/45 ${borderClass} ${className}`.trim()}
+      className={`rounded-lg border transition-colors duration-150 hover:border-[#f36712]/45 ${borderClass} ${className}`.trim()}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-        style={{
-          background: `radial-gradient(280px circle at var(--mx, 50%) var(--my, 15%), ${glowColor}, transparent 72%)`,
-        }}
-      />
-      <div className="relative z-10 h-full">{children}</div>
+      {children}
     </div>
   );
 }
@@ -171,19 +144,10 @@ interface PortalHatchBandProps {
 
 export function PortalHatchBand({ label, badge, className = "" }: PortalHatchBandProps) {
   return (
-    <div
-      className={`portal-hatch border-y border-white/[0.07] px-4 py-3 sm:px-8 ${className}`.trim()}
-    >
+    <div className={`border-y border-white/[0.07] px-4 py-3 sm:px-8 ${className}`.trim()}>
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-        <span className="portal-mono inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#0a0a0b] px-3.5 py-1 text-[11px] uppercase tracking-[0.12em] text-[#a1a1a8]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#f36712]" aria-hidden="true" />
-          {label}
-        </span>
-        {badge ? (
-          <span className="portal-mono rounded-full border border-[#f36712]/30 bg-[#f36712]/10 px-3 py-0.5 text-[11px] text-[#ff9352]">
-            {badge}
-          </span>
-        ) : null}
+        <span className="portal-mono text-[11px] text-[#a1a1a8]">{label}</span>
+        {badge ? <span className="portal-mono text-[11px] text-[#73737c]">{badge}</span> : null}
       </div>
     </div>
   );
@@ -216,7 +180,7 @@ export function PortalCodeBox({
 
   return (
     <div
-      className={`overflow-hidden rounded-2xl border border-white/10 bg-[#0b0b0d] ${className}`.trim()}
+      className={`overflow-hidden rounded-lg border border-white/10 bg-[#0b0b0d] ${className}`.trim()}
     >
       <div className="flex min-h-[44px] items-center justify-between gap-2 border-b border-white/[0.08] bg-[#141418] px-3.5 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-2">

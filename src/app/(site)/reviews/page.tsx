@@ -60,6 +60,7 @@ export default async function ReviewsPage({
         avatarUrl: user.avatarUrl,
         avatarUrlSecondary: user.verifiedBadge ? user.avatarUrlSecondary : null,
         verifiedBadge: user.verifiedBadge,
+        yellowBadge: user.yellowBadge,
       }
     : null;
 

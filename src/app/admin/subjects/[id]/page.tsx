@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { getSubjectForAdmin } from "@/db/admin-queries";
 import { getSubjectHubData } from "@/db/catalog-queries";
 import { getAdminSession } from "@/lib/security";
@@ -15,6 +15,7 @@ import {
 import { evaluateSubjectReadiness } from "@/lib/subject-readiness";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { invalidFieldsMessage, subjectFieldLabels } from "@/lib/validation/admin-catalog";
 import { formatDate, plural } from "@/lib/utils";
 
@@ -76,40 +77,29 @@ export default async function EditSubjectPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">
-          <Link href="/admin/subjects" className="hover:text-paper">
-            Subjects
-          </Link>{" "}
-          · {subject.code}
-        </p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">{subject.name}</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Slug <span className="font-mono text-paper/70">{subject.slug}</span> is the public URL and
-          is never changed here. Created {formatDate(subject.createdAt)}.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow={`Catalog · ${subject.code}`}
+        title={subject.name}
+        description={`Slug ${subject.slug} is the public URL and never changes here. Created ${formatDate(
+          subject.createdAt,
+        )}.`}
+        actions={
+          <Link href="/admin/subjects" className="text-xs text-muted hover:text-lime">
+            All subjects
+          </Link>
+        }
+      />
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
-          {done === "saved"
-            ? "Subject saved."
-            : done === "deleted"
-              ? "Subject deleted."
-              : "Subject updated."}
-        </div>
+        <AdminNotice tone="success">
+          {done === "saved" ? "Subject saved." : done === "deleted" ? "Subject deleted." : "Subject updated."}
+        </AdminNotice>
       ) : null}
-      {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {errorCopy(error, count, fields)}
-        </div>
-      ) : null}
+      {error ? <AdminNotice tone="danger">{errorCopy(error, count, fields)}</AdminNotice> : null}
 
       <form
         action={updateSubject}
-        className="space-y-5 rounded-lg border border-line bg-forest/30 p-5"
+        className="space-y-5 border-y border-line py-6"
       >
         <input type="hidden" name="id" value={subject.id} />
         <div className="grid gap-5 sm:grid-cols-2">
@@ -157,7 +147,7 @@ export default async function EditSubjectPage({
           </div>
           <div>
             <label htmlFor="subject-university" className="field-label mb-2 block">
-              University <span className="text-muted/60">(optional)</span>
+              University <span className="text-muted">(optional)</span>
             </label>
             <input
               id="subject-university"
@@ -185,7 +175,7 @@ export default async function EditSubjectPage({
           </div>
           <div>
             <label htmlFor="subject-syllabus" className="field-label mb-2 block">
-              Official syllabus URL <span className="text-muted/60">(optional)</span>
+              Official syllabus URL <span className="text-muted">(optional)</span>
             </label>
             <input
               id="subject-syllabus"
@@ -199,7 +189,7 @@ export default async function EditSubjectPage({
           </div>
           <div>
             <label htmlFor="subject-year" className="field-label mb-2 block">
-              Academic year <span className="text-muted/60">(optional)</span>
+              Academic year <span className="text-muted">(optional)</span>
             </label>
             <input
               id="subject-year"
@@ -227,7 +217,7 @@ export default async function EditSubjectPage({
           />
         </div>
 
-        <div className="rounded-lg border border-line bg-forest/35 p-4 space-y-3">
+        <div className="rounded-sm border border-line bg-forest/35 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="field-label">Smart Indexability Control (#4)</p>
@@ -247,7 +237,7 @@ export default async function EditSubjectPage({
                   {chk.passed ? "✓" : "!"}
                 </span>
                 <span>
-                  <span className="text-paper/90">{chk.label}</span> — {chk.detail}
+                  <span className="text-paper/90">{chk.label}</span>: {chk.detail}
                 </span>
               </li>
             ))}
@@ -262,10 +252,10 @@ export default async function EditSubjectPage({
               defaultValue={subject.indexingStatus}
               className="field"
             >
-              <option value="indexable">Indexable — include in sitemap &amp; search results</option>
-              <option value="noindex">Noindex — live for students, excluded from search</option>
-              <option value="temporarily_unavailable">Temporarily unavailable — hold from index while updating</option>
-              <option value="not_eligible">Not eligible — too thin / missing verified context</option>
+              <option value="indexable">Indexable: include in sitemap and search results</option>
+              <option value="noindex">Noindex: live for students, excluded from search</option>
+              <option value="temporarily_unavailable">Temporarily unavailable: hold from the index while updating</option>
+              <option value="not_eligible">Not eligible: too thin or missing verified context</option>
             </select>
           </div>
         </div>
@@ -288,9 +278,9 @@ export default async function EditSubjectPage({
       </form>
 
       {/* Syllabus Units & Session Versioning (#7, #8) */}
-      <section className="rounded-lg border border-line bg-forest/30 p-5 space-y-6">
+      <section className="border-y border-line py-6 space-y-6">
         <div>
-          <p className="label text-muted/60">Syllabus Mapping &amp; Sessions</p>
+          <p className="label text-muted">Syllabus Mapping &amp; Sessions</p>
           <h2 className="mt-1 font-serif text-2xl text-paper">Syllabus units ({units.length})</h2>
           <p className="mt-1 text-sm text-muted">
             Add unit numbers, topics, effective dates, and syllabus diff notes vs the previous academic session.
@@ -307,7 +297,7 @@ export default async function EditSubjectPage({
                     <Badge>{u.academicYear}</Badge>
                     {u.effectiveFrom || u.effectiveUntil ? (
                       <span className="text-muted">
-                        {u.effectiveFrom ?? "—"} → {u.effectiveUntil ?? "Present"}
+                        {u.effectiveFrom ?? "Not set"} → {u.effectiveUntil ?? "Present"}
                       </span>
                     ) : null}
                   </div>
@@ -379,9 +369,9 @@ export default async function EditSubjectPage({
       </section>
 
       {/* Solved Questions Library (#13) */}
-      <section className="rounded-lg border border-line bg-forest/30 p-5 space-y-6">
+      <section className="border-y border-line py-6 space-y-6">
         <div>
-          <p className="label text-muted/60">Exam Prep</p>
+          <p className="label text-muted">Exam Prep</p>
           <h2 className="mt-1 font-serif text-2xl text-paper">Solved questions ({questions.length})</h2>
         </div>
 
@@ -451,7 +441,7 @@ export default async function EditSubjectPage({
         </form>
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/30 p-5">
+      <section className="border-y border-line py-6">
         <h2 className="font-serif text-xl text-paper">Delete this subject</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
           Deleting works only while no resource points here. The public page

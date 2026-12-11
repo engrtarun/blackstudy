@@ -7,7 +7,9 @@ export type NavItem = {
 
 export const catalogNav: NavItem[] = [
   { href: "/", label: "Home", exact: true },
+  { href: "/feed", label: "Feed" },
   { href: "/exams", label: "Exam dates" },
+  { href: "/calendar", label: "Calendar" },
   { href: "/library", label: "Library" },
   { href: "/articles", label: "Articles" },
   { href: "/notes", label: "Notes" },

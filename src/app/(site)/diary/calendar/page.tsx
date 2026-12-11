@@ -8,6 +8,7 @@ import { diaryEntries } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import { getDiaryStreak } from "@/lib/diary-streak";
 import { buildDiaryMonthGrid, moodShort, parseMonthParam } from "@/lib/diary-month";
+import { FestivalDot, FestivalLegend } from "@/components/festival-legend";
 import { buttonStyles } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -105,7 +106,11 @@ export default async function DiaryCalendarPage({ searchParams }: { searchParams
                 {grid.days.slice(week * 7, week * 7 + 7).map((day) => (
                   <td key={day.date} className="p-0 align-top">
                     <div
-                      aria-label={`${day.date}: ${day.label}`}
+                      aria-label={`${day.date}: ${day.label}${
+                        day.festivals.length
+                          ? ` · ${day.festivals.map((festival) => festival.name).join(", ")}`
+                          : ""
+                      }`}
                       className={[
                         "flex min-h-16 flex-col gap-1 rounded-sm border p-1.5 sm:min-h-24 sm:p-2",
                         !day.inMonth
@@ -148,6 +153,25 @@ export default async function DiaryCalendarPage({ searchParams }: { searchParams
                           ) : null}
                         </span>
                       ) : null}
+                      {day.festivals.length ? (
+                        <>
+                          <span
+                            title={day.festivals.map((festival) => festival.name).join(" · ")}
+                            className="mt-auto hidden items-center gap-1 overflow-hidden text-[10px] leading-3 text-muted sm:flex"
+                          >
+                            <FestivalDot kind={day.festivals[0].kind} />
+                            <span className="truncate">{day.festivals[0].name}</span>
+                            {day.festivals.length > 1 ? (
+                              <span className="shrink-0">+{day.festivals.length - 1}</span>
+                            ) : null}
+                          </span>
+                          <span className="mt-1 flex flex-wrap gap-1 sm:hidden">
+                            {day.festivals.slice(0, 3).map((festival) => (
+                              <FestivalDot key={festival.id} kind={festival.kind} />
+                            ))}
+                          </span>
+                        </>
+                      ) : null}
                     </div>
                   </td>
                 ))}
@@ -170,6 +194,8 @@ export default async function DiaryCalendarPage({ searchParams }: { searchParams
         </p>
       </div>
 
+      <FestivalLegend className="mt-2" />
+
       {grid.totalPages === 0 ? (
         <p className="mt-6 rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
           No pages in {grid.monthLabel}. Write one and it will land here.
@@ -179,6 +205,9 @@ export default async function DiaryCalendarPage({ searchParams }: { searchParams
       <div className="mt-6 flex flex-wrap gap-4 text-sm">
         <Link href="/diary" className="text-muted underline underline-offset-4">
           All pages
+        </Link>
+        <Link href="/calendar" className="text-muted underline underline-offset-4">
+          Festival calendar
         </Link>
         <Link href="/diary/export" className="text-muted underline underline-offset-4">
           Export JSON

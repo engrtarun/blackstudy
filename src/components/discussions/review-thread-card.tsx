@@ -7,7 +7,7 @@ import type { ThreadBundle } from "@/db/discussion-queries";
 import type { EnrichedReview } from "@/db/queries";
 import { formatDate } from "@/lib/utils";
 import { Stars } from "@/components/stars";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
 import {
   AvatarCircle,
   DiscussionComposer,
@@ -47,7 +47,9 @@ export function ReviewThreadCard({
       className={
         review.authorVerified
           ? "rounded-xl border border-[#1D9BF0]/30 bg-card/90 p-5 transition-colors"
-          : "rounded-xl border border-line bg-card/80 p-5 transition-colors"
+          : review.authorYellow
+            ? "rounded-xl border border-[#E7B84B]/30 bg-card/90 p-5 transition-colors"
+            : "rounded-xl border border-line bg-card/80 p-5 transition-colors"
       }
       data-review-id={review.id}
     >
@@ -61,6 +63,7 @@ export function ReviewThreadCard({
               <AvatarCircle
                 name={review.name}
                 avatarUrl={review.resolvedAvatarUrl}
+                avatarUrlSecondary={review.resolvedAvatarUrlSecondary}
                 size={36}
               />
             </Link>
@@ -68,6 +71,7 @@ export function ReviewThreadCard({
             <AvatarCircle
               name={review.name}
               avatarUrl={review.resolvedAvatarUrl}
+              avatarUrlSecondary={review.resolvedAvatarUrlSecondary}
               size={36}
             />
           )}
@@ -80,17 +84,21 @@ export function ReviewThreadCard({
                   className="inline-flex items-center gap-1 text-sm font-medium text-paper hover:text-lime"
                 >
                   <span>{review.name}</span>
-                  {review.authorVerified ? <VerifiedBadge size="xs" /> : null}
+                  <AuthorBadge verified={review.authorVerified} yellow={review.authorYellow} size="xs" />
                 </Link>
               ) : (
                 <span className="inline-flex items-center gap-1 text-sm font-medium text-paper">
                   <span>{review.name}</span>
-                  {review.authorVerified ? <VerifiedBadge size="xs" /> : null}
+                  <AuthorBadge verified={review.authorVerified} yellow={review.authorYellow} size="xs" />
                 </span>
               )}
 
               {review.authorVerified ? (
                 <span className="rounded-full border border-[#1D9BF0]/30 bg-[#1D9BF0]/10 px-2 py-0.5 font-mono text-[10px] text-[#7AC7FF]">
+                  Top verified
+                </span>
+              ) : review.authorYellow ? (
+                <span className="rounded-full border border-[#E7B84B]/35 bg-[#E7B84B]/10 px-2 py-0.5 font-mono text-[10px] text-[#E7B84B]">
                   Top verified
                 </span>
               ) : null}

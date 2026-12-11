@@ -23,6 +23,20 @@ export type BlockNode =
   | { type: "image"; alt: string; src: string; caption?: string }
   | { type: "hr" };
 
+// Wikimedia/Commons filenames routinely contain parentheses ("Foo_(bar).jpg"),
+// so the URL group accepts one level of balanced parentheses instead of
+// stopping at the first ")".
+const MARKDOWN_IMAGE_RE =
+  /^!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)/;
+
+const MARKDOWN_IMAGE_LINE_RE =
+  /^!\[([^\]]*)\]\(((?:[^()\s]|\([^()\s]*\))+)(?:\s+"([^"]*)")?\)$/;
+
+/** Matches a standalone `![alt](url "caption")` line, parentheses included. */
+export function matchImageLine(line: string): RegExpMatchArray | null {
+  return line.match(MARKDOWN_IMAGE_LINE_RE);
+}
+
 export function sanitizeLinkHref(raw: string): { href: string; external: boolean } | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -92,9 +106,11 @@ export function sanitizeVideoSrc(raw: string): string | null {
     } else if (parsed.pathname.startsWith("/live/")) {
       id = parsed.pathname.slice("/live/".length);
     }
-    id = (id.split(/[?&#]/)[0] ?? "").trim();
+    id = (id.split(/[?&#/]/)[0] ?? "").trim();
     if (/^[A-Za-z0-9_-]{6,20}$/.test(id)) {
-      return `https://www.youtube-nocookie.com/embed/${id}`;
+      // playsinline keeps iOS from hijacking the article with fullscreen
+      // playback; rel=0 limits end-screen suggestions to the same channel.
+      return `https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0`;
     }
     return null;
   }
@@ -108,6 +124,100 @@ export function sanitizeVideoSrc(raw: string): string | null {
     }
     return null;
   }
+
+  return null;
+}
+
+const AUDIO_URL_EXTENSIONS = new Set([
+  "mp3",
+  "m4a",
+  "aac",
+  "ogg",
+  "oga",
+  "opus",
+  "wav",
+  "flac",
+  "weba",
+]);
+
+const VIDEO_FILE_URL_EXTENSIONS = new Set(["mp4", "webm", "ogv", "mov", "m4v"]);
+
+// SVG is deliberately excluded: the editor never uploads it, and bare-URL
+// auto-embedding should not turn arbitrary vector files into article images.
+const IMAGE_URL_EXTENSIONS = new Set(["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"]);
+
+function urlFileExtension(parsed: URL): string {
+  const segment = parsed.pathname.split("/").pop() ?? "";
+  const dot = segment.lastIndexOf(".");
+  if (dot < 0 || dot === segment.length - 1) return "";
+  return segment.slice(dot + 1).toLowerCase();
+}
+
+function sanitizeMediaFileSrc(raw: string, extensions: Set<string>): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (!extensions.has(urlFileExtension(parsed))) return null;
+  return parsed.toString();
+}
+
+/** Whitelists direct audio files (mp3/m4a/ogg/wav/…) for a native player. */
+export function sanitizeAudioSrc(raw: string): string | null {
+  return sanitizeMediaFileSrc(raw, AUDIO_URL_EXTENSIONS);
+}
+
+/** Whitelists direct video files (mp4/webm/…) for a native player. */
+export function sanitizeVideoFileSrc(raw: string): string | null {
+  return sanitizeMediaFileSrc(raw, VIDEO_FILE_URL_EXTENSIONS);
+}
+
+/** Whitelists direct image/GIF files; used only for bare-URL auto-embedding. */
+export function sanitizeImageFileSrc(raw: string): string | null {
+  return sanitizeMediaFileSrc(raw, IMAGE_URL_EXTENSIONS);
+}
+
+/**
+ * Pulls the `src` out of a pasted `<iframe>` embed snippet. YouTube's "Embed"
+ * button copies a full iframe tag, and writers paste it verbatim.
+ */
+export function extractIframeSrc(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!/^<iframe\b/i.test(trimmed)) return null;
+  const match = trimmed.match(/\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+  const src = (match?.[1] ?? match?.[2] ?? "").trim();
+  return src || null;
+}
+
+export type MediaUrlKind = "video" | "audio" | "video-file" | "image";
+
+/**
+ * Classifies a bare URL (or a pasted iframe snippet) into the embed it should
+ * become. Order matters: YouTube/Vimeo embeds win over file extensions, and an
+ * unknown URL returns null so callers can fall back to a bookmark card.
+ */
+export function classifyMediaUrl(raw: string): { kind: MediaUrlKind; src: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = extractIframeSrc(trimmed) ?? trimmed;
+
+  const video = sanitizeVideoSrc(candidate);
+  if (video) return { kind: "video", src: video };
+
+  const audio = sanitizeAudioSrc(candidate);
+  if (audio) return { kind: "audio", src: audio };
+
+  const videoFile = sanitizeVideoFileSrc(candidate);
+  if (videoFile) return { kind: "video-file", src: videoFile };
+
+  const image = sanitizeImageFileSrc(candidate);
+  if (image) return { kind: "image", src: image };
 
   return null;
 }
@@ -144,7 +254,7 @@ export function parseInline(input: string, depth = 0): InlineNode[] {
 
     // Inline image: ![alt](url)
     if (rest.startsWith("![")) {
-      const match = rest.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/);
+      const match = rest.match(MARKDOWN_IMAGE_RE);
       if (match) {
         const src = sanitizeImageSrc(match[2] ?? "");
         if (src) {
@@ -295,7 +405,7 @@ export function parseArticleMarkdown(source: string): BlockNode[] {
     }
 
     // Standalone image or GIF line: ![alt](url "optional caption")
-    const imageMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/);
+    const imageMatch = matchImageLine(trimmed);
     if (imageMatch) {
       const src = sanitizeImageSrc(imageMatch[2] ?? "");
       if (src) {
@@ -373,7 +483,7 @@ export function parseArticleMarkdown(source: string): BlockNode[] {
         /^[-*+]\s+/.test(cur) ||
         /^\d+\.\s+/.test(cur) ||
         /^(-{3,}|\*{3,}|_{3,})$/.test(cur) ||
-        /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/.test(cur)
+        Boolean(matchImageLine(cur))
       ) {
         break;
       }
@@ -394,7 +504,7 @@ export function parseArticleMarkdown(source: string): BlockNode[] {
 export function plainTextExcerpt(markdown: string, maxLength = 200) {
   const cleaned = markdown
     .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/^[-*+]\s*\[[ xX]\]\s*/gm, " ")

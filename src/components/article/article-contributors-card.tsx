@@ -4,7 +4,7 @@ import type { ArticleAuthorSummary, ArticleCollaboratorSummary } from "@/db/arti
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { FollowButton } from "@/components/profile/follow-button";
 import { buttonStyles } from "@/components/ui/button";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
 import { initials } from "@/lib/utils";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
 
@@ -39,7 +39,6 @@ export function ArticleContributorsCard({
         <div className="flex items-start gap-4">
           <Link href={`/u/${author.username}`} className="shrink-0">
             {authorAvatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <AvatarCycle
                 src={authorAvatar}
                 secondarySrc={author.verifiedBadge === 1 && author.avatarUrlSecondary ? optimizeImageUrl(author.avatarUrlSecondary, { width: 160, height: 160, face: true }) : null}
@@ -59,7 +58,7 @@ export function ArticleContributorsCard({
               className="mt-1 inline-flex items-center gap-1.5 font-serif text-xl text-paper hover:text-[var(--article-accent,var(--color-lime))]"
             >
               <span>{author.name}</span>
-              {author.verifiedBadge === 1 ? <VerifiedBadge size="sm" /> : null}
+              <AuthorBadge verified={author.verifiedBadge} yellow={author.yellowBadge} size="sm" />
             </Link>
             <p className="label text-muted">@{author.username}</p>
             {author.bio ? (
@@ -164,7 +163,7 @@ export function ArticleContributorsCard({
                 <div className="flex items-center justify-between gap-2">
                   <p className="inline-flex min-w-0 items-center gap-1.5 text-sm font-medium text-paper group-hover:text-[var(--article-accent,var(--color-lime))]">
                     <span className="truncate">{creator.name}</span>
-                    {creator.verifiedBadge === 1 ? <VerifiedBadge size="xs" /> : null}
+                    <AuthorBadge verified={creator.verifiedBadge} yellow={creator.yellowBadge} size="xs" />
                   </p>
                   <span
                     className="shrink-0 rounded-full border border-paper/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.04em]"

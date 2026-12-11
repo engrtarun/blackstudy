@@ -25,7 +25,11 @@ export type SiteSettings = {
   counterEnd: string;
   /** Homepage subject cards, in display order. Empty = follow the exam papers. */
   subjectCards: string[];
+  /** Which source /admin/ops reads for URL, country and device numbers. */
+  analyticsSource: AnalyticsSource;
 };
+
+export type AnalyticsSource = "web-analytics" | "analytics-engine";
 
 export const siteSettingsDefaults: SiteSettings = {
   counterTarget: 890,
@@ -34,6 +38,7 @@ export const siteSettingsDefaults: SiteSettings = {
   counterStart: "2026-12-01",
   counterEnd: "2026-12-25",
   subjectCards: [],
+  analyticsSource: "analytics-engine",
 };
 
 function toExamPaper(row: typeof examPapers.$inferSelect): ExamPaper {
@@ -193,6 +198,14 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     const parsed = parseJson(cards);
     if (Array.isArray(parsed)) {
       settings.subjectCards = parsed.filter((item): item is string => typeof item === "string");
+    }
+  }
+
+  const source = values.get("analytics_source");
+  if (source !== undefined) {
+    const parsed = parseJson(source);
+    if (parsed === "web-analytics" || parsed === "analytics-engine") {
+      settings.analyticsSource = parsed;
     }
   }
 

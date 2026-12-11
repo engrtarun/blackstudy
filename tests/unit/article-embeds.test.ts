@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { parseInline, plainTextExcerpt, sanitizeVideoSrc } from "../../src/lib/article-markdown";
+import {
+  classifyMediaUrl,
+  extractIframeSrc,
+  parseInline,
+  plainTextExcerpt,
+  sanitizeAudioSrc,
+  sanitizeVideoFileSrc,
+  sanitizeVideoSrc,
+} from "../../src/lib/article-markdown";
 import {
   markdownToTiptapDoc,
   parseTiptapJson,
@@ -27,7 +35,7 @@ describe("markdownToTiptapDoc progress guarantee", () => {
   });
 
   test("renders an unparseable image line as literal text", () => {
-    const doc = markdownToTiptapDoc("![x](javascript:alert(1))\n");
+    const doc = markdownToTiptapDoc("![x](javascript:alert(1)\n");
     expect(doc.content.map((n) => n.type)).toEqual(["paragraph"]);
   });
 
@@ -41,7 +49,7 @@ describe("video and bookmark blocks", () => {
   test("turns a YouTube watch URL into a nocookie embed", () => {
     const doc = markdownToTiptapDoc("https://www.youtube.com/watch?v=dQw4w9WgXcQ\n");
     expect(doc.content).toEqual([
-      { type: "video", attrs: { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" } },
+      { type: "video", attrs: { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0" } },
     ]);
   });
 
@@ -49,8 +57,15 @@ describe("video and bookmark blocks", () => {
     const doc = markdownToTiptapDoc("https://youtu.be/dQw4w9WgXcQ\n");
     expect(doc.content[0]).toEqual({
       type: "video",
-      attrs: { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" },
+      attrs: { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0" },
     });
+  });
+
+  test("keeps an already-normalized embed URL stable", () => {
+    const normalized =
+      "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0";
+    expect(sanitizeVideoSrc(normalized)).toBe(normalized);
+    expect(sanitizeVideoSrc("https://www.youtube.com/embed/dQw4w9WgXcQ/")).toBe(normalized);
   });
 
   test("turns a Vimeo URL into a player.vimeo.com embed", () => {
@@ -154,5 +169,149 @@ describe("table of contents block", () => {
     expect(
       parseTiptapJson(JSON.stringify({ type: "doc", content: [{ type: "toc" }] }))?.content,
     ).toEqual([{ type: "toc" }]);
+  });
+});
+
+describe("audio, native video and image auto-embedding", () => {
+  test("turns a bare MP3 URL into a native audio node", () => {
+    expect(markdownToTiptapDoc("https://cdn.example.com/lecture.mp3\n").content[0]).toEqual({
+      type: "audio",
+      attrs: { src: "https://cdn.example.com/lecture.mp3" },
+    });
+  });
+
+  test("turns a bare MP4 URL into a native video node", () => {
+    expect(markdownToTiptapDoc("https://cdn.example.com/clip.mp4\n").content[0]).toEqual({
+      type: "videoFile",
+      attrs: { src: "https://cdn.example.com/clip.mp4" },
+    });
+  });
+
+  test("turns a bare GIF URL into an image node, not a bookmark", () => {
+    expect(
+      markdownToTiptapDoc("https://media.giphy.com/media/x/giphy.gif\n").content[0],
+    ).toEqual({
+      type: "image",
+      attrs: { src: "https://media.giphy.com/media/x/giphy.gif", alt: "" },
+    });
+  });
+
+  test("keeps parentheses in Commons-style image URLs", () => {
+    const doc = markdownToTiptapDoc(
+      '![Lab photo](https://upload.wikimedia.org/wikipedia/commons/Foo_(bar).jpg "Wikimedia Commons")\n',
+    );
+    expect(doc.content[0]).toEqual({
+      type: "image",
+      attrs: {
+        src: "https://upload.wikimedia.org/wikipedia/commons/Foo_(bar).jpg",
+        alt: "Lab photo",
+        title: "Wikimedia Commons",
+      },
+    });
+  });
+
+  test("parses an inline image whose URL contains parentheses", () => {
+    const nodes = parseInline("See ![x](https://upload.wikimedia.org/Foo_(bar).jpg) now");
+    expect(nodes.find((node) => node.type === "image")).toEqual({
+      type: "image",
+      alt: "x",
+      src: "https://upload.wikimedia.org/Foo_(bar).jpg",
+    });
+    expect(nodes.some((node) => node.type === "text" && node.value.includes("now"))).toBe(true);
+  });
+
+  test("accepts query strings and upper-case extensions", () => {
+    expect(classifyMediaUrl("https://cdn.example.com/a.MP3?token=abc")).toEqual({
+      kind: "audio",
+      src: "https://cdn.example.com/a.MP3?token=abc",
+    });
+    expect(classifyMediaUrl("https://cdn.example.com/a.WEBM#t=3")).toEqual({
+      kind: "video-file",
+      src: "https://cdn.example.com/a.WEBM#t=3",
+    });
+  });
+
+  test("keeps a bare URL without a media extension as a bookmark", () => {
+    expect(classifyMediaUrl("https://example.com/download?id=7")).toBeNull();
+  });
+
+  test("rejects credential URLs and non-http protocols", () => {
+    expect(sanitizeAudioSrc("https://user:pass@cdn.example.com/a.mp3")).toBeNull();
+    expect(sanitizeAudioSrc("javascript:alert(1)//a.mp3")).toBeNull();
+    expect(sanitizeVideoFileSrc("ftp://cdn.example.com/a.mp4")).toBeNull();
+  });
+});
+
+describe("pasted iframe snippets", () => {
+  const iframe =
+    '<iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube video player" frameborder="0" allowfullscreen></iframe>';
+
+  test("extracts the src from a quoted iframe tag", () => {
+    expect(extractIframeSrc(iframe)).toBe("https://www.youtube.com/embed/dQw4w9WgXcQ");
+    expect(extractIframeSrc("<iframe src='https://player.vimeo.com/video/76979871'></iframe>")).toBe(
+      "https://player.vimeo.com/video/76979871",
+    );
+  });
+
+  test("classifies an iframe snippet as a privacy-enhanced video", () => {
+    expect(classifyMediaUrl(iframe)).toEqual({
+      kind: "video",
+      src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0",
+    });
+  });
+
+  test("converts a single-line iframe snippet into one video node", () => {
+    expect(markdownToTiptapDoc(`${iframe}\n`).content).toEqual([
+      { type: "video", attrs: { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0" } },
+    ]);
+  });
+
+  test("converts a multi-line iframe snippet into one video node", () => {
+    const multiLine = `<iframe width="560" height="315"
+  src="https://www.youtube.com/embed/dQw4w9WgXcQ"
+  title="YouTube video player"></iframe>
+after`;
+    const doc = markdownToTiptapDoc(multiLine);
+    expect(doc.content[0]).toEqual({
+      type: "video",
+      attrs: { src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1&rel=0" },
+    });
+    expect(doc.content[1]!.type).toBe("paragraph");
+  });
+});
+
+describe("mixed content and sanitization of new embed nodes", () => {
+  test("a bare embed URL after a paragraph starts its own block", () => {
+    const doc = markdownToTiptapDoc("Intro line\nhttps://cdn.example.com/a.mp3\n");
+    expect(doc.content.map((n) => n.type)).toEqual(["paragraph", "audio"]);
+  });
+
+  test("keeps whitelisted audio and videoFile nodes", () => {
+    const doc = parseTiptapJson(
+      JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "audio", attrs: { src: "https://cdn.example.com/a.m4a" } },
+          { type: "videoFile", attrs: { src: "https://cdn.example.com/a.webm" } },
+        ],
+      }),
+    );
+    expect(doc?.content).toEqual([
+      { type: "audio", attrs: { src: "https://cdn.example.com/a.m4a" } },
+      { type: "videoFile", attrs: { src: "https://cdn.example.com/a.webm" } },
+    ]);
+  });
+
+  test("drops audio/videoFile nodes with a non-media src", () => {
+    const doc = parseTiptapJson(
+      JSON.stringify({
+        type: "doc",
+        content: [
+          { type: "audio", attrs: { src: "https://evil.com/x" } },
+          { type: "videoFile", attrs: { src: "javascript:alert(1)//a.mp4" } },
+        ],
+      }),
+    );
+    expect(doc?.content).toEqual([]);
   });
 });

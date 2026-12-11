@@ -7,6 +7,7 @@ import { Menu, Search } from "lucide-react";
 import { AiButton } from "@/components/ai-button";
 import { MobileMenu } from "@/components/mobile-menu";
 import { SearchLauncher } from "@/components/search-dialog";
+import { LiquidThemeToggle } from "@/components/theme/liquid-theme-toggle";
 import { TopbarAccountActions } from "@/components/user-account-menu";
 import { Wordmark } from "@/components/wordmark";
 import { sectionLabel } from "@/lib/nav";
@@ -56,7 +57,15 @@ export function Topbar({
   // the first frame after navigation.
   const [pageSearch, setPageSearch] = useState({ path: pathname, visible: true });
   const [menuOpen, setMenuOpen] = useState(false);
+  // /feed morphs its chrome: a flush gradient bar over the billboard at the
+  // top, then a floating glass pill once the wall scrolls under it.
+  const [scrolled, setScrolled] = useState(false);
   const showCompact = pageSearch.path === pathname && !pageSearch.visible;
+  // The theme switch joins the topbar only on the home page and public
+  // profiles. It is a desktop control; the wrapper + CSS guard keep it off
+  // phones entirely.
+  const showThemeToggle =
+    pathname === "/" || pathname === "/u" || pathname.startsWith("/u/");
 
   // One rule for every page: the compact field exists only while no other
   // search field is on screen. This covers the hero, the library list filter
@@ -68,6 +77,7 @@ export function Topbar({
 
     const measure = () => {
       frame = 0;
+      setScrolled(window.scrollY > 12);
       // A modal search is its own frame. Keep the compact field out of it so
       // the dialog is the only search affordance while it is open.
       if (document.querySelector('dialog[aria-label^="Search"][open]')) {
@@ -128,7 +138,10 @@ export function Topbar({
   }, [pathname]);
 
   return (
-    <header className="site-topbar sticky top-0 z-30 w-full max-w-full overflow-x-clip border-b border-[#2a2b28] bg-[#0b0d0c]/85 backdrop-blur-md">
+    <header
+      data-scrolled={scrolled ? "true" : "false"}
+      className="site-topbar sticky top-0 z-30 w-full max-w-full overflow-x-clip border-b border-line bg-ink/85 backdrop-blur-md"
+    >
       <div className="flex h-14 min-w-0 items-center gap-2 px-3 sm:gap-3 sm:px-4 md:px-8">
         <p className="label flex items-center gap-2 text-paper">
           <Link
@@ -153,7 +166,7 @@ export function Topbar({
           <nav aria-label="Quick navigation" className="ml-3 hidden items-center gap-1 lg:flex">
             {[
               { href: "/", label: "Home", exact: true },
-              { href: "/library", label: "Library" },
+              { href: "/feed", label: "Feed" },
               { href: "/articles", label: "Articles" },
               { href: "/subjects", label: "Subjects" },
             ].map((item) => {
@@ -180,6 +193,11 @@ export function Topbar({
         ) : null}
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           {showCompact ? <CompactSearch /> : null}
+          {showThemeToggle ? (
+            <span className="hidden lg:inline-flex">
+              <LiquidThemeToggle />
+            </span>
+          ) : null}
           {/* The old search launcher is now the AI shortcut — the reference
               glass button lives in its own component (five colour orbs —
               Indian flag + site accents — drifting behind a frosted pill).

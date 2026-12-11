@@ -8,6 +8,14 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Deliberately NO top-level `cache: { "enabled": true }` (Workers Cache).
+  // Pricing says cache-HIT requests bill at the standard rate — including
+  // static asset requests, which are free today — and the docs add that
+  // "Workers runs before the Cloudflare cache … caching of a request still
+  // incurs costs". Enabling it would raise quota burn, not lower it. Edge
+  // caching buys latency only; repeat-visit savings come from the browser
+  // side instead (public/sw.js + src/lib/cache/), see docs/design.md →
+  // "Hybrid cache architecture".
   "d1_databases": [
     {
       "binding": "DB",
@@ -16,9 +24,25 @@
       "migrations_dir": "migrations"
     }
   ],
+  // First-party page views. Written by the proxy for HTML navigations only;
+  // /admin/ops reads the dataset back through the SQL API.
+  //
+  // The dataset was created in the dashboard as "BlackStudy" when Analytics
+  // Engine was enabled on the account. Keep this name in sync with
+  // ANALYTICS_ENGINE_DATASET in src/lib/site-analytics.ts.
+  "analytics_engine_datasets": [
+    {
+      "binding": "ANALYTICS_ENGINE",
+      "dataset": "BlackStudy"
+    }
+  ],
   "vars": {
     // Canonical public origin used for metadata, sitemap and absolute links.
     "NEXT_PUBLIC_SITE_URL": "https://blackstudy.pages.dev",
+    // Non-secret Cloudflare identifiers used by /admin/ops. The API token is
+    // set once as a Worker secret, so no admin has to paste keys into the UI.
+    "CLOUDFLARE_ACCOUNT_ID": "abfa11983e7e77e048f2befd12b31317",
+    "CLOUDFLARE_PAGES_PROJECT": "blackstudy",
     // Self-hosted fallback only. The site defaults to external provider links
     // (VIDEO_DOWNLOAD_PROVIDER=external); this URL is used only when that is
     // set to "self". Render's IP is bot-blocked by YouTube, so do not enable

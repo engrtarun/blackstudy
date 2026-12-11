@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { switchUserAccount } from "@/lib/actions/account-switching";
 import { getDeviceAccountIds, rememberAccountOnDevice } from "@/lib/device-accounts";
+import { authGeneration } from "@/lib/cache/auth-gen";
+import { cachedFetchJson } from "@/lib/cache/cached-fetch";
 import { cn, initials } from "@/lib/utils";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
 
@@ -105,12 +107,14 @@ export function ProfileAccountSwitcher({
     let active = true;
     const controller = new AbortController();
 
-    fetch("/api/auth/accounts", { cache: "no-store", signal: controller.signal })
-      .then((response) =>
-        response.ok
-          ? (response.json() as Promise<{ accounts?: Account[] }>)
-          : { accounts: [] as Account[] },
-      )
+    // Cached per auth generation: the switcher opening twice in a row (or a
+    // quick account hop) reuses the browser copy instead of a Worker hit.
+    cachedFetchJson<{ accounts?: Account[] }>("/api/auth/accounts", {
+      signal: controller.signal,
+      ttlMs: 20_000,
+      staleMs: 90_000,
+      varyKey: authGeneration(),
+    })
       .then((data) => {
         if (!active) return;
         const allowedIds = new Set(getDeviceAccountIds());

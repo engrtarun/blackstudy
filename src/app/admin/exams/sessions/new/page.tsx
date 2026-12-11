@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
 import { getAdminSession } from "@/lib/security";
+import { AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { SessionForm } from "../../form-fields";
 
 export const dynamic = "force-dynamic";
@@ -22,23 +22,19 @@ export default async function NewSessionPage({
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <div>
-        <p className="label text-muted/60">Schedule</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper">New session</h1>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          One session is one exam period, for example one semester&apos;s end-semester exams. Add its
-          papers after the session exists.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Schedule"
+        title="New session"
+        description="One session is one exam period. Add its papers after the session exists."
+      />
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {error === "origin"
             ? "That request could not be verified. Reload and try again."
             : "Some fields were not valid. Check the form and try again."}
-        </div>
+        </AdminNotice>
       ) : null}
-      <div className="rounded-lg border border-line bg-forest/40 p-5">
+      <div className="rounded-sm border border-line p-5">
         <SessionForm />
       </div>
     </div>

@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ExternalLink,
-  RefreshCw,
-} from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { getSeoHealth } from "@/db/seo-queries";
 import {
   checkResourceLinksAction,
@@ -19,6 +14,7 @@ import { indexNowKey } from "@/lib/indexnow";
 import { getAdminSession } from "@/lib/security";
 import { CRAWLER_REGISTRY } from "@/lib/seo/site";
 import { Button } from "@/components/ui/button";
+import { AdminFactGrid, AdminNotice, AdminPageHeader } from "@/components/admin/admin-ui";
 import { plural } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -61,51 +57,40 @@ export default async function AdminSeoPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">Discovery</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Search health</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          What search engines can see, what still needs a source, and what is waiting in
-          the IndexNow outbox. The link check only records link health; it never edits
-          content copy.
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Discovery"
+        title="Search health"
+        description="What search engines can see, what still needs a source, and what is waiting in the IndexNow outbox."
+      />
 
       {done === "sent" || done === "links" || done === "audit" || done === "pruned" ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
-          {message ??
-            (done === "links" ? "Link check finished." : "Operation completed.")}
-        </div>
+        <AdminNotice tone="success">
+          {message ?? (done === "links" ? "Link check finished." : "Operation completed.")}
+        </AdminNotice>
       ) : null}
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           {message ?? errorMessages[error] ?? "That action could not be completed."}
-        </div>
+        </AdminNotice>
       ) : null}
 
-      <div className="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map((card) => (
-          <div key={card.label} className="bg-ink p-4">
-            <p className="label text-muted">{card.label}</p>
-            <p
-              className={
-                card.tone === "warn" && card.value > 0
-                  ? "mt-2 font-mono text-2xl text-[#e6b36a]"
-                  : "mt-2 font-mono text-2xl text-paper"
-              }
-            >
-              {card.value}
-            </p>
-          </div>
-        ))}
-      </div>
+      <AdminFactGrid
+        className="sm:grid-cols-2 lg:grid-cols-4"
+        items={cards.map((card) => ({
+          label: card.label,
+          value:
+            card.tone === "warn" && card.value > 0 ? (
+              <span className="text-[#e6b36a]">{card.value}</span>
+            ) : (
+              card.value
+            ),
+        }))}
+      />
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5">
+      <section className="border-y border-line py-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="font-serif text-xl text-paper">Link health</h2>
+            <h2 className="font-serif text-2xl text-paper">Link health</h2>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
               Checks up to six external links that are due, one per host, following at
               most four redirects. Only a 404 or 410 marks a link unavailable; auth
@@ -137,10 +122,10 @@ export default async function AdminSeoPage({
         </div>
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5">
+      <section className="border-y border-line py-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="font-serif text-xl text-paper">IndexNow</h2>
+            <h2 className="font-serif text-2xl text-paper">IndexNow</h2>
             <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">
               Publish and update actions queue their URL. The flush sends one batch to
               api.indexnow.org and records 200/202 as sent. 429 stays queued; other 4xx
@@ -214,8 +199,8 @@ export default async function AdminSeoPage({
         ) : null}
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5">
-        <h2 className="font-serif text-xl text-paper">Provenance and review queue</h2>
+      <section className="border-y border-line py-6">
+        <h2 className="font-serif text-2xl text-paper">Provenance and review queue</h2>
         <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
           A working link is not the same as a checked source. These rows are published but
           have no last-verified date, a passed review date, or a review flag.
@@ -253,10 +238,10 @@ export default async function AdminSeoPage({
         )}
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5 space-y-5">
+      <section className="space-y-5 border-y border-line py-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="font-serif text-xl text-paper">Crawler access &amp; AI policy (#1, #2)</h2>
+            <h2 className="font-serif text-2xl text-paper">Crawler access &amp; AI policy (#1, #2)</h2>
             <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
               Search crawlers and user-triggered fetchers stay separated from model-training bots.
               Run a live self-audit to verify HTTP 200 status and content-type across public routes.
@@ -305,7 +290,7 @@ export default async function AdminSeoPage({
                           CIDR JSON ↗
                         </a>
                       ) : (
-                        "—"
+                        "none"
                       )}
                     </td>
                   </tr>
@@ -332,10 +317,10 @@ export default async function AdminSeoPage({
         ) : null}
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5 space-y-5">
+      <section className="space-y-5 border-y border-line py-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="font-serif text-xl text-paper">Search analytics &amp; content gaps (#29)</h2>
+            <h2 className="font-serif text-2xl text-paper">Search analytics &amp; content gaps (#29)</h2>
             <p className="mt-1 text-sm text-muted">
               Privacy-safe anonymous query counts (last 30 days):{" "}
               <strong className="text-paper">{health.searchAnalytics.totalLogged}</strong> searches ·{" "}
@@ -385,8 +370,8 @@ export default async function AdminSeoPage({
         </div>
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5 space-y-4">
-        <h2 className="font-serif text-xl text-paper">Freshness &amp; expiry alerts (#16)</h2>
+      <section className="space-y-4 border-y border-line py-6">
+        <h2 className="font-serif text-2xl text-paper">Freshness &amp; expiry alerts (#16)</h2>
         <div className="grid gap-6 md:grid-cols-2 text-xs">
           <div>
             <p className="label text-muted mb-2">Expired syllabus windows</p>
@@ -425,8 +410,8 @@ export default async function AdminSeoPage({
         </div>
       </section>
 
-      <section className="rounded-lg border border-line bg-forest/40 p-5">
-        <h2 className="font-serif text-xl text-paper">Machine-readable endpoints</h2>
+      <section className="border-y border-line py-6">
+        <h2 className="font-serif text-2xl text-paper">Machine-readable endpoints</h2>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {[
             { href: "/sitemap.xml", label: "Sitemap" },

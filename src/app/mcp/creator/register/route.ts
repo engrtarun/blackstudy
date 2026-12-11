@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: tokenEndpointAuth,
-      scope: "articles:read articles:write articles:publish",
+      scope: "articles:read articles:write articles:publish calendar:read calendar:write",
       client_uri: endpoints.serviceDocs,
       logo_uri: `${endpoints.issuer}/creator-mcp/blackstudy-icon-512.png`,
     },

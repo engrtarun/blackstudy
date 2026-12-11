@@ -6,18 +6,20 @@ import { usePathname } from "next/navigation";
 import {
   Bookmark,
   CalendarDays,
+  CalendarRange,
   Check,
   Compass,
   FileText,
   GraduationCap,
   Home,
-  LibraryBig,
+  LayoutGrid,
   LogIn,
   LogOut,
   Menu,
   SquarePen,
 } from "lucide-react";
 import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
+import { LiquidThemeToggle } from "@/components/theme/liquid-theme-toggle";
 import { useAuthUser } from "@/components/user-account-menu";
 import { Wordmark } from "@/components/wordmark";
 import { logoutUser } from "@/lib/actions/user-auth";
@@ -145,7 +147,8 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
   const navItems = [
     { href: "/", label: "Home", icon: Home, exact: true },
     { href: "/articles", label: "Articles", icon: FileText },
-    { href: "/library", label: "Library", icon: LibraryBig },
+    { href: "/feed", label: "Feed", icon: LayoutGrid },
+    { href: "/calendar", label: "Calendar", icon: CalendarRange },
     { href: "/exams", label: "Exams", icon: CalendarDays },
     { href: "/subjects", label: "Subjects", icon: Compass },
   ];
@@ -422,6 +425,24 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
 
           {/* Bottom account + More menu */}
           <div className="mt-auto space-y-1 pt-2">
+            {/* Docked appearance switch. The rail is 72px when collapsed, so
+                the switch only participates while the drawer is open; inert
+                keeps its button out of the tab order until then. */}
+            <div
+              aria-hidden={!expanded}
+              inert={!expanded}
+              className={cn(
+                "overflow-hidden transition-[height,opacity] duration-200 ease-out",
+                expanded
+                  ? "h-[58px] opacity-100"
+                  : "pointer-events-none h-0 opacity-0",
+              )}
+            >
+              <div className="flex h-[58px] items-center justify-center border-t border-line">
+                <LiquidThemeToggle variant="rail" />
+              </div>
+            </div>
+
             {user ? (
               <ProfileAccountSwitcher
                 variant="sidebar"

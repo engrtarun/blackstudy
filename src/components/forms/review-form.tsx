@@ -9,7 +9,7 @@ import { FormMessage, FieldError, Honeypot } from "@/components/forms/form-parts
 import { SubmitButton } from "@/components/forms/submit-button";
 import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
 import { AvatarCircle, type ThreadViewer } from "@/components/discussions/thread-tree";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
 
 export function ReviewForm({
   resourceId,
@@ -81,13 +81,17 @@ export function ReviewForm({
           <div>
             <p className="inline-flex items-center gap-1.5 text-sm font-medium text-paper">
               <span>{viewer.name}</span>
-              {viewer.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+              <AuthorBadge verified={viewer.verifiedBadge} yellow={viewer.yellowBadge} size="xs" />
             </p>
             <p className="text-xs text-muted">@{viewer.username}</p>
           </div>
         </div>
         {viewer.verifiedBadge ? (
           <span className="rounded-full border border-[#1D9BF0]/30 bg-[#1D9BF0]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#7AC7FF]">
+            Verified · Ranks at top
+          </span>
+        ) : viewer.yellowBadge ? (
+          <span className="rounded-full border border-[#E7B84B]/35 bg-[#E7B84B]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#E7B84B]">
             Verified · Ranks at top
           </span>
         ) : null}
@@ -158,7 +162,7 @@ export function ReviewForm({
         <SubmitButton pendingLabel="Publishing…">Publish review</SubmitButton>
         <p className="text-sm text-muted">
           Posted as <span className="font-medium text-paper">@{viewer.username}</span>.{" "}
-          {viewer.verifiedBadge
+          {viewer.verifiedBadge || viewer.yellowBadge
             ? "Verified reviews float to the top."
             : "Reviews support replies and reporting."}
         </p>

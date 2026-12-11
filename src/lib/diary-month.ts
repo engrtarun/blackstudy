@@ -1,4 +1,5 @@
 import { dayKey, offsetDay } from "@/lib/diary-streak";
+import { festivalsOn, type Festival } from "@/lib/festivals";
 
 /**
  * Month calendar for `/diary/calendar`.
@@ -32,6 +33,8 @@ export type DiaryMonthDay = {
   count: number;
   /** Distinct moods written that day, in DIARY_MOODS order. */
   moods: string[];
+  /** Hindu, national and international festivals on this date (in-month only). */
+  festivals: Festival[];
   label: string;
 };
 
@@ -124,6 +127,7 @@ export function buildDiaryMonthGrid(
       isToday: date === today,
       count: bucket.count,
       moods: orderedMoods,
+      festivals: inMonth ? festivalsOn(date) : [],
       label: bucket.count
         ? `${bucket.count} page${bucket.count === 1 ? "" : "s"}${orderedMoods.length ? ` · ${orderedMoods.join(", ")}` : ""}`
         : "No pages",

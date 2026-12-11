@@ -6,7 +6,6 @@ import { loginAdmin } from "@/lib/actions/admin";
 import { idleState } from "@/lib/validation";
 import { FormMessage } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
-import { Button } from "@/components/ui/button";
 
 export function AdminLoginForm() {
   const [state, action, pending] = useActionState(loginAdmin, idleState);
@@ -40,16 +39,8 @@ export function AdminLoginForm() {
           </button>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <SubmitButton pendingLabel="Checking…">Open admin</SubmitButton>
-        <Button
-          variant="outline"
-          className="border-line bg-card/60 text-muted/60 hover:border-paper/20 hover:text-muted/80"
-        >
-          Continue as provider
-        </Button>
-      </div>
-      <p className="text-xs leading-relaxed text-muted/60">
+      <SubmitButton pendingLabel="Checking…">Open admin</SubmitButton>
+      <p className="text-xs leading-relaxed text-muted">
         Attempts are rate-limited per IP. The session cookie is HttpOnly, scoped to /admin, and
         expires after eight hours.
       </p>

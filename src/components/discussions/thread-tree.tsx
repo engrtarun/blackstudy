@@ -17,7 +17,7 @@ import { REPORT_REASONS } from "@/lib/validation/discussions";
 import { FieldError, FormMessage, Honeypot } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { TurnstileField, useTurnstileResetKey } from "@/components/forms/turnstile-field";
-import { VerifiedBadge } from "@/components/ui/verified-badge";
+import { AuthorBadge } from "@/components/ui/author-badge";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
 
 export type ThreadViewer = {
@@ -27,6 +27,7 @@ export type ThreadViewer = {
   avatarUrl: string | null;
   avatarUrlSecondary?: string | null;
   verifiedBadge: boolean;
+  yellowBadge?: boolean;
 } | null;
 
 const subscribeNoop = () => () => {};
@@ -277,7 +278,7 @@ export function DiscussionComposer({
         <div className="flex items-center gap-2 text-xs">
           <AvatarCircle name={viewer.name} avatarUrl={viewer.avatarUrl} avatarUrlSecondary={viewer.avatarUrlSecondary} size={24} />
           <span className="font-medium text-paper">@{viewer.username}</span>
-          {viewer.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+          <AuthorBadge verified={viewer.verifiedBadge} yellow={viewer.yellowBadge} size="xs" />
           {viewer.verifiedBadge ? (
             <span className="rounded-full border border-[#1D9BF0]/30 bg-[#1D9BF0]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#7AC7FF]">
               Priority reply
@@ -360,7 +361,9 @@ function CommentBranch({
         className={
           node.author.verifiedBadge && depth === 0
             ? "rounded-xl border border-[#1D9BF0]/25 bg-card/55 px-3 py-2.5"
-            : "py-1.5"
+            : node.author.yellowBadge && depth === 0
+              ? "rounded-xl border border-[#E7B84B]/25 bg-card/55 px-3 py-2.5"
+              : "py-1.5"
         }
       >
         <div className="flex items-start gap-2.5">
@@ -386,7 +389,7 @@ function CommentBranch({
                 className="inline-flex items-center gap-1 font-medium text-paper hover:text-lime"
               >
                 <span>@{node.author.username}</span>
-                {node.author.verifiedBadge ? <VerifiedBadge size="xs" /> : null}
+                <AuthorBadge verified={node.author.verifiedBadge} yellow={node.author.yellowBadge} size="xs" />
               </Link>
 
               {isOp ? (
@@ -397,6 +400,10 @@ function CommentBranch({
 
               {node.author.verifiedBadge ? (
                 <span className="rounded-full border border-[#1D9BF0]/30 bg-[#1D9BF0]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#7AC7FF]">
+                  Verified
+                </span>
+              ) : node.author.yellowBadge ? (
+                <span className="rounded-full border border-[#E7B84B]/35 bg-[#E7B84B]/10 px-1.5 py-0.5 font-mono text-[10px] text-[#E7B84B]">
                   Verified
                 </span>
               ) : null}

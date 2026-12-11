@@ -17,15 +17,15 @@ export default async function AdminLoginPage() {
   const config = await adminConfig();
 
   return (
-    <div className="mx-auto max-w-sm">
+    <div className="mx-auto max-w-sm py-4">
       <Eyebrow>Restricted</Eyebrow>
       <h1 className="mt-4 font-serif text-3xl text-paper">Admin sign in</h1>
-      <p className="mt-2 text-sm leading-relaxed text-muted">
+      <p className="mt-2 text-sm leading-6 text-muted">
         One shared password, no usernames. The signed session lasts eight hours and is scoped to this
         area.
       </p>
 
-      <div className="mt-7 rounded-lg border border-line bg-forest/40 p-5">
+      <div className="mt-7 rounded-sm border border-line bg-forest/40 p-5">
         {config.enabled ? (
           <AdminLoginForm />
         ) : (
@@ -34,8 +34,9 @@ export default async function AdminLoginPage() {
             <div>
               <p className="font-medium text-paper">Admin is disabled on this deployment.</p>
               <p className="mt-2 text-muted">
-                Set <code className="font-mono text-xs text-paper">ADMIN_PASSWORD</code> (12+ characters)
-                and <code className="font-mono text-xs text-paper">ADMIN_SESSION_SECRET</code> (24+
+                Set <code className="font-mono text-xs text-paper">ADMIN_PASSWORD</code> (12+
+                characters) and{" "}
+                <code className="font-mono text-xs text-paper">ADMIN_SESSION_SECRET</code> (24+
                 characters) in <code className="font-mono text-xs text-paper">.dev.vars</code> or with{" "}
                 <code className="font-mono text-xs text-paper">wrangler secret put</code>. Missing
                 configuration fails closed.
@@ -45,7 +46,7 @@ export default async function AdminLoginPage() {
         )}
       </div>
 
-      <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-muted/60">
+      <p className="mt-5 flex items-start gap-2 text-xs leading-relaxed text-muted">
         <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         Login attempts are limited to five per fifteen minutes per IP hash. Cookies are HttpOnly and
         never readable from JavaScript.

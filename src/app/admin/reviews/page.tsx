@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { listAdminReviews } from "@/db/queries";
 import { listAdminReports } from "@/db/discussion-queries";
 import type { Review } from "@/db/schema";
@@ -10,6 +9,12 @@ import { moderateReview } from "@/lib/actions/admin";
 import { decideContentReport } from "@/lib/actions/discussions";
 import { Stars } from "@/components/stars";
 import { Button } from "@/components/ui/button";
+import {
+  AdminEmptyState,
+  AdminNotice,
+  AdminPageHeader,
+  AdminTabs,
+} from "@/components/admin/admin-ui";
 import { cn, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -45,38 +50,35 @@ export default async function AdminReviewsPage({
 
   return (
     <div className="space-y-8">
-      <div>
-        <p className="label text-muted/60">Moderation</p>
-        <h1 className="mt-2 font-serif text-3xl text-paper md:text-4xl">Reviews &amp; reports</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-          Reviews and replies publish under signed-in accounts. Hide spam, abuse, or personal info,
-          and resolve community reports below. ({openReports.length} open{" "}
-          {openReports.length === 1 ? "report" : "reports"})
-        </p>
-      </div>
+      <AdminPageHeader
+        eyebrow="Moderation"
+        title="Reviews and reports"
+        description="Reviews publish under signed-in accounts. Hide spam, abuse or personal info, and resolve community reports."
+        meta={
+          <p className="font-mono text-xs text-muted">
+            {openReports.length} open report{openReports.length === 1 ? "" : "s"} · {reports.length}{" "}
+            total
+          </p>
+        }
+      />
 
       {reports.length > 0 ? (
-        <section
-          aria-labelledby="reports-heading"
-          className="space-y-3 rounded-lg border border-line bg-forest/30 p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="reports-heading" className="font-serif text-xl text-paper">
+        <section aria-labelledby="reports-heading" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+            <h2 id="reports-heading" className="font-serif text-2xl text-paper">
               Community reports
             </h2>
-            <span className="font-mono text-xs text-lime">
-              {openReports.length} open · {reports.length} total
-            </span>
+            <span className="font-mono text-xs text-lime">{openReports.length} open</span>
           </div>
           <ul className="space-y-3">
             {reports.map((report) => (
               <li
                 key={report.id}
                 className={cn(
-                  "rounded-lg border p-4",
+                  "rounded-sm border px-4 py-3",
                   report.status === "open"
-                    ? "border-lime/30 bg-card/70"
-                    : "border-line/70 bg-card/30 opacity-75",
+                    ? "border-lime/30 bg-forest/40"
+                    : "border-line/70 bg-transparent opacity-70",
                 )}
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -127,45 +129,37 @@ export default async function AdminReviewsPage({
       ) : null}
 
       {done ? (
-        <div className="flex gap-3 rounded-sm border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
+        <AdminNotice tone="success">
           Review {done === "hide" ? "hidden" : "restored"}.
-        </div>
+        </AdminNotice>
       ) : null}
       {error ? (
-        <div className="flex gap-3 rounded-sm border border-[#6d3a30] bg-[#2a1714] px-4 py-3 text-sm text-[#f0c5ba]">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <AdminNotice tone="danger">
           That review could not be updated. Reload and try again.
-        </div>
+        </AdminNotice>
       ) : null}
 
-      <div className="flex flex-wrap gap-1 border-b border-line pb-3">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.value}
-            href={tab.value === "approved" ? "/admin/reviews" : `/admin/reviews?status=${tab.value}`}
-            className={cn(
-              "rounded-sm px-3 py-1.5 text-xs transition-colors",
-              status === tab.value ? "bg-card text-lime" : "text-muted hover:text-paper",
-            )}
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </div>
+      <AdminTabs
+        items={tabs.map((tab) => ({
+          label: tab.label,
+          href:
+            tab.value === "approved" ? "/admin/reviews" : `/admin/reviews?status=${tab.value}`,
+          active: status === tab.value,
+        }))}
+      />
 
       {items.length > 0 ? (
-        <ul className="space-y-4">
+        <ul className="divide-y divide-line border-y border-line">
           {items.map((review) => (
-            <li key={review.id} className="rounded-lg border border-line bg-forest/30 p-5">
+            <li key={review.id} className="py-5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-sm font-medium text-paper">{review.name}</span>
                 {review.course ? <span className="text-sm text-muted">{review.course}</span> : null}
                 <Stars rating={review.rating} />
-                <span className="label text-muted/50">{formatDate(review.createdAt)}</span>
+                <span className="label text-muted">{formatDate(review.createdAt)}</span>
               </div>
               <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{review.body}</p>
-              <p className="mt-2 text-xs text-muted/60">
+              <p className="mt-2 text-xs text-muted">
                 {review.resourceSlug ? (
                   <Link href={`/library/${review.resourceSlug}`} className="hover:text-paper">
                     On {review.resourceTitle}
@@ -190,9 +184,9 @@ export default async function AdminReviewsPage({
           ))}
         </ul>
       ) : (
-        <p className="rounded-sm border border-dashed border-line px-4 py-12 text-center text-sm text-muted">
-          No {status === "approved" ? "public" : "hidden"} reviews.
-        </p>
+        <AdminEmptyState title={`No ${status === "approved" ? "public" : "hidden"} reviews`}>
+          Try the other tab. Hidden reviews can be restored.
+        </AdminEmptyState>
       )}
     </div>
   );

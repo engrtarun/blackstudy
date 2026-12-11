@@ -265,7 +265,9 @@ export function MdnDocsShell() {
             <span>Reference Contents</span>
           </span>
           <span className="portal-mono text-xs text-[#ff9352]">
-            {mobileMenuOpen ? "Close" : "All 17 Sections"}
+            {mobileMenuOpen
+              ? "Close"
+              : `${MDN_SIDEBAR_GROUPS.reduce((n, g) => n + g.items.length, 0)} sections`}
           </span>
         </button>
 
@@ -311,8 +313,8 @@ export function MdnDocsShell() {
               <span className="text-[#ff9352]">BlackStudy Manual</span>
             </nav>
 
-            <h1 className="portal-display text-3xl font-bold uppercase tracking-tight text-white sm:text-5xl">
-              BlackStudy <span className="text-[#f36712]">Reference Manual</span>
+            <h1 className="portal-display text-3xl font-bold tracking-tight text-white sm:text-5xl">
+              BlackStudy reference manual
             </h1>
 
             <p className="max-w-3xl text-base leading-relaxed text-[#c6c6ce]">
@@ -322,13 +324,12 @@ export function MdnDocsShell() {
             </p>
 
             {/* Baseline compatibility card */}
-            <div className="rounded-2xl border border-white/12 bg-[#0e0e10] p-4 sm:p-5">
+            <div className="rounded-lg border border-white/12 bg-[#0e0e10] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3">
-                <span className="portal-mono inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em] text-[#ff9352]">
-                  <span className="h-2 w-2 rounded-full bg-[#f36712]" />
-                  Platform Architecture · Cloudflare Workers + D1
+                <span className="portal-mono text-xs font-semibold text-[#ff9352]">
+                  Platform architecture · Cloudflare Workers + D1
                 </span>
-                <span className="portal-mono text-[11px] text-[#73737c]">Updated Dec 2026</span>
+                <span className="portal-mono text-[11px] text-[#73737c]">Updated 11 Dec 2026</span>
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
@@ -363,7 +364,7 @@ export function MdnDocsShell() {
 
           {/* 1. QUICKSTARTS */}
           <section id="quickstarts" className="scroll-mt-24 space-y-5">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Quickstarts: Students vs Agents
             </h2>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
@@ -373,7 +374,7 @@ export function MdnDocsShell() {
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-[#0e0e10] p-4 sm:p-5">
+              <div className="rounded-lg border border-white/10 bg-[#0e0e10] p-4 sm:p-5">
                 <p className="portal-mono text-xs uppercase tracking-wider text-[#ff9352]">
                   For Students &amp; Contributors
                 </p>
@@ -395,7 +396,7 @@ export function MdnDocsShell() {
                 </ul>
               </div>
 
-              <div className="rounded-2xl border border-[#f36712]/35 bg-[#12100f] p-4 sm:p-5">
+              <div className="rounded-lg border border-[#f36712]/35 bg-[#12100f] p-4 sm:p-5">
                 <p className="portal-mono text-xs uppercase tracking-wider text-[#ff9352]">
                   For Developers &amp; AI Agents
                 </p>
@@ -434,7 +435,7 @@ export function MdnDocsShell() {
           <section id="d1-schema" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
             <div className="flex items-center gap-2.5">
               <Database className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
-              <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+              <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
                 D1 Database Schema (20 Tables)
               </h2>
             </div>
@@ -448,7 +449,7 @@ export function MdnDocsShell() {
               {D1_SCHEMA_GROUPS.map((grp) => (
                 <div
                   key={grp.domain}
-                  className="overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10]"
+                  className="overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10]"
                 >
                   <div className="border-b border-white/[0.08] bg-[#151518] px-4 py-2.5">
                     <h3 className="portal-mono text-xs font-semibold uppercase tracking-wider text-[#ff9352]">
@@ -477,7 +478,7 @@ export function MdnDocsShell() {
 
           {/* 3. PROVENANCE & ENUMS */}
           <section id="provenance" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Provenance, Link Status &amp; Enums
             </h2>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
@@ -489,7 +490,7 @@ export function MdnDocsShell() {
               HTTP 200 URL never implies syllabus accuracy.
             </p>
 
-            <div className="divide-y divide-white/[0.07] overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10]">
+            <div className="divide-y divide-white/[0.07] overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10]">
               {ENUMS_SPEC.map((e) => (
                 <div key={e.field} className="space-y-1 px-4 py-3 sm:flex sm:items-center sm:gap-4 sm:space-y-0">
                   <code className="portal-mono block w-52 shrink-0 text-xs font-semibold text-[#ff9352]">
@@ -520,7 +521,7 @@ export function MdnDocsShell() {
           <section id="web-routes" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
             <div className="flex items-center gap-2.5">
               <Globe className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
-              <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+              <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
                 Application Web Routes
               </h2>
             </div>
@@ -544,7 +545,7 @@ export function MdnDocsShell() {
             </div>
 
             {/* Desktop table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10] md:block">
+            <div className="hidden overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10] md:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="portal-mono border-b border-white/10 bg-[#151518] text-[10px] uppercase tracking-wider text-[#a1a1a8]">
@@ -582,7 +583,7 @@ export function MdnDocsShell() {
 
           {/* 5. ERROR BOUNDARY */}
           <section id="error-boundary" className="scroll-mt-24 space-y-4 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Error &amp; 404 Robot Boundary
             </h2>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
@@ -616,7 +617,7 @@ export function MdnDocsShell() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <FileCode2 className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
-                <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+                <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
                   Public REST API v1 ({REST_V1_ENDPOINTS.length} Routes)
                 </h2>
               </div>
@@ -655,7 +656,7 @@ export function MdnDocsShell() {
             </div>
 
             {/* Desktop table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10] md:block">
+            <div className="hidden overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10] md:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="portal-mono border-b border-white/10 bg-[#151518] text-[10px] uppercase tracking-wider text-[#a1a1a8]">
@@ -681,10 +682,10 @@ export function MdnDocsShell() {
 
           {/* 7. INTERNAL / OPERATIONAL APIs */}
           <section id="internal-apis" className="scroll-mt-24 space-y-4 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               App Operational APIs
             </h2>
-            <div className="divide-y divide-white/[0.07] overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10]">
+            <div className="divide-y divide-white/[0.07] overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10]">
               {INTERNAL_API_ROUTES.map((r) => (
                 <div
                   key={r.path}
@@ -700,7 +701,7 @@ export function MdnDocsShell() {
 
           {/* 8. MARKDOWN & FEEDS */}
           <section id="markdown-feeds" className="scroll-mt-24 space-y-4 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Markdown Articles, RSS &amp; /llms.txt
             </h2>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
@@ -722,7 +723,7 @@ export function MdnDocsShell() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <Terminal className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
-                <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+                <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
                   Live POST /mcp ({LIVE_MCP_TOOLS.length} Tools)
                 </h2>
               </div>
@@ -742,7 +743,7 @@ export function MdnDocsShell() {
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="relative block min-w-[220px] flex-1 max-w-md">
-                <span className="sr-only">Filter 12 live MCP tools</span>
+                <span className="sr-only">Filter {LIVE_MCP_TOOLS.length} live MCP tools</span>
                 <Search
                   className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#73737c]"
                   aria-hidden="true"
@@ -764,7 +765,7 @@ export function MdnDocsShell() {
               {filteredMcpTools.map((tool) => (
                 <div
                   key={tool.name}
-                  className="rounded-2xl border border-white/10 bg-[#0e0e10] p-4"
+                  className="rounded-lg border border-white/10 bg-[#0e0e10] p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <code className="portal-mono text-sm font-semibold text-[#ff9352]">
@@ -787,7 +788,7 @@ export function MdnDocsShell() {
           <section id="diary-mcp" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
             <div className="flex items-center gap-2.5">
               <BookOpenText className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
-              <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">Personal Diary &amp; MCP Access</h2>
+              <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">Personal Diary &amp; MCP Access</h2>
             </div>
             <p className="max-w-3xl text-sm leading-relaxed text-[#a1a1a8]">The personal diary is account-private and separate from public articles. Creator MCP keeps streak metadata and diary page content behind separate controls.</p>
             <div className="grid gap-3 md:grid-cols-2">
@@ -812,7 +813,7 @@ export function MdnDocsShell() {
 
           {/* 11. 3-TIER MCP ROADMAP */}
           <section id="mcp-tiers" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               3-Tier MCP Architecture
             </h2>
 
@@ -837,7 +838,7 @@ export function MdnDocsShell() {
             </div>
 
             {/* Desktop table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10] md:block">
+            <div className="hidden overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10] md:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="portal-mono border-b border-white/10 bg-[#151518] text-[10px] uppercase tracking-wider text-[#a1a1a8]">
@@ -901,7 +902,7 @@ export function MdnDocsShell() {
 
           {/* 11. VERIFIED ACCOUNT PERKS */}
           <section id="verified-perks" className="scroll-mt-24 space-y-4 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Verified Accounts &amp; Trust Signals
             </h2>
             <p className="text-sm leading-relaxed text-[#a1a1a8]">
@@ -929,7 +930,7 @@ export function MdnDocsShell() {
 
           {/* 12. REDDIT DISCUSSIONS & BOOKMARKS */}
           <section id="discussions" className="scroll-mt-24 space-y-4 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Discussions, Reposts &amp; Local Bookmarks
             </h2>
             <ul className="space-y-2.5 text-sm leading-relaxed text-[#a1a1a8]">
@@ -968,7 +969,7 @@ export function MdnDocsShell() {
           <section id="security-seo" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
             <div className="flex items-center gap-2.5">
               <ShieldCheck className="h-5 w-5 text-[#f36712]" aria-hidden="true" />
-              <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+              <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
                 Security Boundaries &amp; SEO Directives
               </h2>
             </div>
@@ -989,7 +990,7 @@ export function MdnDocsShell() {
               </p>
             </div>
 
-            <div className="divide-y divide-white/[0.07] overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10]">
+            <div className="divide-y divide-white/[0.07] overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10]">
               {SECURITY_LAYERS.map((s) => (
                 <div
                   key={s.layer}
@@ -1005,7 +1006,7 @@ export function MdnDocsShell() {
 
           {/* 14. CRAWLERS */}
           <section id="crawlers" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Crawler Policy Registry
             </h2>
 
@@ -1030,7 +1031,7 @@ export function MdnDocsShell() {
             </div>
 
             {/* Desktop table */}
-            <div className="hidden overflow-hidden rounded-2xl border border-white/10 bg-[#0e0e10] md:block">
+            <div className="hidden overflow-hidden rounded-lg border border-white/10 bg-[#0e0e10] md:block">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="portal-mono border-b border-white/10 bg-[#151518] text-[10px] uppercase tracking-wider text-[#a1a1a8]">
@@ -1068,11 +1069,11 @@ export function MdnDocsShell() {
 
           {/* 15. UI SYSTEMS & SKILLS */}
           <section id="ui-skills" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Visual Surfaces &amp; 16 Workspace Skills
             </h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-[#0e0e10] p-4 text-xs leading-relaxed">
+              <div className="rounded-lg border border-white/10 bg-[#0e0e10] p-4 text-xs leading-relaxed">
                 <p className="portal-mono font-semibold text-white">
                   Main Reading Room (/, /library, /articles)
                 </p>
@@ -1083,7 +1084,7 @@ export function MdnDocsShell() {
                   rail and mobile tab bar.
                 </p>
               </div>
-              <div className="rounded-2xl border border-[#f36712]/40 bg-[#120f0d] p-4 text-xs leading-relaxed">
+              <div className="rounded-lg border border-[#f36712]/40 bg-[#120f0d] p-4 text-xs leading-relaxed">
                 <p className="portal-mono font-semibold text-[#ff9352]">
                   Technical Portal (/developer, /docs, /api-docs)
                 </p>
@@ -1129,10 +1130,10 @@ export function MdnDocsShell() {
 
           {/* 16. FAQ */}
           <section id="faq" className="scroll-mt-24 space-y-5 border-t border-white/10 pt-10">
-            <h2 className="portal-display text-2xl font-bold uppercase text-white sm:text-3xl">
+            <h2 className="portal-display text-2xl font-bold text-white sm:text-3xl">
               Reference FAQ
             </h2>
-            <div className="rounded-2xl border border-white/10 bg-[#0e0e10] px-4 py-1 sm:px-6">
+            <div className="rounded-lg border border-white/10 bg-[#0e0e10] px-4 py-1 sm:px-6">
               {DEV_FAQS.map((item) => (
                 <details
                   key={item.q}
@@ -1148,7 +1149,7 @@ export function MdnDocsShell() {
             </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#f36712]/35 bg-[#120f0d] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#f36712]/35 bg-[#120f0d] p-5">
             <div>
               <p className="portal-mono text-[10px] uppercase tracking-wider text-[#ff9352]">
                 Next Interactive Tool
@@ -1160,7 +1161,7 @@ export function MdnDocsShell() {
             </div>
             <Link
               href="/developer"
-              className="portal-orange-btn inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold"
+              className="portal-orange-btn inline-flex min-h-[44px] items-center gap-2 rounded-md px-5 py-2 text-xs font-semibold"
             >
               <span>Open /developer</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -1222,7 +1223,7 @@ export function MdnDocsShell() {
               </ul>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#0e0e10] p-4 space-y-2">
+            <div className="rounded-lg border border-white/10 bg-[#0e0e10] p-4 space-y-2">
               <p className="portal-mono text-[10px] uppercase tracking-[0.14em] text-[#ff9352]">
                 Machine Files
               </p>

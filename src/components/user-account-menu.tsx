@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogIn, LogOut, PenSquare, UserPlus } from "lucide-react";
 import { logoutUser } from "@/lib/actions/user-auth";
+import { authGeneration } from "@/lib/cache/auth-gen";
+import { cachedFetchJson, invalidateCache } from "@/lib/cache/cached-fetch";
 import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
 import { buttonStyles } from "@/components/ui/button";
 
@@ -24,12 +26,14 @@ export function useAuthUser() {
   useEffect(() => {
     let active = true;
     const loadUser = () => {
-      fetch("/api/auth/me", { cache: "no-store" })
-        .then((res) =>
-          res.ok
-            ? (res.json() as Promise<{ user?: AuthSummary | null }>)
-            : Promise.resolve<{ user?: AuthSummary | null }>({ user: null }),
-        )
+      // Cached per auth generation: navigating within the TTL skips a Worker
+      // invocation, while login/logout (server bumps bs_auth_gen) and the
+      // blackstudy:auth-changed event still force a fresh read.
+      cachedFetchJson<{ user?: AuthSummary | null }>("/api/auth/me", {
+        ttlMs: 20_000,
+        staleMs: 90_000,
+        varyKey: authGeneration(),
+      })
         .then((data) => {
           if (active) setUser(data.user ?? null);
         })
@@ -39,7 +43,10 @@ export function useAuthUser() {
     };
 
     loadUser();
-    const handleChanged = () => loadUser();
+    const handleChanged = () => {
+      void invalidateCache("/api/auth/me");
+      loadUser();
+    };
     window.addEventListener("blackstudy:auth-changed", handleChanged);
     return () => {
       active = false;
