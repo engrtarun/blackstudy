@@ -2,7 +2,9 @@
  * Public Pages proxy for BlackStudy.
  *
  * The Worker's native hostname contains the Cloudflare account subdomain
- * (`blackstudy.poco-tarundilwal.workers.dev`). This Pages project gives the
+ * (`blackstudy.t9dev.workers.dev` — the account subdomain changed from
+ * `poco-tarundilwal` to `t9dev` on 2026-12-12; see docs/ops/workers-subdomain-change.md).
+ * This Pages project gives the
  * site a clean public origin (`blackstudy.pages.dev`) while the Worker remains
  * the backend that owns D1, secrets, and the OpenNext bundle.
  *
@@ -11,7 +13,7 @@
  * a matching Origin/Referer to the Worker origin. Foreign origins are left
  * untouched and are still rejected by the Worker.
  */
-const TARGET_ORIGIN = "https://blackstudy.poco-tarundilwal.workers.dev";
+const TARGET_ORIGIN = "https://blackstudy.t9dev.workers.dev";
 
 const worker = {
   async fetch(request) {

@@ -59,6 +59,22 @@ them. `TODO.md` is shared, so read it before adding and keep entries dated.
 - Ask first and say exactly what will change (Worker, Pages proxy, or remote D1
   schema). A previous "deploy it" does not carry over to later deploys.
 
+## Main Is the Only Live Branch
+
+- **`main` is the only branch that is ever live.** Feature branches are never
+  deployed anywhere. To make a feature live it MUST be merged into `main` —
+  `.github/workflows/deploy.yml` runs on every push to `main` (full verify
+  incl. e2e, then the Worker and the Pages proxy) and production serves it
+  within ~10 minutes.
+- Gates must be green **before** the merge (lint, typecheck, unit tests,
+  security scans, build): a merge to `main` IS a production deploy.
+- After the deploy run finishes, **live-verify the affected URLs** (a merge
+  can and did clobber production once — see the 2026-12-11 incident in
+  `TODO.md`). Never deploy a feature branch manually to "get it live"; fix
+  the branch, merge to `main`, let CI deploy.
+- Deploys still need explicit user permission (section above); merging to
+  `main` with permission is the normal path.
+
 ## E2E Testing Policy (GitHub Actions Only)
 
 - **Do NOT run E2E tests locally** (`bun run test:e2e`, `bunx playwright test`)
