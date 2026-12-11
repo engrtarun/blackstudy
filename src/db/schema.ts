@@ -981,6 +981,9 @@ export const creatorMcpAudit = sqliteTable(
         "diary_shared",
         "diary_unshared",
         "diary_entry_created",
+        "calendar_item_created",
+        "calendar_item_updated",
+        "calendar_item_deleted",
       ],
     }).notNull(),
     detail: text("detail"),
@@ -1078,6 +1081,138 @@ export const diaryAiSharing = sqliteTable(
     updatedAt: text("updated_at").notNull(),
   },
 );
+
+/**
+ * Owner-scoped calendar: reminders, habits and one-off events. Article slots
+ * stay in `articles` and are merged at render time, so editing a schedule
+ * never creates a second copy that can drift.
+ */
+export const calendarItems = sqliteTable(
+  "calendar_items",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    notes: text("notes").notNull().default(""),
+    /** `event` stands alone; `habit` and `reminder` repeat. */
+    kind: text("kind", { enum: ["event", "reminder", "habit", "task"] })
+      .notNull()
+      .default("event"),
+    /** First occurrence, IST civil date (YYYY-MM-DD). */
+    itemDate: text("item_date").notNull(),
+    /** 24-hour HH:MM in IST, null for an all-day item. */
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    repeat: text("repeat", { enum: ["none", "daily", "weekly"] })
+      .notNull()
+      .default("none"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    index("calendar_items_user_date_idx").on(table.userId, table.itemDate),
+    index("calendar_items_user_repeat_idx").on(table.userId, table.repeat),
+  ],
+);
+
+/** One row per completed habit day. Deleting it unchecks the day. */
+export const calendarItemChecks = sqliteTable(
+  "calendar_item_checks",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => calendarItems.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    checkDate: text("check_date").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.itemId, table.checkDate] }),
+    index("calendar_item_checks_user_date_idx").on(table.userId, table.checkDate),
+  ],
+);
+
+/**
+ * Append-only ledger for privileged admin reads and writes. Diary views are
+ * recorded here without the page body: the audit proves who looked, when and
+ * why, without copying private content into a second table.
+ */
+export const adminAuditLog = sqliteTable(
+  "admin_audit_log",
+  {
+    id: text("id").primaryKey(),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id"),
+    targetLabel: text("target_label"),
+    reason: text("reason"),
+    metadata: text("metadata").notNull().default("{}"),
+    ipHash: text("ip_hash"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("admin_audit_created_idx").on(table.createdAt),
+    index("admin_audit_action_idx").on(table.action, table.createdAt),
+    index("admin_audit_target_idx").on(table.targetType, table.targetId, table.createdAt),
+  ],
+);
+
+/**
+ * Admin-owned inventory of the MCP servers, APIs, plugins and webhooks the
+ * project depends on. This is a registry, not an installer: a row records the
+ * endpoint and the env var that holds its credential, never the credential.
+ */
+export const integrations = sqliteTable(
+  "integrations",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: ["mcp", "api", "plugin", "webhook"] }).notNull(),
+    endpoint: text("endpoint").notNull(),
+    description: text("description").notNull().default(""),
+    /** Env var name only, for example CLOUDFLARE_API_TOKEN. Never the value. */
+    authEnv: text("auth_env"),
+    enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+    status: text("status", { enum: ["unknown", "ok", "failing"] })
+      .notNull()
+      .default("unknown"),
+    lastCheckedAt: text("last_checked_at"),
+    lastError: text("last_error"),
+    notes: text("notes").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("integrations_name_idx").on(table.name),
+    index("integrations_kind_idx").on(table.kind, table.name),
+    index("integrations_enabled_idx").on(table.enabled),
+  ],
+);
+
+/**
+ * The nine fixed hero billboard slots on /feed. `position` is 1..9 and is the
+ * display order; `auto` rows resolve from the same queries the feed already
+ * runs (featured/exam/fresh/subject/resource/programme), `custom` rows carry
+ * their own copy plus an optional locally hosted video (`video_url`).
+ */
+export const heroSlots = sqliteTable("hero_slots", {
+  position: integer("position").primaryKey(),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  source: text("source", { enum: ["auto", "custom"] }).notNull().default("auto"),
+  autoKey: text("auto_key"),
+  eyebrow: text("eyebrow"),
+  title: text("title"),
+  dek: text("dek"),
+  href: text("href"),
+  cta: text("cta"),
+  imageUrl: text("image_url"),
+  videoUrl: text("video_url"),
+  chip: text("chip"),
+  meta: text("meta"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type HeroSlotRow = typeof heroSlots.$inferSelect;
 
 export type Subject = typeof subjects.$inferSelect;
 export type Resource = typeof resources.$inferSelect;
