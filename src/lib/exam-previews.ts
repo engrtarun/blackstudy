@@ -22,6 +22,16 @@ export function examDownloadPath(document: ExamDocument): string | null {
   return match ? `/api/download/${match[1]}` : null;
 }
 
+/**
+ * The plain-text twin of an exam PDF. Chat MCP clients cannot parse a binary
+ * PDF they fetch, so a link to the PDF is a dead end for them; this URL
+ * answers with the extracted text instead, which every client can read.
+ */
+export function examTextPath(document: ExamDocument): string | null {
+  const match = /^\/exams\/([A-Za-z0-9._-]+\.pdf)$/i.exec(document.href);
+  return match ? `/api/download/${match[1]}?format=text` : null;
+}
+
 export function examPreviewPages(
   document: ExamDocument,
 ): { page: number; png: string; jpg: string }[] {
