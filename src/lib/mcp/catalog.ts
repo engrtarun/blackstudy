@@ -27,11 +27,17 @@ import {
 import { CBSE_CLASS10_SUBJECT_ROUTES, CBSE_SUBJECT_ROUTES } from "@/lib/cbse-routes";
 import { CBSE_PROGRAMME, CLASS10_PROGRAMME } from "@/lib/courses";
 import { AI_PRODUCT, FOUNDER, STUDIO_IDENTITY } from "@/lib/brand";
-import { bytesToBase64, readPublicAsset, readPublicFile } from "@/lib/exam-documents";
+import {
+  bytesToBase64,
+  examDocumentForPath,
+  readPublicAsset,
+  readPublicFile,
+} from "@/lib/exam-documents";
 import { PAPER_VIEWER_TOOL_META } from "@/lib/mcp/apps";
 import {
   examDownloadPath,
   examPreviewPages,
+  examTextPath,
   readExamPreview,
   type ExamPreviewFormat,
 } from "@/lib/exam-previews";
@@ -181,7 +187,7 @@ export const CATALOG_TOOLS: McpTool[] = [
     name: "download_resource",
     title: "Get a study file or a direct download link",
     description:
-      "Resolve a study resource or YouTube video. By default, files hosted by BlackStudy (PDF/PNG/JPG) are embedded as real bytes with a resource link; external sources and videos return a direct URL. Set format:\"link\" only when the user explicitly asks for a link or URL.",
+      "Resolve a study resource or YouTube video. By default, files hosted by BlackStudy (PDF/PNG/JPG) are embedded as real bytes with a resource link; external sources and videos return a direct URL. Exam PDFs also return textUrl — the same paper served as plain text: fetch textUrl whenever your client cannot open a binary PDF, because a PDF link on its own is unusable to you. Set format:\"link\" only when the user explicitly asks for a link or URL.",
     inputSchema: {
       type: "object",
       properties: {
@@ -246,7 +252,7 @@ export const CATALOG_TOOLS: McpTool[] = [
     name: "get_exam_paper",
     title: "Read an exam paper or answer key as a real file",
     description:
-      "Read a published exam paper or answer key as a real file, not just a link. By default returns the actual PDF embedded as an application/pdf resource, a page image and the full extracted text. Use format:\"images\" when the client cannot render PDFs: it returns a short header plus every requested page scan as image blocks and markdown images (no long text), and also mirrors up to two scans as embedded image resources for hosts that only display attachments. Use format:\"link\" only when the user explicitly asks for a link or URL. Every result includes viewerUrl, a normal web page with all original scans. Omit documentId to list the available documents.",
+      "Read a published exam paper or answer key as a real file, not just a link. By default returns the actual PDF embedded as an application/pdf resource, a page image and the full extracted text. Every result also carries textUrl, the same paper served as plain text — point your own fetch at textUrl when your client cannot open a binary PDF, since a PDF URL alone will not get you the content. Use format:\"images\" when the client cannot render PDFs: it returns a short header plus every requested page scan as image blocks and markdown images (no long text), and also mirrors up to two scans as embedded image resources for hosts that only display attachments. Use format:\"link\" only when the user explicitly asks for a link or URL. Every result includes viewerUrl, a normal web page with all original scans. Omit documentId to list the available documents.",
     inputSchema: {
       type: "object",
       properties: {
@@ -545,12 +551,18 @@ export async function callCatalogTool(
           : externalUrl;
       const pageUrl = `${base}/library/${resource.slug}`;
       let attachmentUrl: string | null = null;
+      let textUrl: string | null = null;
       if (downloadUrl) {
         try {
           const fileUrl = new URL(downloadUrl);
           const match = /^\/exams\/([A-Za-z0-9._-]+\.pdf)$/.exec(fileUrl.pathname);
           if (match && fileUrl.origin === new URL(base).origin) {
             attachmentUrl = `${base}/api/download/${match[1]}`;
+            // A client that cannot parse a binary PDF still has somewhere to
+            // go: the same document served as the extracted text.
+            const document = examDocumentForPath(fileUrl.pathname);
+            const textPath = document ? examTextPath(document) : null;
+            if (textPath) textUrl = `${base}${textPath}`;
           }
         } catch {
           // The invalid-URL branch below handles this.
@@ -562,6 +574,7 @@ export async function callCatalogTool(
         title: resource.title,
         downloadUrl,
         attachmentUrl,
+        textUrl,
         watchUrl: resource.youtubeId
           ? `https://www.youtube.com/watch?v=${resource.youtubeId}`
           : null,
@@ -633,7 +646,7 @@ export async function callCatalogTool(
             embedded: false,
             mimeType: file.mimeType,
             bytes: file.bytes.byteLength,
-            note: "The file is too large to embed in a model context. Open downloadUrl to fetch it.",
+            note: "The file is too large to embed in a model context. Open downloadUrl to fetch it, or fetch textUrl for the plain-text version.",
           };
         }
 
@@ -645,6 +658,7 @@ export async function callCatalogTool(
                 resource.title,
                 `${resource.kind} · ${file.bytes.byteLength} bytes · ${file.mimeType}`,
                 `Download: ${downloadUrl}`,
+                ...(textUrl ? [`Plain text (fetch this if you cannot read a PDF): ${textUrl}`] : []),
                 `Page: ${pageUrl}`,
                 resource.description ?? "",
               ]
@@ -750,6 +764,10 @@ export async function callCatalogTool(
               viewerUrl: `${base}/paper/${item.id}`,
               downloadUrl: `${base}${item.href}`,
               attachmentUrl: attachmentPath ? `${base}${attachmentPath}` : null,
+              textUrl: (() => {
+                const textPath = examTextPath(item);
+                return textPath ? `${base}${textPath}` : null;
+              })(),
               previews: examPreviewPages(item).map((preview) => ({
                 page: preview.page,
                 pngUrl: `${base}${preview.png}`,
@@ -793,6 +811,8 @@ export async function callCatalogTool(
       const pdfUrl = `${base}${paper.href}`;
       const attachmentPath = examDownloadPath(paper);
       const attachmentUrl = attachmentPath ? `${base}${attachmentPath}` : null;
+      const textPath = examTextPath(paper);
+      const textUrl = textPath ? `${base}${textPath}` : null;
       const previews = examPreviewPages(paper);
       const previewUrl = (
         preview: { png: string; jpg: string },
@@ -819,6 +839,8 @@ export async function callCatalogTool(
       }.${paper.paperCode ? ` Paper code ${paper.paperCode}.` : ""}`;
       const fileLines = [
         ...(attachmentUrl ? [`Download PDF: ${attachmentUrl}`] : [`PDF: ${pdfUrl}`]),
+        // Clients that cannot parse a binary PDF get the same paper as text.
+        ...(textUrl ? [`Plain text: ${textUrl}`] : []),
       ];
       const pageLines = imagePages
         .map(markdownPageImage)
@@ -849,6 +871,7 @@ export async function callCatalogTool(
                 `Open the paper page: ${viewerUrl}`,
                 `PDF: ${pdfUrl}`,
                 ...(attachmentUrl ? [`Download: ${attachmentUrl}`] : []),
+                ...(textUrl ? [`Plain text: ${textUrl}`] : []),
                 ...(previews.length
                   ? [
                       "Page scans:",
@@ -1003,6 +1026,7 @@ export async function callCatalogTool(
             viewerUrl,
             downloadUrl: pdfUrl,
             attachmentUrl,
+            textUrl,
             previews: previews.map((preview) => ({
               page: preview.page,
               pngUrl: previewUrl(preview, "png"),

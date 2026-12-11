@@ -1,6 +1,7 @@
 import "server-only";
 import { getEnv } from "@/db";
 import { cbseExamDocument, examDocuments, type ExamDocument } from "@/data/exams";
+import { EXAM_PAPER_TEXT } from "@/data/exam-paper-text";
 import { absoluteUrl } from "@/lib/seo/site";
 
 /**
@@ -90,6 +91,17 @@ export async function readArchivedExamPdf(path: string): Promise<Uint8Array<Arra
     // Serving does not depend on the cache being writable.
   }
   return bytes;
+}
+
+/**
+ * The extracted text behind a pinned exam PDF, keyed by the same `/exams/…`
+ * path the PDF uses. This is the copy an AI client is meant to read: the PDF
+ * stays the copy a human downloads, and neither is a second copy of the bytes.
+ */
+export function readArchivedExamText(path: string): string | null {
+  const document = documentsByHref.get(path);
+  if (!document) return null;
+  return EXAM_PAPER_TEXT[document.id] ?? null;
 }
 
 /**
