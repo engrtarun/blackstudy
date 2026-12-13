@@ -111,10 +111,6 @@ export const metadata: Metadata = {
     title: "BlackStudy: free notes, papers and videos for every course",
     description: "Free notes, papers, videos and books across courses. Open to every student.",
   },
-  robots: {
-    index: true,
-    follow: true,
-  },
   alternates: {
     types: {
       "application/rss+xml": "/feed.xml",

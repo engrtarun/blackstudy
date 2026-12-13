@@ -1,4 +1,12 @@
-export default function SiteLoading() {
+/**
+ * Route-level loading skeleton for hub pages without dynamic children.
+ *
+ * Keep this scoped to leaf hubs (`/feed`, `/exams`, `/calendar`). A
+ * `loading.tsx` higher in the tree opens a Suspense boundary for every page
+ * below it, which forces Next to commit `200 OK` before a detail page can call
+ * `notFound()` — that produced soft 404s for missing articles and resources.
+ */
+export function RouteLoading() {
   return (
     <div className="px-5 py-12 md:px-10 md:py-16" aria-busy="true" aria-label="Loading">
       <div className="mx-auto max-w-6xl animate-pulse">

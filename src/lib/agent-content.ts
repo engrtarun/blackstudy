@@ -13,6 +13,7 @@
  */
 
 import { FOUNDER_SENTENCE } from "@/lib/brand";
+import { SITE_DESCRIPTION } from "@/lib/seo/site";
 
 export type AgentArticleSummary = {
   slug: string;
@@ -50,8 +51,11 @@ export function articleDescription(
   maxLength = 280,
 ): string {
   const title = oneLine(article.title);
-  const source = oneLine(article.metaDescription?.trim() || article.summary);
-  return excerpt(stripLeadingTitle(source, title), maxLength);
+  const source = cleanDescription(article.metaDescription?.trim() || article.summary);
+  const cleaned = excerpt(stripLeadingTitle(source, title), maxLength);
+  // A summary made only of links (or too short to say anything) reads as spam
+  // in a search snippet; the site description is a safer fallback.
+  return cleaned.length >= 40 ? cleaned : excerpt(SITE_DESCRIPTION, maxLength);
 }
 
 /** Markdown for one published article, with YAML front matter for metadata. */
@@ -219,6 +223,21 @@ function yamlString(value: string): string {
 
 function oneLine(value: string): string {
   return value.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Some summaries are pasted embed URLs (`https://www.youtube
+ * nocookie.com/embed/...`). Strip full URLs, bare domains that follow a broken
+ * paste and any stray markup before the text becomes a snippet or front matter.
+ */
+function cleanDescription(value: string): string {
+  return oneLine(
+    value
+      .replace(/\bhttps?:\/\/\S+/gi, " ")
+      .replace(/\bwww\.\S+/gi, " ")
+      .replace(/\b[\w-]+(?:\.[\w-]+)*\.(?:com|be|org|net|in|io|dev)\/\S*/gi, " ")
+      .replace(/<[^>]*>/g, " "),
+  );
 }
 
 /**
