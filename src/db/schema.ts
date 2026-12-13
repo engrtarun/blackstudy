@@ -70,6 +70,8 @@ export const resources = sqliteTable(
     tags: text("tags").notNull().default("[]"),
     externalUrl: text("external_url"),
     youtubeId: text("youtube_id"),
+    /** Runtime of a video resource, in seconds. Null for non-video kinds. */
+    durationSeconds: integer("duration_seconds"),
     channel: text("channel"),
     difficulty: text("difficulty", { enum: ["beginner", "intermediate", "advanced"] }),
     recommendationReason: text("recommendation_reason"),

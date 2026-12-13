@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CalendarDays,
+  Clock3,
   ExternalLink,
   Flag,
   GraduationCap,
@@ -99,6 +100,12 @@ function hostOf(url: string | null) {
   }
 }
 
+function formatDuration(seconds: number) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.round((seconds % 3600) / 60);
+  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes} min`;
+}
+
 export default async function ResourcePage({ params }: { params: Params }) {
   const { slug } = await params;
   const resource = await getResourceBySlug(slug);
@@ -139,6 +146,9 @@ export default async function ResourcePage({ params }: { params: Params }) {
   const detailRows = [
     { label: "Subject", value: `${resource.subject.code} · ${resource.subject.name}`, icon: BookOpen },
     { label: "Semester", value: `Semester ${resource.semester}`, icon: GraduationCap },
+    ...(resource.durationSeconds
+      ? [{ label: "Duration", value: formatDuration(resource.durationSeconds), icon: Clock3 }]
+      : []),
     { label: "Chapter", value: resource.chapter ?? "Whole subject", icon: Link2 },
     { label: "Added", value: formatDate(resource.createdAt, "long"), icon: CalendarDays },
     {
@@ -213,6 +223,7 @@ export default async function ResourcePage({ params }: { params: Params }) {
             contentUrl: resource.externalUrl ?? `https://www.youtube.com/watch?v=${resource.youtubeId}`,
             embedUrl: `https://www.youtube-nocookie.com/embed/${resource.youtubeId}`,
             publisherName: resource.channel ?? resource.sourcePublisher,
+            durationSeconds: resource.durationSeconds,
           }),
         ]
       : []),
@@ -251,7 +262,34 @@ export default async function ResourcePage({ params }: { params: Params }) {
             <h1 className="mt-6 max-w-3xl font-serif text-4xl leading-[1.05] tracking-[-0.02em] text-paper md:text-6xl">
               {resource.title}
             </h1>
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-muted md:text-lg">
+
+            {resource.kind === "video" && resource.youtubeId ? (
+              <div className="mt-8 rounded-lg border border-line bg-forest">
+                <div className="aspect-video overflow-hidden rounded-t-lg">
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${resource.youtubeId}`}
+                    title={resource.title}
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="size-full border-0"
+                  />
+                </div>
+                {resource.channel ? (
+                  <p className="border-t border-line px-4 py-3 text-sm text-muted">
+                    Source: {resource.channel}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
+                  <DownloadActions
+                    targets={downloads}
+                    watchHref={`https://www.youtube.com/watch?v=${resource.youtubeId}`}
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <p className="mt-8 max-w-2xl text-base leading-relaxed text-muted md:text-lg">
               {resource.description}
             </p>
 
@@ -272,33 +310,6 @@ export default async function ResourcePage({ params }: { params: Params }) {
                 <span className="text-sm text-muted">{hostOf(resource.externalUrl)}</span>
               ) : null}
             </div>
-
-            {resource.kind === "video" && resource.youtubeId ? (
-              <div className="mt-10 rounded-lg border border-line bg-forest">
-                <div className="aspect-video overflow-hidden rounded-t-lg">
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${resource.youtubeId}`}
-                    title={resource.title}
-                    loading="lazy"
-                    referrerPolicy="strict-origin-when-cross-origin"
-                    allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                    className="size-full border-0"
-                  />
-                </div>
-                {resource.channel ? (
-                  <p className="border-t border-line px-4 py-3 text-sm text-muted">
-                    Source: {resource.channel}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3">
-                  <DownloadActions
-                    targets={downloads}
-                    watchHref={`https://www.youtube.com/watch?v=${resource.youtubeId}`}
-                  />
-                </div>
-              </div>
-            ) : null}
 
             <section aria-labelledby="details-heading" className="mt-12 border-t border-line pt-8">
               <h2 id="details-heading" className="eyebrow">

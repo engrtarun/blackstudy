@@ -479,6 +479,8 @@ function toManifestCatalog(resource: CdnManifestResource, subject: Subject): Cat
     tags: resource.tags,
     externalUrl: resource.url,
     youtubeId: resource.youtubeId,
+    // Manifests do not carry runtimes; the library page reads D1.
+    durationSeconds: null,
     channel: resource.channel,
     difficulty: resource.difficulty,
     recommendationReason: null,

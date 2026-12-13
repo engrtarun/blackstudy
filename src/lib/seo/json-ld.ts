@@ -11,6 +11,16 @@ export type ListItemInput = {
   description?: string;
 };
 
+/** ISO 8601 duration (schema.org `duration`), e.g. 15639 -> "PT4H20M39S". */
+function isoDuration(totalSeconds: number) {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  const body = `${hours ? `${hours}H` : ""}${minutes ? `${minutes}M` : ""}${rest ? `${rest}S` : ""}`;
+  return `PT${body || "0S"}`;
+}
+
 export function jsonLdGraph(nodes: JsonLdNode[]) {
   return {
     "@context": "https://schema.org",
@@ -272,6 +282,7 @@ export function videoObjectJsonLd(input: {
   embedUrl?: string | null;
   publisherName?: string | null;
   transcript?: string | null;
+  durationSeconds?: number | null;
 }): JsonLdNode {
   const base = siteBase();
   const pageUrl = absoluteUrl(input.path);
@@ -287,6 +298,9 @@ export function videoObjectJsonLd(input: {
     mainEntityOfPage: pageUrl,
     inLanguage: "en-IN",
     isAccessibleForFree: true,
+    ...(input.durationSeconds && input.durationSeconds > 0
+      ? { duration: isoDuration(input.durationSeconds) }
+      : {}),
     ...(input.contentUrl ? { contentUrl: input.contentUrl } : {}),
     ...(input.embedUrl ? { embedUrl: input.embedUrl } : {}),
     ...(input.transcript ? { transcript: input.transcript } : {}),
@@ -295,6 +309,20 @@ export function videoObjectJsonLd(input: {
       ...(input.publisherName ? {} : { "@id": `${base}/#organization` }),
       name: input.publisherName ?? SITE_NAME,
     },
+  };
+}
+
+export function faqPageJsonLd(items: { question: string; answer: string }[]): JsonLdNode {
+  return {
+    "@type": "FAQPage",
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
   };
 }
 

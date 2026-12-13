@@ -113,6 +113,7 @@ export const AGENT_ENDPOINTS = {
  */
 export const STATIC_SEO_ROUTES = [
   { path: "/", changeFrequency: "weekly", priority: 1, lastModified: "2026-12-06" },
+  { path: "/feed", changeFrequency: "daily", priority: 0.9, lastModified: "2026-12-13" },
   { path: "/courses", changeFrequency: "weekly", priority: 0.9, lastModified: "2026-12-06" },
   { path: "/subjects", changeFrequency: "weekly", priority: 0.8, lastModified: "2026-12-06" },
   { path: "/library", changeFrequency: "daily", priority: 0.9, lastModified: "2026-12-06" },
