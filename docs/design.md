@@ -406,26 +406,29 @@ Rules:
 
 ## Feed (`/feed`)
 
-- **Prime Video-style wall, PC-only for now.** `/feed` replaces `/library` in
+- **Prime Video-style wall, PC + phone.** `/feed` replaces `/library` in
   the desktop rail (`site-sidebar.tsx`) and the topbar quick-nav; the phone
-  bottom dock keeps its Library tab because the feed is not built for narrow
-  screens yet. The `/library` route itself is untouched — it stays reachable
-  (row "See more", resource pages, `?programme=` links) and only the desktop
-  nav entries moved. Both 404 screens' secondary button points at `/feed` too.
-  On `/feed` the rail is hidden entirely (`site-frame.tsx`): the page is a
-  full-bleed black canvas in both themes. The nav starts flush and transparent
-  over the billboard (a soft top gradient instead of a panel) and morphs into a
-  floating frosted glass pill inset from the viewport edges once the wall
-  scrolls under it (`data-scrolled`), matching the two nav states in
-  `references/Feed/`. Hero copy, row headings and card tracks share one
-  `clamp(24px, 4.7vw, 90px)` gutter.
+  bottom dock gives Feed its own tab. The `/library` route itself is untouched
+  — it stays reachable (row "See more", resource pages, `?programme=` links)
+  and only the desktop nav entries moved. Both 404 screens' secondary button
+  points at `/feed` too. On `/feed` the rail is hidden entirely
+  (`site-frame.tsx`): the page is a full-bleed black canvas in both themes.
+  The custom top bar and phone dock are preserved on every width; on PC the nav
+  starts flush and transparent over the billboard (a soft top gradient instead
+  of a panel) and morphs into a floating frosted glass pill inset from the
+  viewport edges once the wall scrolls under it (`data-scrolled`), matching the
+  two nav states in `references/Feed/`. Hero copy, row headings and card tracks
+  share one `clamp(24px, 4.7vw, 90px)` gutter, tightened to 16px on phones
+  (`--feed-gutter`).
 - **Structure** (`src/app/(site)/feed/page.tsx`): a full-bleed `FeedHero`
   billboard over horizontal `FeedRow` shelves — Continue reading (local shelf
-  history), Top 10 subjects (ranked), Latest articles, Subjects, the live exam
-  schedule, Notes/papers/videos, Programmes (tall 2:3 cards, the placeholder
-  shelf for the coming ebooks). Presentation only: every row reads the same
-  queries `/library`, `/articles` and `/subjects` already use, so there is no
-  feed-exclusive data model.
+  history), Top 10 subjects (ranked), the promo units, Latest articles,
+  Subjects, the live exam schedule, Notes/papers/videos, Programmes (tall 2:3
+  cards, the placeholder shelf for the coming ebooks). The shelf order is the
+  `feed_row_order` setting the admin edits; the page maps keys to these fixed
+  rows so a missing or edited value can never blank the wall. Presentation
+  only: every row reads the same queries `/library`, `/articles` and
+  `/subjects` already use, so there is no feed-exclusive data model.
 - **Loading screen** (`feed-loader.tsx`): a three-second water-fill splash on
   every entry into `/feed` — fresh load, rail click, or back from an article.
   The overlay renders only while `usePathname()` is `/feed`, so leaving and
@@ -450,6 +453,24 @@ Rules:
   auto-rotating and `polite` once the reader stops it. Rotation pauses on
   hover and on keyboard focus, and never starts under `prefers-reduced-motion`
   (`references/feed-prime-video-style/02-carousel-a11y-and-scroll-snap.md`).
+- **Phone card deck** (`feed-card-deck.tsx`, reference
+  `references/Feed/card4phoneview.jpg` and `card4image in swipe time phone view.jpg`):
+  the billboard hero above keeps its original phone banner; the phone-only
+  deck is a separate "For you" row rendered right after Continue reading
+  (`feed/page.tsx`, inside the `continue` row). The slides are a stacked
+  board, not a flat rail: the active card sits on top, the previous and next
+  cards peek from behind at ±26px, scaled 0.955 and dimmed to 45%, and the
+  rest wait hidden. The front card follows the finger with a clamped ±12°
+  rotation; a release past 22% of the card width (or a flick over 0.35 px/ms,
+  `lib/hero-swipe.ts`, pure and unit-tested) flings it off-screen while the
+  card underneath rises into place; a slower drag springs back. A 7s tick
+  advances the stack until the first touch stops it for the session. A
+  vertical press hands the gesture back to the page (`touch-action: pan-y`), a
+  drag swallows the trailing click so a swipe never opens a card, non-active
+  cards are `inert`, and keyboard focus promotes a card. Each card carries the
+  art, eyebrow pill, title, meta line, a full-width white CTA and the square
+  Save toggle. Phones never mount a `<video>` and skip the IndexedDB video
+  prime, so a visitor does not download a trailer for the deck.
 - **Nine admin-managed hero slots** (`migrations/0033_hero_slots.sql`,
   `db/hero-slots.ts`, `lib/feed-hero-slots.ts`): `/admin/feed` edits exactly
   nine ordered slots. A slot is either `auto` (one of the live queries:
@@ -459,24 +480,75 @@ Rules:
   rendered slides; the pure `buildHeroSlides` resolver is unit-tested
   (`tests/unit/feed-hero-slots.test.ts`) and falls back to the auto defaults
   when the table is empty. The current custom slot is the CC Python trailer.
-- **Hero video**: a custom slot may point at a locally hosted mp4
-  (`public/videos/hero/`, fetched with `bun run hero:video <youtube-url> <slug>`
-  via yt-dlp). The `<video>` sits above the poster image with `muted loop
-  playsInline preload="metadata"`; the active slide calls `play()` from an
-  effect (no `autoPlay` attribute, so nine videos never burst on mount), a
-  load error falls back to the poster (`onError`), and reduced motion holds
-  the poster/first frame. The worker cannot write static assets, so videos
-  ship with the build like any other `public/` file. When the active slide
-  actually has a video, a circular speaker toggle sits at the hero's top-right
-  (same gutter as the copy): it flips one shared `muted` state across the
-  videos without restarting the ken-burns, exposes `aria-pressed`, and is
-  hidden under reduced motion.
+- **Hero video** (`feed-hero.tsx`): a custom slot may point at a trailer stored
+  as a GitHub Release asset (`/api/videos/asset/<name>`) or at a locally
+  bundled mp4 (`public/videos/hero/`, fetched with
+  `bun run hero:video <youtube-url> <slug>` via yt-dlp). The GitHub path is the
+  default for new uploads: `/admin/feed` has a video library that uploads
+  MP4/WebM/MOV files (24 MB cap) to one rolling release (`feed-videos` by
+  default), lists/deletes assets, and fills a chosen slot's video field with the
+  proxy path. Uploads run through `POST /admin/api/feed-videos` (a route
+  handler, not a Server Action, so the 1 MB action body limit does not apply)
+  and use a Worker secret token with `Contents: read and write`; the token is
+  never sent to the browser. `/api/videos/asset/[name]` streams the release
+  asset from the same origin with byte-range support, replaces GitHub's
+  attachment disposition so `<video>` can play inline, and marks the
+  timestamped names immutable for a year. The client additionally stores the
+  blob in IndexedDB (`video-cache.ts`, database `blackstudy-videos`) and swaps
+  in an object URL on a repeat visit, so the trailer starts without a network
+  round trip; a blocked or full database falls back to the proxy URL. The
+  `<video>` sits above the poster image with `muted playsInline preload="auto"`;
+  the active slide calls `play()` from an effect (no `autoPlay` attribute, so
+  nine videos never burst on mount), a load error falls back to the poster
+  (`onError`), and reduced motion holds the poster/first frame. It does not
+  loop: while a video slide is active the 7s shelf timer stands down and the
+  carousel advances when the trailer ends (`onEnded`), so a 45s trailer is never
+  chopped mid-scene. When the active slide actually has a video, a circular
+  speaker toggle sits at the hero's top-right (same gutter as the copy): it
+  flips one shared `muted` state across the videos without restarting the
+  ken-burns, exposes `aria-pressed`, and is hidden under reduced motion. The CC
+  Python trailer still ships from `public/`; it can be moved to the release
+  store from the admin page at any time.
+- **Feed controls** (`/admin/feed`, migrations `0033_hero_slots.sql` and
+  `0035_feed_promos.sql`): the day-to-day knobs live on one page. Each hero slot
+  has ↑/↓ buttons that swap its contents with the neighbour (`swapHeroSlots`,
+  positions stay 1..9). Shelf order is a `feed_row_order` JSON array in
+  `site_settings`; the page lists every row with ↑/↓ controls, and
+  `resolveFeedRowOrder` drops unknown keys and appends missing ones in the
+  shipped order. Promo units live in `feed_promos` (label, headline, pitch,
+  CTA, optional 16:9 art, enabled flag, position) and can be added, edited,
+  reordered or deleted; every save revalidates `/feed`. New promos append to
+  the end, edits never reshuffle the wall. The same page owns the GitHub
+  Releases video library: upload/delete a trailer and fill any slot's video
+  field without editing the database by hand.
+- **Phone app pass** (`feed-mobile-tabs.tsx`, phone breakpoint in
+  `globals.css`): below `lg` the wall follows the Prime phone app captures in
+  `references/Feed/` while keeping BlackStudy's custom top bar and bottom dock.
+  A scrollable pill strip (Feed active in lime, then Articles/Subjects/Library/
+  Exams/Programmes) sits under the top bar above the hero. The billboard keeps
+  its original phone banner (`clamp(360px, 54vh, 470px)`, `1 / 9` counter,
+  compact copy). Under Continue reading the wall gains the phone-only "For
+  you" card deck described above — stacked cards, GSAP drag/fling, no counter
+  or video. Rows use the 16px phone gutter, a 32px icon-only "See more"
+  chevron, 63vw landscape cards and 45vw portrait posters, and the custom top
+  bar's controls get a few pixels of extra breathing room at 360px so the menu
+  stays fully tappable.
+- **Promo unit** (`feed-promo-card.tsx`, `feed_promos`): the phone-only
+  full-width card from the Prime app's MX Player slot — 16:9 art, bottom bar
+  with a lime mark, tiny eyebrow, one-line pitch and filled CTA, plus a caption
+  underneath. It is presentation-only (`FeedPromo` props: href, eyebrow, title,
+  blurb, cta, caption, optional image); the page renders every enabled row in
+  the admin's order (up to four) at the Promotions shelf. The seed row is the
+  in-house Vedixa AI unit linking to `/subscription`, and campaign slots can
+  add a 16:9 image or keep the typographic art.
 - **Rows** (`feed-row.tsx`): `scroll-snap-type: x mandatory` flex track with
   `scroll-padding-left` set to the shared gutter (so the first card snaps to
   the gutter instead of jumping), hidden scrollbars, clean hard edges like the
-  reference wall, and arrows revealed on row hover/focus. "See more" header
-  link. Cards (`feed-card.tsx`) are 16:9 media at `clamp(200px, 17.9vw, 344px)`
-  with a status chip; the resting shelf is pure artwork, and the title + meta
+  reference wall, and arrows revealed on row hover/focus. On phones the header
+  collapses "See more" to a 32px chevron button that stays on the heading's
+  baseline, matching the app rows. Cards (`feed-card.tsx`) are 16:9 media at
+  `clamp(200px, 17.9vw, 344px)` with a status chip; the resting shelf is pure
+  artwork, and the title + meta
   fade in over the art on hover/focus like Prime. Save sits *outside* the
   anchor so a button is never nested in a link; it writes the same
   `blackstudy.bookmarks.v1` shelf `/library` reads. Items without a cover get
@@ -487,8 +559,16 @@ Rules:
 - **Row variants** (`variant` prop): `portrait` switches the card to the
   reference's tall 2:3 poster (`clamp(176px, 13.5vw, 258px)`) for the
   Programmes/ebooks shelf; `ranked` prints the oversized hollow rank number
-  (`text-white/15`) behind each standard card for the Top 10 row. On pointer
-  devices, hovering a landscape card raises a `FeedPreview` above the track —
+  (`text-white/15`) behind each standard card for the Top 10 row. On phones the
+  ranked row becomes the app's three-up poster grid (`feed-rank-grid`): the
+  same ten subjects as 2:3 tiles with the subject name always printed under the
+  art (touch screens never get the hover copy). Because the subject covers are
+  low-res landscape banners, the tile keeps the banner whole and sharp across
+  the top instead of cropping its type in half, fills the rest of the poster
+  with a blurred copy of the same art, and draws the rank large at the
+  lower-left behind the title; coverless subjects use a compact centered title
+  card so the number never covers the name. Pointer devices still get hover
+  previews: hovering a landscape card raises a `FeedPreview` above the track —
   a 1.55× wider card (capped at 560px and flipped left near the right edge)
   with the art, chip, title, meta, description and kind/Open footer. It is
   rendered outside the scroller so the track cannot clip it, disappears on
@@ -683,6 +763,7 @@ Workbox/Serwist and TanStack Query persistence solve the same problems.
   | `/_next/static/*` (content-hashed) | service worker, Cache API `bs-assets-v1` | cache-first — the URL cannot change content |
   | `/public` files (avatars, covers, previews) | service worker, Cache API `bs-assets-v1` | 10 min fresh, stale-while-revalidate, 7 d prune |
   | `/api/media/<uuid>` bytes | browser HTTP cache | origin already says immutable for 1 y — deliberately *not* double-cached |
+  | `/api/videos/asset/<name>` bytes | app IndexedDB (`src/lib/video-cache.ts`, `blackstudy-videos`) | year-immutable proxy names; IDB object URL on repeat visits, LRU-capped at 512 MB / 24 files, network fallback |
   | edge latency | Cloudflare cache | free for now but cache hits still bill (below) — never counted on for savings |
 - **When**: registered in production only (`src/components/sw-register.tsx`;
   dev stays uncached so HMR is never stale), installs on the first page

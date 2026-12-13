@@ -1,17 +1,23 @@
 import type { Metadata } from "next";
+import { Fragment, type ReactNode } from "react";
 import { getFeaturedArticle, listArticles, type PublicArticle } from "@/db/article-queries";
 import { getSubjectsWithCounts, listPublicReviews, listResources } from "@/db/queries";
 import { listProgrammeSummaries } from "@/db/catalog-queries";
-import { getExamData } from "@/db/site-queries";
+import { getExamData, getFeedRowOrder } from "@/db/site-queries";
 import { defaultExamSession } from "@/data/exams";
 import { FeedContinueRow } from "@/components/feed/feed-continue-row";
+import { FeedCardDeck } from "@/components/feed/feed-card-deck";
 import { FeedHero } from "@/components/feed/feed-hero";
 import { FeedLoader } from "@/components/feed/feed-loader";
+import { FeedMobileTabs } from "@/components/feed/feed-mobile-tabs";
+import { FeedPromoCard } from "@/components/feed/feed-promo-card";
 import { FeedRow } from "@/components/feed/feed-row";
 import type { FeedCardItem } from "@/components/feed/feed-types";
+import { listFeedPromos } from "@/db/feed-promos";
 import { listHeroSlots } from "@/db/hero-slots";
 import { parseCoverGalleryJson } from "@/lib/cover-gallery";
 import { buildHeroSlides, type HeroAutoSlides } from "@/lib/feed-hero-slots";
+import type { FeedRowKey } from "@/lib/feed-rows";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { subjectCoverFor } from "@/lib/subject-covers";
@@ -70,16 +76,27 @@ function articleCard(article: PublicArticle): FeedCardItem {
 }
 
 export default async function FeedPage() {
-  const [featured, latest, subjects, resources, programmes, examData, reviewData] =
-    await Promise.all([
-      getFeaturedArticle(),
-      listArticles({ sort: "newest", page: 1, pageSize: 12 }),
-      getSubjectsWithCounts(),
-      listResources({ sort: "newest", page: 1, pageSize: 12 }),
-      listProgrammeSummaries(),
-      getExamData(),
-      listPublicReviews({ pageSize: 1, forHome: true }),
-    ]);
+  const [
+    featured,
+    latest,
+    subjects,
+    resources,
+    programmes,
+    examData,
+    reviewData,
+    promos,
+    rowOrder,
+  ] = await Promise.all([
+    getFeaturedArticle(),
+    listArticles({ sort: "newest", page: 1, pageSize: 12 }),
+    getSubjectsWithCounts(),
+    listResources({ sort: "newest", page: 1, pageSize: 12 }),
+    listProgrammeSummaries(),
+    getExamData(),
+    listPublicReviews({ pageSize: 1, forHome: true }),
+    listFeedPromos(),
+    getFeedRowOrder(),
+  ]);
 
   const session = defaultExamSession(examData.sessions);
 
@@ -296,35 +313,77 @@ export default async function FeedPage() {
     meta: `${programme.subjectCount} subjects · ${programme.resourceCount} items`,
   }));
 
+  // ---- Shelf order + promos ----------------------------------------------
+  // The admin reorders these keys in /admin/feed; this map owns the actual
+  // rows, and empty shelves render nothing (the flex gap skips them).
+  const promoUnits = promos
+    .filter((promo) => promo.enabled)
+    .slice(0, 4)
+    .map((promo) => (
+      <FeedPromoCard
+        key={promo.id}
+        promo={{
+          href: promo.href,
+          eyebrow: promo.eyebrow,
+          title: promo.title,
+          blurb: promo.blurb,
+          cta: promo.cta,
+          caption: promo.caption ?? undefined,
+          image: promo.imageUrl ?? undefined,
+        }}
+      />
+    ));
+
+  const rows: Record<FeedRowKey, ReactNode> = {
+    // The phone card deck sits directly under Continue reading, matching the
+    // JioHotstar board in `references/Feed/`; the hero billboard above keeps
+    // its original look.
+    continue: (
+      <>
+        <FeedContinueRow />
+        <FeedCardDeck slides={slides} />
+      </>
+    ),
+    top10: (
+      <FeedRow
+        label="Top 10 subjects"
+        href="/subjects"
+        items={topSubjectItems}
+        variant="ranked"
+      />
+    ),
+    promo: promoUnits.length > 0 ? <>{promoUnits}</> : null,
+    latest: <FeedRow label="Latest articles" href="/articles" items={latestItems} />,
+    subjects: (
+      <FeedRow label="Subjects to start with" href="/subjects" items={subjectItems} />
+    ),
+    exams:
+      examItems.length > 0 && session ? (
+        <FeedRow label={`${session.label} schedule`} href="/exams" items={examItems} />
+      ) : null,
+    library: (
+      <FeedRow label="Notes, papers & videos" href="/library" items={resourceItems} />
+    ),
+    programmes: (
+      <FeedRow
+        label="Programmes"
+        href="/courses"
+        items={programmeItems}
+        variant="portrait"
+      />
+    ),
+  };
+
   return (
-    <div id="feed-page-root" className="min-h-dvh bg-black pb-16 text-paper">
+    <div id="feed-page-root" className="min-h-dvh bg-black pb-6 text-paper lg:pb-16">
       <FeedLoader />
       <h1 className="sr-only">Your feed — everything new in one place</h1>
+      <FeedMobileTabs />
       <FeedHero slides={slides} />
-      <div className="mt-5 flex flex-col gap-14">
-        <FeedContinueRow />
-        <FeedRow
-          label="Top 10 subjects"
-          href="/subjects"
-          items={topSubjectItems}
-          variant="ranked"
-        />
-        <FeedRow label="Latest articles" href="/articles" items={latestItems} />
-        <FeedRow label="Subjects to start with" href="/subjects" items={subjectItems} />
-        {examItems.length > 0 && session ? (
-          <FeedRow
-            label={`${session.label} schedule`}
-            href="/exams"
-            items={examItems}
-          />
-        ) : null}
-        <FeedRow label="Notes, papers & videos" href="/library" items={resourceItems} />
-        <FeedRow
-          label="Programmes"
-          href="/courses"
-          items={programmeItems}
-          variant="portrait"
-        />
+      <div className="mt-4 flex flex-col gap-9 lg:mt-5 lg:gap-14">
+        {rowOrder.map((key) => (
+          <Fragment key={key}>{rows[key]}</Fragment>
+        ))}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { saveHeroSlot } from "@/db/hero-slots";
+import { saveHeroSlot, swapHeroSlots } from "@/db/hero-slots";
 import { HERO_AUTO_KEYS, HERO_SLOT_COUNT } from "@/lib/feed-hero-slots";
 import { assertSameOrigin, getAdminSession } from "@/lib/security";
 
@@ -60,4 +60,31 @@ export async function saveHeroSlotAction(formData: FormData) {
   revalidatePath("/feed");
   revalidatePath(PATH);
   redirect(`${PATH}?done=${position}`);
+}
+
+/**
+ * Move one hero slot up or down by swapping its contents with the neighbour.
+ * The direction arrives as a bound argument: a React `formAction` button does
+ * not add its own name/value to the submitted FormData, so reading
+ * `formData.get("direction")` would always be null. Only `position` is read
+ * from the form — the other fields are ignored on purpose.
+ */
+export async function moveHeroSlotAction(direction: "up" | "down", formData: FormData) {
+  if (!(await getAdminSession())) redirect("/admin/login");
+  if (!(await assertSameOrigin())) redirect(`${PATH}?error=origin`);
+
+  const position = Number(formData.get("position"));
+  const target = position + (direction === "up" ? -1 : 1);
+  if (
+    Number.isInteger(position) &&
+    position >= 1 &&
+    position <= HERO_SLOT_COUNT &&
+    target >= 1 &&
+    target <= HERO_SLOT_COUNT
+  ) {
+    await swapHeroSlots(position, target);
+    revalidatePath("/feed");
+  }
+  revalidatePath(PATH);
+  redirect(`${PATH}?done=order`);
 }

@@ -44,10 +44,16 @@ const kindArt: Record<FeedCardKind, { label: string; gradient: string }> = {
 export function FeedCard({
   item,
   variant = "standard",
+  fluid = false,
+  rank,
   onPreview,
 }: {
   item: FeedCardItem;
   variant?: "standard" | "portrait";
+  /** Fill the parent cell (ranked poster grid) instead of a shelf width. */
+  fluid?: boolean;
+  /** Phone ranked grid draws the rank on the art, under the card copy. */
+  rank?: number;
   onPreview?: (item: FeedCardItem, element: HTMLElement) => void;
 }) {
   const saved = useSyncExternalStore(
@@ -65,13 +71,11 @@ export function FeedCard({
 
   return (
     <div
-      className="group shrink-0 snap-start"
-      style={{
-        width:
-          variant === "portrait"
-            ? "clamp(176px, 13.5vw, 258px)"
-            : "clamp(200px, 17.9vw, 344px)",
-      }}
+      className={cn(
+        "group min-w-0 shrink-0 snap-start",
+        variant === "portrait" ? "feed-card--portrait" : "feed-card",
+      )}
+      style={fluid ? { width: "100%" } : undefined}
       onMouseEnter={(event) => onPreview?.(item, event.currentTarget)}
     >
       {/* The art is a dark canvas with light chrome, so it keeps the dark
@@ -88,7 +92,45 @@ export function FeedCard({
           aria-label={`Open ${item.title}`}
           className="absolute inset-0 z-10 block rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
         >
-          {item.image ? (
+          {item.image && rank ? (
+            // Subject covers are low-res landscape banners, so cropping them
+            // into a 2:3 poster slices their type in half. Keep the banner
+            // whole and sharp at the top, fill the poster behind it with a
+            // blurred copy, and print the title underneath (touch screens
+            // never get the hover copy).
+            <div className="absolute inset-0 bg-[#0a0e0c]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.image}
+                alt=""
+                aria-hidden
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-md"
+              />
+              <span
+                aria-hidden
+                className="absolute inset-0 bg-gradient-to-b from-black/15 via-black/45 to-black/85"
+              />
+              <span className="absolute inset-x-0 top-0 block overflow-hidden border-b border-white/10">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.image}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="aspect-[16/9] w-full object-contain"
+                />
+              </span>
+              <div className="absolute inset-x-2 top-[52%] z-10">
+                <p className="line-clamp-2 text-center font-serif text-[0.78rem] leading-[1.16] text-white">
+                  {item.title}
+                </p>
+              </div>
+            </div>
+          ) : item.image ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -116,6 +158,31 @@ export function FeedCard({
                 ) : null}
               </div>
             </>
+          ) : rank ? (
+            // Ranked phone grid: a poster-like title card instead of the wide
+            // shelf card — centered name, tiny meta, rank owns the lower band.
+            <div
+              className={cn(
+                "absolute inset-0 bg-gradient-to-br",
+                kindArt[item.kind].gradient,
+              )}
+            >
+              <div aria-hidden className="dot-grid absolute inset-0 opacity-60" />
+              <div
+                aria-hidden
+                className="absolute inset-0 bg-[radial-gradient(120%_90%_at_12%_0%,rgba(255,255,255,0.09),transparent_62%)]"
+              />
+              <div className="absolute inset-x-2 top-[42%] z-10 -translate-y-1/2 text-center">
+                <p className="line-clamp-3 font-serif text-[0.82rem] leading-[1.14] text-white">
+                  {item.title}
+                </p>
+                {item.meta ? (
+                  <p className="mt-1 truncate text-[8px] uppercase tracking-[0.06em] text-white/60">
+                    {item.meta}
+                  </p>
+                ) : null}
+              </div>
+            </div>
           ) : (
             // No cover: an editorial title card instead of a dead black tile —
             // dotted texture, kind label, the item's own title, kind glyph.
@@ -150,6 +217,19 @@ export function FeedCard({
               </div>
             </div>
           )}
+          {rank ? (
+            // Prime's phone ranks sit on the poster itself, behind the card
+            // copy — z-5 keeps them above the art but below titles/badges.
+            // `leading-none` keeps the line box at least as tall as the
+            // glyphs and the inset keeps two-digit ranks inside the tile, so
+            // the card's overflow-hidden never slices the number.
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-1 left-1 z-[5] select-none font-sans text-[clamp(44px,20vw,76px)] font-black leading-none text-white/75 [text-shadow:0_2px_10px_rgba(0,0,0,0.55)]"
+            >
+              {rank}
+            </span>
+          ) : null}
           {item.badge ? (
             <span className="absolute right-1.5 top-1.5 z-10 rounded-[2px] bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-black">
               {item.badge}

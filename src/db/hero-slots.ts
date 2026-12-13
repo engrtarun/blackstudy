@@ -1,5 +1,5 @@
 import "server-only";
-import { asc } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "./index";
 import { heroSlots, type HeroSlotRow } from "./schema";
 
@@ -43,3 +43,38 @@ export async function saveHeroSlot(draft: HeroSlotDraft): Promise<void> {
 }
 
 export type { HeroSlotRow };
+
+/**
+ * Swap the contents of two hero slots so the admin can reorder the billboard
+ * without retyping every field. Positions stay fixed 1..9; only the copy
+ * (and its auto source or video) moves.
+ */
+export async function swapHeroSlots(a: number, b: number): Promise<void> {
+  const db = await getDb();
+  const rows = await db
+    .select()
+    .from(heroSlots)
+    .where(inArray(heroSlots.position, [a, b]));
+  const rowA = rows.find((row) => row.position === a);
+  const rowB = rows.find((row) => row.position === b);
+  if (!rowA || !rowB) return;
+  const now = new Date().toISOString();
+  const content = (row: HeroSlotRow) => ({
+    enabled: row.enabled,
+    source: row.source,
+    autoKey: row.autoKey,
+    eyebrow: row.eyebrow,
+    title: row.title,
+    dek: row.dek,
+    href: row.href,
+    cta: row.cta,
+    imageUrl: row.imageUrl,
+    videoUrl: row.videoUrl,
+    chip: row.chip,
+    meta: row.meta,
+  });
+  await db.batch([
+    db.update(heroSlots).set({ ...content(rowB), updatedAt: now }).where(eq(heroSlots.position, a)),
+    db.update(heroSlots).set({ ...content(rowA), updatedAt: now }).where(eq(heroSlots.position, b)),
+  ]);
+}
