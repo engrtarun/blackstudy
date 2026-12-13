@@ -9,6 +9,11 @@ import {
   type ExamPaper,
   type ExamSession,
 } from "@/data/exams";
+import {
+  DEFAULT_FEED_ROW_ORDER,
+  resolveFeedRowOrder,
+  type FeedRowKey,
+} from "@/lib/feed-rows";
 
 export type { ExamDocument, ExamPaper, ExamSession };
 
@@ -224,6 +229,30 @@ export async function putSiteSetting(key: string, value: unknown) {
       target: siteSettings.key,
       set: { value: serialized, updatedAt },
     });
+}
+
+/**
+ * /feed shelf order from site_settings. A missing, malformed or partial value
+ * resolves to the shipped order (with any known keys kept in front), so the
+ * wall always renders every row.
+ */
+export async function getFeedRowOrder(): Promise<FeedRowKey[]> {
+  const db = await getDb();
+  const [row] = await db
+    .select()
+    .from(siteSettings)
+    .where(eq(siteSettings.key, "feed_row_order"))
+    .limit(1);
+  if (!row) return [...DEFAULT_FEED_ROW_ORDER];
+  try {
+    return resolveFeedRowOrder(JSON.parse(row.value));
+  } catch {
+    return [...DEFAULT_FEED_ROW_ORDER];
+  }
+}
+
+export async function putFeedRowOrder(order: FeedRowKey[]): Promise<void> {
+  await putSiteSetting("feed_row_order", order);
 }
 
 /** Slug choices for the admin paper form. */

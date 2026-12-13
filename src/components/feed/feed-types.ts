@@ -39,7 +39,8 @@ export type FeedHeroSlide = {
   /** Rating-style chip at the hero's bottom-right, e.g. "ARTICLE", "SEM 3". */
   chip?: string;
   save?: FeedSavePayload;
-  /** Locally hosted mp4 (e.g. `/videos/hero/…`) played muted and looping
-   *  behind the copy; `image` stays as the poster/fallback. */
+  /** Locally hosted mp4 (e.g. `/videos/hero/…`) played muted behind the copy;
+   *  `image` stays as the poster/fallback. The slide is held until the video
+   *  ends, then the carousel advances. */
   video?: string;
 };

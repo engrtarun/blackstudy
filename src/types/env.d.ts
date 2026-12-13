@@ -45,4 +45,10 @@ interface CloudflareEnv {
   // First-party page-view dataset. Write-only in the Worker; /admin/ops reads
   // it through the Analytics Engine SQL API with CLOUDFLARE_API_TOKEN.
   ANALYTICS_ENGINE?: AnalyticsEngineDataset;
+  // GitHub Releases store for feed trailers (/admin/feed video library).
+  // Token scopes: Contents: read and write on GITHUB_VIDEO_REPO. Set with
+  // `wrangler secret put GITHUB_VIDEO_TOKEN`; never ship it to the browser.
+  GITHUB_VIDEO_TOKEN?: string;
+  GITHUB_VIDEO_REPO?: string;
+  GITHUB_VIDEO_TAG?: string;
 }

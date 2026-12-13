@@ -2329,6 +2329,86 @@ html:has([data-feed-surface]) body {
   }
 }
 
+/* ---------- /feed gutters and card sizes ---------- */
+
+/* One shared gutter for hero and shelves: 5% on desktop, a tighter 16px on
+   phones so the wall matches the reference app's near edge-to-edge art. */
+[data-feed-surface] {
+  --feed-gutter: clamp(24px, 4.7vw, 90px);
+}
+
+/* Card widths live here instead of inline so the phone breakpoint can own the
+   reference sizes: landscape shelves show one card plus a peek of the next,
+   portrait shelves fit two posters. */
+.feed-card {
+  width: clamp(200px, 17.9vw, 344px);
+}
+
+.feed-card--portrait {
+  width: clamp(176px, 13.5vw, 258px);
+}
+
+/* /feed phone card deck (feed-card-deck.tsx): CSS owns the resting stack so
+   the very first paint (before hydration) already shows the front card with
+   its neighbours peeking behind. GSAP then animates inline transforms on top
+   of this, and inline values always win over these rules. */
+[data-deck-card][data-deck-slot="front"] {
+  z-index: 30;
+}
+
+[data-deck-card][data-deck-slot="next"] {
+  z-index: 20;
+  transform: translate(26px, 12px) scale(0.955);
+}
+
+[data-deck-card][data-deck-slot="prev"] {
+  z-index: 20;
+  transform: translate(-26px, 12px) scale(0.955);
+}
+
+[data-deck-card][data-deck-slot="far"] {
+  z-index: 10;
+  opacity: 0;
+}
+
+[data-deck-card][data-deck-slot="next"] [data-deck-dim],
+[data-deck-card][data-deck-slot="prev"] [data-deck-dim] {
+  opacity: 0.45;
+}
+
+@media (max-width: 1023px) {
+  [data-feed-surface] {
+    --feed-gutter: 16px;
+  }
+
+  .feed-card {
+    width: clamp(228px, 63vw, 340px);
+  }
+
+  .feed-card--portrait {
+    width: clamp(158px, 45vw, 210px);
+  }
+
+  /* The site top bar is the custom bar and stays untouched; it just reads
+     black over the wall instead of the ink tint used elsewhere. */
+  [data-site-root]:has(#feed-page-root) .site-topbar {
+    background-color: rgb(0 0 0 / 0.9);
+  }
+}
+
+/* At 360px the custom bar's controls sit a few pixels past the viewport. On
+   the feed wall only, tighten the row so the menu stays fully tappable. */
+@media (max-width: 400px) {
+  [data-site-root]:has(#feed-page-root) .site-topbar > div {
+    gap: 0.375rem;
+    padding-inline: 0.5rem;
+  }
+
+  [data-site-root]:has(#feed-page-root) .site-topbar .wordmark svg {
+    height: 24px;
+  }
+}
+
 /* Short cross-fade on the page surfaces while the switch animates. GSAP owns
    the knob; these properties are too large for a spring and only need to
    settle. */

@@ -1214,6 +1214,27 @@ export const heroSlots = sqliteTable("hero_slots", {
 
 export type HeroSlotRow = typeof heroSlots.$inferSelect;
 
+/**
+ * Admin-managed promo units that /feed drops between shelves, matching the
+ * phone app's MX-style card. `position` is the display order; `image_url` is
+ * optional and the card falls back to its typographic art.
+ */
+export const feedPromos = sqliteTable("feed_promos", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  position: integer("position").notNull().default(1),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  href: text("href").notNull(),
+  eyebrow: text("eyebrow").notNull(),
+  title: text("title").notNull(),
+  blurb: text("blurb").notNull(),
+  cta: text("cta").notNull(),
+  caption: text("caption"),
+  imageUrl: text("image_url"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export type FeedPromoRow = typeof feedPromos.$inferSelect;
+
 export type Subject = typeof subjects.$inferSelect;
 export type Resource = typeof resources.$inferSelect;
 export type Review = typeof reviews.$inferSelect;

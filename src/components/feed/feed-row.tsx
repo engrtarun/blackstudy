@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(ScrollTrigger);
 
-// Shared with the hero so the left edge is one continuous 5% line.
-const GUTTER = "clamp(24px, 4.7vw, 90px)";
+// Shared with the hero so the left edge is one continuous 5% line. The token
+// lets the phone breakpoint tighten it to the reference app's 16px edge.
+const GUTTER = "var(--feed-gutter)";
 
 type RowVariant = "standard" | "portrait" | "ranked";
 
@@ -133,24 +134,42 @@ export function FeedRow({
       <div
         data-row-reveal
         style={{ paddingInline: GUTTER }}
-        className="mb-4 flex flex-wrap items-baseline gap-x-12 gap-y-1"
+        className="mb-3 flex items-center justify-between gap-3 lg:mb-4 lg:flex-wrap lg:items-baseline lg:justify-start lg:gap-x-12"
       >
-        <h2 className="text-[1.3rem] font-bold leading-tight tracking-[-0.015em] text-paper md:text-[1.55rem]">
+        <h2 className="min-w-0 text-[1.1rem] font-bold leading-tight tracking-[-0.015em] text-paper md:text-[1.3rem] lg:text-[1.55rem]">
           {label}
         </h2>
         {href ? (
           <Link
             href={href}
-            className="group inline-flex items-center gap-1 text-[1.05rem] font-semibold text-paper/90 transition-colors hover:text-lime md:text-[1.3rem]"
+            aria-label={`See all: ${label}`}
+            className="group -m-1.5 inline-flex shrink-0 items-center justify-center gap-1 p-1.5 text-[0.82rem] font-semibold text-paper/90 transition-colors hover:text-lime md:text-[1.05rem] lg:m-0 lg:p-0 lg:text-[1.3rem]"
           >
-            See more
+            <span className="sr-only lg:not-sr-only">See more</span>
             <ChevronRight
-              className="size-5 transition-transform group-hover:translate-x-0.5"
+              className="size-5 transition-transform group-hover:translate-x-0.5 lg:size-5"
               aria-hidden
             />
           </Link>
         ) : null}
       </div>
+
+      {variant === "ranked" ? (
+        <div
+          className="feed-rank-grid grid grid-cols-3 gap-x-2 gap-y-4 lg:hidden"
+          style={{ paddingInline: GUTTER }}
+        >
+          {items.map((item, index) => (
+            <FeedCard
+              key={item.id}
+              item={item}
+              variant="portrait"
+              fluid
+              rank={index + 1}
+            />
+          ))}
+        </div>
+      ) : null}
 
       <div className="group/row relative" onMouseLeave={() => setPreview(null)}>
         {/* Track has no `scroll-smooth`: GSAP eases scrollLeft itself, and
@@ -162,7 +181,10 @@ export function FeedRow({
             paddingInline: GUTTER,
             scrollPaddingLeft: GUTTER,
           }}
-          className="flex snap-x snap-mandatory gap-5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={cn(
+            "flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:gap-5",
+            variant === "ranked" && "max-lg:hidden",
+          )}
         >
           {items.map((item, index) => (
             <div
@@ -175,7 +197,7 @@ export function FeedRow({
               {variant === "ranked" ? (
                 <span
                   aria-hidden
-                  className="-mr-8 select-none font-sans text-[clamp(96px,9.6vw,184px)] font-black leading-[0.62] text-white/15 md:-mr-10"
+                  className="-mr-4 select-none font-sans text-[64px] font-black leading-[0.62] text-white/15 md:-mr-10 md:text-[clamp(96px,9.6vw,184px)]"
                 >
                   {index + 1}
                 </span>
