@@ -68,7 +68,7 @@ it is served", not "the site is always up".
 
 | Metric | Result |
 | --- | --- |
-| Sitemap URLs | 113 live (114 after the `/feed` fix deploys) |
+| Sitemap URLs | 113 live (112 after the article delete, 113 after `/feed`) |
 | Content run: HTTP 200 | 113 / 113 |
 | `index, follow` | 113 / 113 |
 | Self-canonical | 113 / 113 |
@@ -292,7 +292,7 @@ rule ever changes. Low priority.
   generator had no way to emit it.
 - Fixed in code: `/feed` is now in `STATIC_SEO_ROUTES` (daily, priority 0.9,
   `lastModified` 2026-12-13), guarded by `tests/unit/seo-routes.test.ts`. It
-  ships with this deploy and the sitemap becomes 114 URLs.
+  ships with this deploy: 112 URLs after the article delete, 113 with `/feed`.
 
 ### 7. Missing detail pages returned a soft 404 (fixed)
 
