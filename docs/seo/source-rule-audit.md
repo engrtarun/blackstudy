@@ -113,6 +113,8 @@ honestly into "markup is correct" and "the origin was reachable".
 | 04:01+ | Second symptom: `robots.txt` / `sitemap.xml` via `pages.dev` → **500 "Internal Server Error"** (app headers, stable `etag`), while HTML keeps returning 503 |
 | 04:10 | Unfiltered tail reveals the actual exception for those 500s: `TypeError: components.ComponentMod.handler is not a function` — 6/6 proxied requests, 0/5 direct-origin requests in the same seconds |
 | 04:13 | Cloudflare **locations** page (primary source, fetched live): **Mumbai (BOM) = under maintenance**, along with BLR, MAA, HYD, DEL, COK; **SIN = operational** |
+| 04:10:18 | Last `TypeError` in the unfiltered tail; every origin invocation after that timestamp is `Ok` |
+| 04:21:54 | Final verification: pages.dev `/`, `/robots.txt`, `/feed` = **200** (BOM), origin = 200 (SIN) — window closed, no action taken |
 
 **Proof it is Cloudflare-side, not our code:**
 
@@ -179,6 +181,17 @@ SEO = 1.00 if robots.txt fetches 200.
    visible (search AI allowed, training disallowed, per `robots.ts`).
 
 ## Gaps & priorities (code side)
+
+> **Status note (2026-12-13, after this audit):** the first three gaps below
+> are fixed — player moved below the H1 + ISO-8601 `duration`
+> (migration `0036_resource_video_duration.sql`), six visible FAQ entries +
+> `FAQPage` JSON-LD on the home page, plus a fix this audit missed: the shared
+> `(site)/loading.tsx` Suspense boundary was forcing **200 on missing detail
+> pages (soft-404s)** — now real 404 + noindex. Merged in PR #30 (`693dd7d`)
+> and deployed by run `49067104351` (verify, 108 e2e tests, deploy all green).
+> Migration 0036 is applied to remote D1. Live probes after deploy: sitemap
+> 113 URLs with `/feed`, home `FAQPage` 6 questions, video
+> `"duration":"PT4H26M52S"`, deleted/missing pages 404 with one `noindex`.
 
 1. **Video watch-page (A12/B24):** either move the player above the fold and
    add `duration` on `/library/[slug]`, or consciously accept no video rich

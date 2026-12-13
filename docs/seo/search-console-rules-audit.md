@@ -153,12 +153,19 @@ What to do:
    `BlackStudy: BOM (Mumbai) maintenance watch`
    (`bdf4a27c5a364043af8a8412e3a9d62a`) emails `Poco.tarundilwal@gmail.com` when
    Cloudflare schedules, changes or cancels maintenance for BOM. The
-   `seo-watchdog-12min` automation (`aut_26d977aee001DJtqdR8QaYlWyt`) probes
+   `seo-watchdog-12min` automation (`aut_26da2d02f0019HxzvjdMLVnqdK`) probes
    `/`, `/robots.txt` and `/sitemap.xml` from the BOM-facing network every 12
-   minutes, records the `cf-ray` colo, and only pings when a probe or the status
-   feed changes. Cloudflare's own "test notification" endpoint returned 500 for
-   this alert type, so the first real maintenance email is the delivery check.
-3. If 5xx continues after BOM is operational, then revisit the bundle: the
+   minutes, records the `cf-ray` colo, and only pings after a repeat failure
+   (three runs of the same signature) or a BOM hard outage. Cloudflare's own
+   "test notification" endpoint returned 500 for this alert type, so the first
+   real maintenance email is the delivery check.
+3. The watchdog fired once during the 2026-12-13 deploy at ~04:31 UTC:
+   pages.dev from BOM returned 503 on `/` and `/sitemap.xml` and 200 on
+   `/robots.txt`. A/B the same minute: direct `workers.dev` landed in MRS/SIN
+   and returned **3/3 200** while BOM stayed under maintenance. Same signature
+   as the earlier window: PoP maintenance, not an app regression. The deploy
+   itself was verified separately on the Worker host.
+4. If 5xx continues after BOM is operational, then revisit the bundle: the
    handler is 11.1MB and a cold start can cost ~0.8s of startup CPU, so
    splitting rare routes or trimming heavy server dependencies is the next
    lever. Do not do that surgery for a maintenance window.
