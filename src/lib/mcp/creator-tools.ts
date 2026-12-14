@@ -44,6 +44,7 @@ import { persistArticle } from "@/lib/article-service";
 import { AI_PRODUCT, FOUNDER, STUDIO_IDENTITY, STUDIO_PARTNERS } from "@/lib/brand";
 import { auditCreatorEvent, creatorEndpoints, type AuthenticatedActor } from "@/lib/creator/oauth";
 import { CATALOG_TOOLS } from "@/lib/mcp/catalog";
+import { getWritingSkill, listWritingSkills } from "@/lib/mcp/skills";
 import { base64ToBytes, storeArticleMedia, storeSubmissionFile } from "@/lib/media-storage";
 import { rateLimit, hashIp } from "@/lib/security";
 import {
@@ -437,7 +438,7 @@ export const CREATOR_TOOLS: McpTool[] = [
     name: "get_setup_guide",
     title: "BlackStudy Creator MCP setup guide",
     description:
-      "Connection details, the founder and creative leads with their exact homepage lines, ready-to-paste configs for every client that really supports MCP, honest support levels for the rest, the file-submission flow, auth options, the full tool list and the editorial rules articles must pass.",
+      "Connection details, the founder and creative leads with their exact homepage lines, ready-to-paste configs for every client that really supports MCP, honest support levels for the rest, the file-submission flow, auth options, the full tool list, the editorial rules articles must pass and the writing skills (list_skills / get_skill) that teach the article pipeline, research method and hook formulas.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     outputSchema: { type: "object", additionalProperties: true },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -567,6 +568,34 @@ export const CREATOR_TOOLS: McpTool[] = [
     },
     outputSchema: { type: "object", additionalProperties: true },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "list_skills",
+    title: "List BlackStudy writing skills",
+    description:
+      "Index of the writing playbooks this server teaches: article-pipeline (seven gated stages), research-method (source pack and claim table) and attention-hooks (the 3-second test). Returns id, name, description and whenToUse for each — call get_skill with an id for the full playbook. Read the matching skill before drafting so the piece follows the same quality path every BlackStudy editor uses.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "get_skill",
+    title: "Read a BlackStudy writing skill",
+    description:
+      "Return the full markdown playbook of one writing skill: the stage-by-stage gates of article-pipeline, the sourcing rules of research-method, or the hook formulas and title rules of attention-hooks. Call list_skills first for the ids.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        skillId: {
+          type: "string",
+          description: "Skill id from list_skills, for example article-pipeline.",
+        },
+      },
+      required: ["skillId"],
+      additionalProperties: false,
+    },
+    outputSchema: { type: "object", additionalProperties: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
 
@@ -2487,6 +2516,10 @@ api_key_env = "BLACKSTUDY_CREATOR_TOKEN"`,
           name: tool.name,
           description: tool.description,
         })),
+        writingSkills: {
+          how: "list_skills returns the index; get_skill with one of those ids returns the full markdown playbook. Read the matching skill before drafting, not after — the gates only work in order.",
+          skills: listWritingSkills(),
+        },
         editorialRules: {
           structure: "300+ words, at least two '## ' headings, concrete examples or steps.",
           voice: "Plain student language. Name the syllabus unit, exam question, or worked step — no stock AI phrasing ('delve into', 'game-changer', 'in today's fast-paced world').",
@@ -2499,6 +2532,19 @@ api_key_env = "BLACKSTUDY_CREATOR_TOKEN"`,
         },
         profile: absoluteUrl(`/u/${actor.username}`),
       };
+    }
+
+    case "list_skills": {
+      return { skills: listWritingSkills() };
+    }
+
+    case "get_skill": {
+      const skillId = requiredString(rawArgs, "skillId", 64);
+      const skill = getWritingSkill(skillId);
+      if (!skill) {
+        throw new ToolInputError(`Unknown skill: ${skillId}. Call list_skills for the ids.`);
+      }
+      return skill;
     }
 
     default:

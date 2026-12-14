@@ -102,6 +102,11 @@ const TOOLS = [
       "The exact founder, AI product and senior creative lead names and homepage lines, so an AI does not invent them.",
   },
   {
+    name: "list_skills / get_skill",
+    detail:
+      "The writing playbook itself: article-pipeline (seven gated stages), research-method (source pack and claim table) and attention-hooks (the 3-second test). The AI reads the skill before drafting, so quality does not depend on the model's mood.",
+  },
+  {
     name: "17 catalog tools",
     detail:
       "Search subjects, papers, videos and resources while writing. Read-only and public, same as /mcp.",
