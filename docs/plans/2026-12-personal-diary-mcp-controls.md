@@ -180,4 +180,5 @@ Audio/transcription, reminders, semantic/vector search, mood insights, calendar/
 - MCP access is granular, client-specific, revocable, and independent from article-writing access.
 - AI output is a draft. No diary-to-publication automation.
 - No E2EE, therapist, mental-health treatment, or zero-knowledge claim until those capabilities are independently designed and verified.
+- The lock closes the book the moment the reader leaves the diary by default. A reader may choose a quiet window (1, 5 or 15 minutes) from diary-lock settings; changing the window closes every open session.
 - Build a useful text-first diary before adding media, analytics, AI insights, or growth mechanics.
