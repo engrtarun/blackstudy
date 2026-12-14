@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Flame, Plus } from "lucide-react";
 import { getDb } from "@/db";
 import { diaryEntries } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { requireDiaryUnlocked } from "@/lib/diary-access";
 import { getDiaryStreak } from "@/lib/diary-streak";
 import { buildDiaryMonthGrid, moodShort, parseMonthParam } from "@/lib/diary-month";
 import { FestivalDot, FestivalLegend } from "@/components/festival-legend";
@@ -18,6 +19,7 @@ export default async function DiaryCalendarPage({ searchParams }: { searchParams
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/diary/calendar");
   if (!user.hasPassword) redirect("/start?next=/diary/calendar");
+  await requireDiaryUnlocked(user.id, "/diary/calendar");
 
   const { month } = await searchParams;
   const { year, month: monthNumber } = parseMonthParam(month);
@@ -26,7 +28,7 @@ export default async function DiaryCalendarPage({ searchParams }: { searchParams
   const pages = await db
     .select({ entryDate: diaryEntries.entryDate, mood: diaryEntries.mood })
     .from(diaryEntries)
-    .where(eq(diaryEntries.userId, user.id))
+    .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.status, "sealed")))
     .orderBy(desc(diaryEntries.entryDate))
     .limit(10_000);
 

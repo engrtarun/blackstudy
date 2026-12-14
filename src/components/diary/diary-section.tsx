@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { BookOpen, LockKeyhole, Plus, ShieldCheck } from "lucide-react";
 import { getDb } from "@/db";
 import { diaryEntries } from "@/db/schema";
 import { saveDiaryEntry } from "@/lib/actions/diary";
+import { isDiaryOpen } from "@/lib/diary-access";
 import { DeleteDiaryEntryButton } from "@/components/diary/delete-entry-button";
 import { buttonStyles } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
@@ -32,7 +33,7 @@ export async function DiarySection({
     return (
       <section
         id="diary"
-        className="scroll-mt-24 rounded-xl border border-line bg-forest/35 p-5 md:p-6"
+        className="scroll-mt-24 rounded-[10px] border border-line bg-forest/35 p-5 md:p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
@@ -56,6 +57,30 @@ export async function DiarySection({
   }
 
   const db = await getDb();
+  if (!(await isDiaryOpen(userId))) {
+    return (
+      <section id="diary" className="scroll-mt-24 overflow-hidden rounded-[10px] border border-line bg-forest/35">
+        <div className="flex flex-wrap items-start justify-between gap-4 p-5 md:p-6">
+          <div className="max-w-2xl">
+            <p className="eyebrow inline-flex items-center gap-1.5 text-lime">
+              <LockKeyhole className="size-3.5" aria-hidden />
+              Private space
+            </p>
+            <h2 className="mt-2 font-serif text-2xl text-paper md:text-3xl">Your diary is locked</h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Enter your four-digit PIN to see recent pages here. The lock also covers the full
+              diary, exports and the calendar.
+            </p>
+          </div>
+          <Link href="/diary/unlock?next=%2Farticles" className={buttonStyles({ variant: "primary", size: "sm" })}>
+            <LockKeyhole className="size-3.5" aria-hidden />
+            Unlock diary
+          </Link>
+        </div>
+      </section>
+    );
+  }
+
   const entries = await db
     .select({
       id: diaryEntries.id,
@@ -66,14 +91,14 @@ export async function DiarySection({
       entryDate: diaryEntries.entryDate,
     })
     .from(diaryEntries)
-    .where(eq(diaryEntries.userId, userId))
-    .orderBy(desc(diaryEntries.entryDate))
+    .where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.status, "sealed")))
+    .orderBy(desc(diaryEntries.pageNumber))
     .limit(6);
 
   return (
     <section
       id="diary"
-      className="scroll-mt-24 overflow-hidden rounded-xl border border-line bg-forest/35"
+      className="scroll-mt-24 overflow-hidden rounded-[10px] border border-line bg-forest/35"
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line p-5 md:p-6">
         <div>

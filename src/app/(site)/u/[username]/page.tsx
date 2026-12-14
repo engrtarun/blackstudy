@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   getPublicProfileByUsername,
   getUserDashboardArticles,
@@ -10,6 +10,7 @@ import {
 import { getDb } from "@/db";
 import { diaryBookSettings, diaryEntries } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { isDiaryOpen } from "@/lib/diary-access";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { parseSocialLinks } from "@/lib/validation/articles";
 import { CreatorProfileShell } from "@/components/profile/creator-profile-shell";
@@ -130,19 +131,20 @@ export default async function PublicProfilePage({
       getUserFollowingCreators(viewer.id),
     ]);
     const db = await getDb();
+    const diaryOpen = viewer.hasPassword ? await isDiaryOpen(viewer.id) : false;
     const [diaryCountRows, diaryBookRows, allDiaryDates] = await Promise.all([
-      viewer.hasPassword
+      viewer.hasPassword && diaryOpen
         ? db
           .select({ count: sql<number>`count(*)` })
-          .from(diaryEntries).where(eq(diaryEntries.userId, viewer.id))
+          .from(diaryEntries).where(and(eq(diaryEntries.userId, viewer.id), eq(diaryEntries.status, "sealed")))
         : Promise.resolve([]),
-      viewer.hasPassword
+      diaryOpen
         ? db.select({ title: diaryBookSettings.title, coverMimeType: diaryBookSettings.coverMimeType, updatedAt: diaryBookSettings.updatedAt })
             .from(diaryBookSettings).where(eq(diaryBookSettings.userId, viewer.id)).limit(1)
         : Promise.resolve([]),
-      viewer.hasPassword
+      diaryOpen
         ? db.select({ entryDate: diaryEntries.entryDate }).from(diaryEntries)
-            .where(eq(diaryEntries.userId, viewer.id)).orderBy(desc(diaryEntries.entryDate)).limit(10_000)
+            .where(and(eq(diaryEntries.userId, viewer.id), eq(diaryEntries.status, "sealed"))).orderBy(desc(diaryEntries.entryDate)).limit(10_000)
         : Promise.resolve([]),
     ]);
     const diaryBook = diaryBookRows[0] ?? null;
@@ -174,6 +176,7 @@ export default async function PublicProfilePage({
       unreadNotifications: notificationFeed.unreadCount,
       followingCreators,
       diaryPageCount: diaryCountRows[0]?.count ?? 0,
+      diaryLocked: !diaryOpen,
       diaryBook,
       diaryStreak,
     };

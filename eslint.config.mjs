@@ -22,6 +22,9 @@ const eslintConfig = defineConfig([
     // Sibling repositories mounted as git submodules (see related/README.md).
     // They have their own lint configs and are never built from here.
     "related/**",
+    // Scratch prototype used as a design reference; excluded from typecheck
+    // and the app build, so it is not linted either.
+    "prototype/**",
   ]),
 ]);
 

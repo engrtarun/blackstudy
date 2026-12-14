@@ -30,6 +30,11 @@ import { toCalendarArticleSlots } from "@/lib/calendar-articles";
 import { getEditableArticleById, getUserDashboardArticles } from "@/db/article-queries";
 import { dayKey, getDiaryStreak, offsetDay } from "@/lib/diary-streak";
 import {
+  findApprovedDiaryGrant,
+  findOrCreatePendingDiaryGrant,
+  isDiaryLockedForUser,
+} from "@/lib/diary-lock";
+import {
   checkArticleQuality,
   qualityBlocks,
   qualityWarnings,
@@ -456,7 +461,7 @@ export const CREATOR_TOOLS: McpTool[] = [
   {
     name: "search_my_diary",
     title: "Search my private diary pages",
-    description: "Search this account's private diary pages only when diary_sharing_status is enabled. If it is off, tell the user to enable ‘Share with my personal AI friends’ at the returned settings URL first. Never infer diary content from other tools.",
+    description: "Search this account's private diary pages only when diary_sharing_status is enabled. If it is off, tell the user to enable ‘Share with my personal AI friends’ at the returned settings URL first. If the reply has pin_required, ask the user to approve the pending request on the BlackStudy settings page; never ask for the PIN in chat. Never infer diary content from other tools.",
     inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 120 }, limit: { type: "integer", minimum: 1, maximum: 20 } }, additionalProperties: false },
     outputSchema: { type: "object", additionalProperties: true },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -464,7 +469,7 @@ export const CREATOR_TOOLS: McpTool[] = [
   {
     name: "create_my_diary_entry",
     title: "Create a diary page for me",
-    description: "Save a diary page only when the user explicitly asks you to write/save it and diary sharing is enabled. If sharing is off, return the enable-sharing instruction without storing anything. This does not publish an article.",
+    description: "Save a diary page only when the user explicitly asks you to write/save it and diary sharing is enabled. If sharing is off, return the enable-sharing instruction without storing anything. If the reply has pin_required, ask the user to approve the pending request on the BlackStudy settings page; never ask for the PIN in chat. This does not publish an article.",
     inputSchema: { type: "object", properties: { title: { type: "string", maxLength: 160 }, body: { type: "string", minLength: 1, maxLength: 20000 }, mood: { type: "string", enum: ["great", "good", "okay", "low", "tough"] }, tags: { type: "array", maxItems: 8, items: { type: "string", maxLength: 32 } } }, required: ["body"], additionalProperties: false },
     outputSchema: { type: "object", additionalProperties: true },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -1254,6 +1259,28 @@ function authorFrom(actor: AuthenticatedActor) {
   };
 }
 
+/**
+ * The diary PIN gate for AI clients. A browser unlock does not count: the
+ * owner approves one request on a BlackStudy screen, and the agent receives a
+ * ten-minute grant scoped to this token. The PIN itself never leaves the page.
+ */
+async function diaryPinGate(actor: AuthenticatedActor, toolName: string, action: "read" | "write") {
+  if (!(await isDiaryLockedForUser(actor.userId))) return null;
+  if (await findApprovedDiaryGrant(actor.userId, actor.tokenId)) return null;
+
+  const pending = await findOrCreatePendingDiaryGrant(actor.userId, actor.tokenId, toolName);
+  const settingsUrl = absoluteUrl("/settings/ai-access");
+  return {
+    enabled: true,
+    pin_required: true,
+    requiredAction: "approve_diary_grant",
+    requestId: pending.id,
+    requestExpiresAt: pending.expiresAt,
+    settingsUrl,
+    message: `The diary is locked with a PIN. Ask the user to open ${settingsUrl}, find the pending request from this AI client, and approve it with their PIN. Never ask for the PIN in chat; the client never receives it. No diary page was ${action === "read" ? "read" : "saved"}.`,
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /* Handlers                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -1269,7 +1296,8 @@ export async function callCreatorTool(
     case "get_my_diary_streak": {
       const db = await getDb();
       const pages = await db.select({ entryDate: diaryEntries.entryDate }).from(diaryEntries)
-        .where(eq(diaryEntries.userId, actor.userId)).orderBy(desc(diaryEntries.entryDate)).limit(10_000);
+        .where(and(eq(diaryEntries.userId, actor.userId), eq(diaryEntries.status, "sealed")))
+        .orderBy(desc(diaryEntries.entryDate)).limit(10_000);
       const streak = getDiaryStreak(pages.map((page) => page.entryDate));
       return { ...streak, diaryContentRead: false, diarySharingRequired: false };
     }
@@ -1277,25 +1305,43 @@ export async function callCreatorTool(
     case "diary_sharing_status": {
       const db = await getDb();
       const [row] = await db.select({ enabled: diaryAiSharing.enabled }).from(diaryAiSharing).where(eq(diaryAiSharing.userId, actor.userId)).limit(1);
-      return { enabled: row?.enabled === 1, settingsUrl: absoluteUrl("/settings/ai-access"), instruction: row?.enabled === 1 ? "Diary sharing is on for Creator MCP clients connected to this account." : "Diary sharing is off. Tell the user: ‘Please open BlackStudy → AI and MCP access and turn on Share with my personal AI friends. I cannot read or write diary pages until they do.’ Do not retry diary tools until enabled." };
+      const pinLockEnabled = await isDiaryLockedForUser(actor.userId);
+      const grant = pinLockEnabled ? await findApprovedDiaryGrant(actor.userId, actor.tokenId) : null;
+      const enabled = row?.enabled === 1;
+      return {
+        enabled,
+        pinLockEnabled,
+        pinGrantActive: Boolean(grant),
+        pinGrantExpiresAt: grant?.expiresAt ?? null,
+        settingsUrl: absoluteUrl("/settings/ai-access"),
+        instruction: !enabled
+          ? "Diary sharing is off. Tell the user: ‘Please open BlackStudy → AI and MCP access and turn on Share with my personal AI friends. I cannot read or write diary pages until they do.’ Do not retry diary tools until enabled."
+          : pinLockEnabled && !grant
+            ? "Diary sharing is on, but the diary PIN is still closed to this client. Ask the user to approve the pending diary request at the settings URL with their PIN. Never ask for the PIN in chat."
+            : "Diary access is available for this account.",
+      };
     }
 
     case "search_my_diary": {
       const db = await getDb();
       const [sharing] = await db.select({ enabled: diaryAiSharing.enabled }).from(diaryAiSharing).where(eq(diaryAiSharing.userId, actor.userId)).limit(1);
       if (sharing?.enabled !== 1) return { enabled: false, settingsUrl: absoluteUrl("/settings/ai-access"), message: "Diary sharing is off. Tell the user to enable ‘Share with my personal AI friends’ in BlackStudy → AI and MCP access first. No diary page content was read." };
+      const gate = await diaryPinGate(actor, "search_my_diary", "read");
+      if (gate) return gate;
       const query = optionalString(rawArgs, "query", 120) ?? "";
       const limit = optionalInt(rawArgs, "limit", 1, 20) ?? 10;
-      const rows = await db.select({ id: diaryEntries.id, title: diaryEntries.title, body: diaryEntries.body, mood: diaryEntries.mood, tags: diaryEntries.tags, entryDate: diaryEntries.entryDate })
-        .from(diaryEntries).where(and(eq(diaryEntries.userId, actor.userId), ...(query ? [sql`lower(${diaryEntries.title} || ' ' || ${diaryEntries.body} || ' ' || ${diaryEntries.tags}) LIKE ${`%${query.toLowerCase()}%`}`] : [])))
-        .orderBy(desc(diaryEntries.entryDate)).limit(limit);
-      return { enabled: true, entries: rows.map((row) => ({ ...row, body: row.body.slice(0, 1200) })) };
+      const rows = await db.select({ id: diaryEntries.id, pageNumber: diaryEntries.pageNumber, title: diaryEntries.title, body: diaryEntries.body, mood: diaryEntries.mood, tags: diaryEntries.tags, entryDate: diaryEntries.entryDate })
+        .from(diaryEntries).where(and(eq(diaryEntries.userId, actor.userId), eq(diaryEntries.status, "sealed"), ...(query ? [sql`lower(${diaryEntries.title} || ' ' || ${diaryEntries.body} || ' ' || ${diaryEntries.tags}) LIKE ${`%${query.toLowerCase()}%`}`] : [])))
+        .orderBy(desc(diaryEntries.pageNumber)).limit(limit);
+      return { enabled: true, pinVerified: true, entries: rows.map((row) => ({ ...row, body: row.body.slice(0, 1200) })) };
     }
 
     case "create_my_diary_entry": {
       const db = await getDb();
       const [sharing] = await db.select({ enabled: diaryAiSharing.enabled }).from(diaryAiSharing).where(eq(diaryAiSharing.userId, actor.userId)).limit(1);
       if (sharing?.enabled !== 1) return { enabled: false, settingsUrl: absoluteUrl("/settings/ai-access"), message: "Diary sharing is off. Tell the user to enable ‘Share with my personal AI friends’ in BlackStudy → AI and MCP access first. Nothing was saved." };
+      const gate = await diaryPinGate(actor, "create_my_diary_entry", "write");
+      if (gate) return gate;
       const body = requiredString(rawArgs, "body", 20000);
       const title = optionalString(rawArgs, "title", 160) ?? "";
       const mood = optionalString(rawArgs, "mood", 12) ?? null;
@@ -1304,9 +1350,21 @@ export async function callCreatorTool(
       if (!limited.allowed) throw new ToolInputError("Diary save limit reached. Try again later.");
       const now = new Date().toISOString();
       const id = crypto.randomUUID();
-      await db.insert(diaryEntries).values({ id, userId: actor.userId, title, body, mood, tags: JSON.stringify(tags), entryDate: now, createdAt: now, updatedAt: now });
+      const [created] = await db.insert(diaryEntries).values({
+        id,
+        userId: actor.userId,
+        title,
+        body,
+        mood,
+        tags: JSON.stringify(tags),
+        status: "sealed",
+        pageNumber: sql`(SELECT COALESCE(MAX(${diaryEntries.pageNumber}), 0) + 1 FROM ${diaryEntries} WHERE ${diaryEntries.userId} = ${actor.userId})`,
+        entryDate: now,
+        createdAt: now,
+        updatedAt: now,
+      }).returning({ pageNumber: diaryEntries.pageNumber });
       await db.insert(creatorMcpAudit).values({ id: crypto.randomUUID(), userId: actor.userId, tokenId: actor.tokenId, event: "diary_entry_created", detail: "Creator MCP created a diary page", createdAt: now }).catch(() => undefined);
-      return { saved: true, pageId: id, entryId: id, title: title || "Untitled page", entryDate: now, message: "Saved as a page in the user's private diary. It is not a public article." };
+      return { saved: true, pageId: id, entryId: id, pageNumber: created?.pageNumber ?? null, title: title || "Untitled page", entryDate: now, pinVerified: true, message: "Saved as a page in the user's private diary. It is not a public article." };
     }
 
     case "list_my_calendar": {

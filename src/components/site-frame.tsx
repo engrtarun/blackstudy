@@ -12,7 +12,9 @@ import { BottomTabBar } from "@/components/bottom-tab-bar";
  * Renders the Instagram-style slim 72px desktop icon rail on all primary and
  * editorial routes while keeping /login and /signup centered full-width.
  * /subscription is the exception: a standalone plan-selection window with no
- * rail, topbar, footer or tab bar, like the reference modal.
+ * rail, topbar, footer or tab bar, like the reference modal. /diary/unlock
+ * borrows the same standalone shell: the lock is its own room, dark even when
+ * the reader picked the paper theme.
  * Developer, API, and Docs routes (/developer, /devloper, /docs, /api-docs)
  * bypass the main BlackStudy chrome so PortalShell can render its isolated
  * orange technical layout, fonts, header, and footer.
@@ -29,7 +31,7 @@ export function SiteFrame({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (pathname === "/subscription") {
+  if (pathname === "/subscription" || pathname === "/diary/unlock") {
     return (
       <div data-site-root="" data-theme-lock="dark" className="min-h-dvh">
         <a

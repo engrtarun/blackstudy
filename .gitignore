@@ -8,6 +8,10 @@
 !.yarn/releases
 !.yarn/versions
 
+# prototype scratch (design sandbox source is tracked, build output is not)
+/prototype/*/node_modules/
+/prototype/*/dist/
+
 # testing
 /coverage
 /test-results

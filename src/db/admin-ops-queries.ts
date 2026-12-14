@@ -9,6 +9,7 @@ import {
   diaryAiSharing,
   diaryBookSettings,
   diaryEntries,
+  diaryLocks,
   passwordResetChallenges,
   rateLimits,
   resources,
@@ -48,6 +49,10 @@ export type AdminUserDetail = {
   diaryEntryCount: number;
   diaryAiEnabled: boolean;
   diaryTitle: string | null;
+  diaryLockEnabled: boolean;
+  diaryLockChangedAt: string | null;
+  diaryLockFailedAttempts: number;
+  diaryLockLockedUntil: string | null;
 };
 
 export async function getAdminUserDetail(id: string): Promise<AdminUserDetail | null> {
@@ -63,6 +68,7 @@ export async function getAdminUserDetail(id: string): Promise<AdminUserDetail | 
     [diaryEntryCount],
     [diaryAi],
     [diarySettings],
+    [diaryLock],
   ] = await Promise.all([
     db
       .select({ count: sql<number>`count(*)` })
@@ -94,6 +100,15 @@ export async function getAdminUserDetail(id: string): Promise<AdminUserDetail | 
       .from(diaryBookSettings)
       .where(eq(diaryBookSettings.userId, id))
       .limit(1),
+    db
+      .select({
+        changedAt: diaryLocks.changedAt,
+        failedAttempts: diaryLocks.failedAttempts,
+        lockedUntil: diaryLocks.lockedUntil,
+      })
+      .from(diaryLocks)
+      .where(eq(diaryLocks.userId, id))
+      .limit(1),
   ]);
 
   return {
@@ -121,6 +136,10 @@ export async function getAdminUserDetail(id: string): Promise<AdminUserDetail | 
     diaryEntryCount: Number(diaryEntryCount?.count ?? 0),
     diaryAiEnabled: diaryAi?.enabled === 1,
     diaryTitle: diarySettings?.title ?? null,
+    diaryLockEnabled: Boolean(diaryLock),
+    diaryLockChangedAt: diaryLock?.changedAt ?? null,
+    diaryLockFailedAttempts: diaryLock?.failedAttempts ?? 0,
+    diaryLockLockedUntil: diaryLock?.lockedUntil ?? null,
   };
 }
 

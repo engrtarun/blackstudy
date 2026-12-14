@@ -35,6 +35,8 @@
     // Sibling repositories mounted as git submodules. They are snapshots we
     // do not build, lint or type-check; each has its own tsconfig.
     "related",
+    // The diary lock prototype is a design reference with its own Vite setup.
+    "prototype",
     ".next/types",
     ".next/dev/types",
     ".next/cache",

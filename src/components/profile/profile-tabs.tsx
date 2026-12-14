@@ -120,6 +120,7 @@ export type OwnerStudioData = {
   unreadNotifications: number;
   followingCreators: OwnerFollowingItem[];
   diaryPageCount: number;
+  diaryLocked: boolean;
   diaryBook: { title: string; coverMimeType: string | null; updatedAt: string } | null;
   diaryStreak: {
     currentStreak: number;
@@ -672,7 +673,7 @@ export function ProfileTabs({
                   {ownerStudio.diaryBook?.coverMimeType ? <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center opacity-55" style={{ backgroundImage: `url(/api/diary/cover?v=${encodeURIComponent(ownerStudio.diaryBook.updatedAt)})` }} /> : null}
                   <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-ink/45 via-ink/20 to-ink/80" />
                   <div className="relative flex items-center justify-between text-lime"><BookOpen className="size-5" aria-hidden /><span className="font-mono text-[10px] uppercase tracking-[0.2em]">One private book</span></div>
-                  <div className="relative"><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-lime">Your diary</p><h2 className="mt-2 font-serif text-3xl text-paper">{ownerStudio.diaryBook?.title || "My Diary"}</h2><p className="mt-1 text-xs text-paper/75">{ownerStudio.diaryPageCount} page{ownerStudio.diaryPageCount === 1 ? "" : "s"} · private to your account</p></div>
+                  <div className="relative"><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-lime">Your diary</p><h2 className="mt-2 font-serif text-3xl text-paper">{ownerStudio.diaryBook?.title || "My Diary"}</h2><p className="mt-1 text-xs text-paper/75">{ownerStudio.diaryLocked ? "Locked with your PIN · open the diary to see pages" : `${ownerStudio.diaryPageCount} page${ownerStudio.diaryPageCount === 1 ? "" : "s"} · private to your account`}</p></div>
                 </div>
                 <div className="flex flex-col justify-between gap-4 p-5 sm:p-6">
                   <div><p className="eyebrow">One diary · all your pages</p><p className="mt-2 max-w-md text-sm leading-6 text-muted">Your pages stay together inside this book. Open it to read or write pages, search your diary, change its cover, and export a copy.</p></div>
