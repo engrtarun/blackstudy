@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Clock3, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
-import { startAuthentication } from "@simplewebauthn/browser";
 import { DiaryBook } from "@/components/diary/diary-book";
 import { PinPad } from "@/components/diary/pin-pad";
+import { SolidFaceUnlock } from "@/components/diary/solid-face-unlock";
 import { FormMessage } from "@/components/forms/form-parts";
 import { SubmitButton } from "@/components/forms/submit-button";
 import { Wordmark } from "@/components/wordmark";
@@ -14,10 +14,6 @@ import { idleState, type ActionState } from "@/lib/validation";
 import { lockClock } from "@/lib/diary-pin";
 import { diaryAutoLockSentence } from "@/lib/diary-auto-lock";
 import { unlockDiary, unlockDiaryWithPassword } from "@/lib/actions/diary-lock";
-import {
-  finishBiometricUnlockAction,
-  startBiometricUnlock,
-} from "@/lib/actions/diary-biometric";
 
 /** Long enough for the cover to swing open, short enough to feel instant. */
 const OPENING_MS = 760;
@@ -58,7 +54,6 @@ export function DiaryUnlockStage({
   const [shakeKey, setShakeKey] = useState(0);
   const [joltKey, setJoltKey] = useState(0);
   const [opening, setOpening] = useState(false);
-  const [biometricError, setBiometricError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const openTimer = useRef<number | null>(null);
   const router = useRouter();
@@ -96,7 +91,6 @@ export function DiaryUnlockStage({
   async function submitPin(formData: FormData) {
     if (busy) return;
     setPending("pin");
-    setBiometricError(null);
     try {
       const result = await unlockDiary(idleState, formData);
       setState(result);
@@ -141,45 +135,12 @@ export function DiaryUnlockStage({
     }
   }
 
-  async function biometricUnlock() {
-    if (busy) return;
-    setPending("biometric");
-    setBiometricError(null);
-    try {
-      const start = await startBiometricUnlock();
-      if (!start.ok) {
-        setBiometricError(start.message);
-        return;
-      }
-      if (start.alreadyOpen || !start.options) {
-        finishOpening(nextPath);
-        return;
-      }
-      const response = await startAuthentication({ optionsJSON: start.options });
-      const finish = await finishBiometricUnlockAction({ response });
-      if (!finish.ok) {
-        setBiometricError(finish.message);
-        return;
-      }
-      finishOpening(nextPath);
-    } catch (error) {
-      const name = error instanceof Error ? error.name : "";
-      setBiometricError(
-        name === "NotAllowedError" || name === "AbortError"
-          ? "The device prompt was cancelled. Use your PIN or try again."
-          : "This device could not unlock the diary. Use your PIN.",
-      );
-    } finally {
-      setPending(null);
-    }
-  }
-
   const hint = blocked
     ? "Too many tries. Use your password, or wait for the timer below."
     : pending === "biometric"
       ? "Waiting for your device…"
       : biometricAvailable
-        ? "Type your PIN, or use this device's fingerprint or face."
+        ? "Type your PIN, or use face unlock above."
         : "Five free tries. After that the wait grows; your pages are never deleted.";
 
   return (
@@ -263,6 +224,13 @@ export function DiaryUnlockStage({
 
             {mode === "pin" ? (
               <>
+                {biometricAvailable ? (
+                  <SolidFaceUnlock
+                    disabled={busy || blocked}
+                    onBusyChange={(active) => setPending(active ? "biometric" : null)}
+                    onSuccess={() => finishOpening(nextPath)}
+                  />
+                ) : null}
                 <form ref={formRef} action={submitPin} className="mt-5">
                   <input type="hidden" name="pin" value={pin} />
                   <input type="hidden" name="next" value={nextPath} />
@@ -274,8 +242,6 @@ export function DiaryUnlockStage({
                     autoFocus
                     tone={state.status === "error" ? "error" : "idle"}
                     shakeKey={shakeKey}
-                    biometricLabel="Unlock with fingerprint or face"
-                    onBiometric={biometricAvailable ? biometricUnlock : undefined}
                     hint={hint}
                     footer={
                       <SubmitButton
@@ -346,11 +312,6 @@ export function DiaryUnlockStage({
 
             <div className="mt-4 space-y-2">
               {state.retryAfterSeconds ? null : <FormMessage state={state} />}
-              {biometricError ? (
-                <p role="status" className="text-xs leading-5 text-[#f0c5ba]">
-                  {biometricError}
-                </p>
-              ) : null}
             </div>
 
             <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs">

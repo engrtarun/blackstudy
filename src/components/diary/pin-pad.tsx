@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { Delete, Fingerprint, LockKeyhole } from "lucide-react";
+import { Delete, LockKeyhole } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type PinTone = "idle" | "error" | "ok";
@@ -27,8 +27,6 @@ export function PinPad({
   shakeKey = 0,
   disabled = false,
   autoFocus = false,
-  biometricLabel,
-  onBiometric,
   footer,
 }: {
   value: string;
@@ -40,8 +38,6 @@ export function PinPad({
   shakeKey?: number;
   disabled?: boolean;
   autoFocus?: boolean;
-  biometricLabel?: string;
-  onBiometric?: () => void;
   footer?: React.ReactNode;
 }) {
   const id = useId();
@@ -161,27 +157,9 @@ export function PinPad({
           </button>
         ))}
 
-        {onBiometric ? (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => {
-              onBiometric();
-            }}
-            aria-label={biometricLabel ?? "Unlock with fingerprint or face"}
-            title={biometricLabel ?? "Fingerprint or face"}
-            className={cn(
-              "grid min-h-12 touch-manipulation place-items-center rounded-sm border border-lime/30 bg-lime/5 text-lime transition-colors hover:bg-lime/10 disabled:opacity-40",
-              keyFocus,
-            )}
-          >
-            <Fingerprint className="size-5" aria-hidden />
-          </button>
-        ) : (
-          <span aria-hidden="true" className="grid min-h-12 place-items-center text-muted opacity-40">
-            <LockKeyhole className="size-4" aria-hidden />
-          </span>
-        )}
+        <span aria-hidden="true" className="grid min-h-12 place-items-center text-muted opacity-40">
+          <LockKeyhole className="size-4" aria-hidden />
+        </span>
 
         <button
           type="button"
