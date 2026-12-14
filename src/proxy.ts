@@ -1,5 +1,6 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import type { NextFetchEvent, NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { DIARY_OPEN_COOKIE } from "@/lib/diary-auto-lock";
 
 /**
  * First-party page-view counter for the Analytics Engine dataset read by
@@ -18,6 +19,24 @@ export const config = {
 };
 
 const MAX_INDEX = 90;
+
+/**
+ * The unlock hand-off marker is good for exactly one diary request. The route
+ * render reads it from the request, so dropping it on the way out makes the
+ * very next refresh a plain load again — no waiting for hydration. A prefetch
+ * cannot spend it (checked below). The browser also clears it on hydration as
+ * a belt-and-braces path for the post-unlock soft navigation.
+ */
+function clearDiaryHandoff(request: NextRequest) {
+  if (!/^\/diary(?:\/|$)/.test(request.nextUrl.pathname)) return;
+  if (!request.cookies.has(DIARY_OPEN_COOKIE)) return;
+  // A prefetch must not spend the one-shot marker before the real navigation.
+  if (request.headers.get("next-router-prefetch")) return;
+  if (request.headers.get("purpose") === "prefetch") return;
+  const response = NextResponse.next();
+  response.cookies.delete(DIARY_OPEN_COOKIE);
+  return response;
+}
 
 function deviceOf(userAgent: string): "bot" | "mobile" | "tablet" | "desktop" {
   if (/bot|crawl|spider|slurp|headless|preview|monitor|curl|wget/i.test(userAgent)) return "bot";
@@ -40,6 +59,12 @@ function channelOf(referrer: string, medium: string): string {
 
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   if (request.method !== "GET") return;
+
+  // The unlock hand-off is one-shot: whichever navigation used it drops it, so
+  // a refresh right after unlocking still meets the PIN. A prefetch cannot
+  // spend it (see clearDiaryHandoff).
+  const handoffResponse = clearDiaryHandoff(request);
+  if (handoffResponse) return handoffResponse;
 
   const accept = request.headers.get("accept") ?? "";
   if (!accept.includes("text/html")) return;

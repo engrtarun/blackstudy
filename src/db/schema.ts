@@ -421,6 +421,12 @@ export const userSessions = sqliteTable(
     lastSeenAt: text("last_seen_at"),
     /** Last time this browser proved the password again for device changes. */
     reauthedAt: text("reauthed_at"),
+    /**
+     * Last time this browser unlocked the private diary with its PIN. The PIN
+     * itself never touches the session; this is only the idle deadline, so a
+     * stolen session row cannot open the book without the digits.
+     */
+    diaryUnlockedUntil: text("diary_unlocked_until"),
     expiresAt: text("expires_at").notNull(),
     createdAt: text("created_at").notNull(),
   },
@@ -983,6 +989,9 @@ export const creatorMcpAudit = sqliteTable(
         "diary_shared",
         "diary_unshared",
         "diary_entry_created",
+        "diary_grant_approved",
+        "diary_grant_denied",
+        "diary_grant_revoked",
         "calendar_item_created",
         "calendar_item_updated",
         "calendar_item_deleted",
@@ -1008,6 +1017,21 @@ export const diaryEntries = sqliteTable(
     tags: text("tags").notNull().default("[]"),
     mediaLinks: text("media_links").notNull().default("[]"),
     entryDate: text("entry_date").notNull(),
+    /**
+     * Assigned once when the page is first saved and never recomputed from the
+     * list position. Search, filters and torn-out pages therefore cannot
+     * renumber a page the user has already read.
+     */
+    pageNumber: integer("page_number"),
+    /**
+     * `draft` has no page number yet. `sealed` pages are in the book. `torn`
+     * keeps the number and the gap so the page can be restored for 30 days;
+     * it is hidden from the normal reading list.
+     */
+    status: text("status", { enum: ["draft", "sealed", "torn"] })
+      .notNull()
+      .default("sealed"),
+    tornAt: text("torn_at"),
     // Per-page audience: "private" (default, owner only) or "friends"
     // (mutual followers only, opt-in). Anything else is never written.
     visibility: text("visibility").notNull().default("private"),
@@ -1018,6 +1042,7 @@ export const diaryEntries = sqliteTable(
     index("diary_entries_user_date_idx").on(table.userId, table.entryDate),
     index("diary_entries_user_updated_idx").on(table.userId, table.updatedAt),
     index("diary_entries_visibility_idx").on(table.userId, table.visibility, table.entryDate),
+    uniqueIndex("diary_entries_user_page_unique").on(table.userId, table.pageNumber),
   ],
 );
 
@@ -1031,6 +1056,133 @@ export const diaryBookSettings = sqliteTable(
     coverDataBase64: text("cover_data_base64"),
     updatedAt: text("updated_at").notNull(),
   },
+);
+
+/**
+ * Optional four-digit lock for the private diary. The PIN is stored as a
+ * PBKDF2 hash and is never readable by support: losing it means setting a new
+ * one, not recovering the old one. Online attempts are counted here, so
+ * clearing a cookie cannot reset the cooldown.
+ */
+export const diaryLocks = sqliteTable(
+  "diary_locks",
+  {
+    userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+    pinHash: text("pin_hash").notNull(),
+    /** Consecutive wrong tries since the last successful unlock or reset. */
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    /**
+     * Seconds the book stays open after the reader leaves a diary page.
+     * `0` closes it at once; the reader picks this in diary-lock settings.
+     */
+    autoLockSeconds: integer("auto_lock_seconds").notNull().default(0),
+    /** When set and in the future, every PIN attempt is refused. */
+    lockedUntil: text("locked_until"),
+    changedAt: text("changed_at").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+);
+
+/**
+ * One emailed recovery challenge per account. The emailed code can only set a
+ * new PIN after verification, and the verified grant is a hashed bearer token
+ * in an HttpOnly cookie, never the code itself.
+ */
+export const diaryLockRecoveries = sqliteTable(
+  "diary_lock_recoveries",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    codeHash: text("code_hash").notNull(),
+    /** Set only after the emailed code is verified. */
+    tokenHash: text("token_hash"),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: text("expires_at").notNull(),
+    verifiedAt: text("verified_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("diary_lock_recoveries_user_idx").on(table.userId, table.expiresAt),
+  ],
+);
+
+/**
+ * Platform passkeys (fingerprint, face, device PIN) that can unlock the diary
+ * on one device. Only the public key is stored; the private key never leaves
+ * the device. Removing the PIN or an admin reset deletes these rows.
+ */
+export const diaryBiometricCredentials = sqliteTable(
+  "diary_biometric_credentials",
+  {
+    /** Base64url credential id returned by the authenticator. */
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    publicKey: text("public_key").notNull(),
+    signCount: integer("sign_count").notNull().default(0),
+    transports: text("transports").notNull().default("[]"),
+    deviceLabel: text("device_label").notNull().default("This device"),
+    createdAt: text("created_at").notNull(),
+    lastUsedAt: text("last_used_at"),
+  },
+  (table) => [
+    index("diary_biometric_credentials_user_idx").on(table.userId, table.createdAt),
+  ],
+);
+
+/** One-shot WebAuthn challenges. Deleted as soon as they are used or expire. */
+export const diaryWebauthnChallenges = sqliteTable(
+  "diary_webauthn_challenges",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    challenge: text("challenge").notNull(),
+    kind: text("kind", { enum: ["register", "unlock"] }).notNull(),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("diary_webauthn_challenges_user_idx").on(table.userId, table.expiresAt),
+  ],
+);
+
+/** Small, user-facing security trail shown on the diary lock settings page. */
+export const diaryLockEvents = sqliteTable(
+  "diary_lock_events",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    event: text("event", {
+      enum: [
+        "pin_set",
+        "pin_changed",
+        "pin_removed",
+        "recovery_requested",
+        "recovery_completed",
+        "biometric_added",
+        "biometric_removed",
+        "grant_approved",
+        "grant_denied",
+        "auto_lock_changed",
+        "lockout",
+        "admin_reset",
+      ],
+    }).notNull(),
+    detail: text("detail"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("diary_lock_events_user_idx").on(table.userId, table.createdAt),
+  ],
 );
 
 /** A separate co-authored book. Access starts only after the invited friend accepts. */
@@ -1082,6 +1234,39 @@ export const diaryAiSharing = sqliteTable(
     enabled: integer("enabled").notNull().default(0),
     updatedAt: text("updated_at").notNull(),
   },
+);
+
+/**
+ * A short-lived permission slip for one MCP credential to read or add diary
+ * pages after the owner typed their PIN on a trusted BlackStudy screen.
+ * The PIN itself is never part of the grant.
+ */
+export const diaryMcpGrants = sqliteTable(
+  "diary_mcp_grants",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenId: text("token_id")
+      .notNull()
+      .references(() => creatorAccessTokens.id, { onDelete: "cascade" }),
+    toolName: text("tool_name").notNull(),
+    status: text("status", {
+      enum: ["pending", "approved", "denied", "revoked", "expired"],
+    })
+      .notNull()
+      .default("pending"),
+    requestedAt: text("requested_at").notNull(),
+    approvedAt: text("approved_at"),
+    /** Pending requests and approved grants both stop working at this time. */
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    index("diary_mcp_grants_user_idx").on(table.userId, table.status, table.expiresAt),
+    index("diary_mcp_grants_token_idx").on(table.tokenId, table.status, table.expiresAt),
+  ],
 );
 
 /**
@@ -1265,3 +1450,8 @@ export type CreatorAccessTokenRow = typeof creatorAccessTokens.$inferSelect;
 export type CreatorMcpAuditRow = typeof creatorMcpAudit.$inferSelect;
 export type DiaryEntryRow = typeof diaryEntries.$inferSelect;
 export type DiaryBookSettingsRow = typeof diaryBookSettings.$inferSelect;
+export type DiaryLockRow = typeof diaryLocks.$inferSelect;
+export type DiaryMcpGrantRow = typeof diaryMcpGrants.$inferSelect;
+export type DiaryLockRecoveryRow = typeof diaryLockRecoveries.$inferSelect;
+export type DiaryBiometricCredentialRow = typeof diaryBiometricCredentials.$inferSelect;
+export type DiaryLockEventRow = typeof diaryLockEvents.$inferSelect;

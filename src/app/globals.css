@@ -2959,3 +2959,474 @@ html:not([data-theme="light"]) .liquid-switch__label--light {
   }
 }
 
+/* Diary lock motion. Short, purposeful, and disabled by the global
+   prefers-reduced-motion rule at the top of this file. */
+@keyframes diary-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes diary-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes diary-pop {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes diary-sweep {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.pin-shake {
+  animation: diary-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.diary-rise {
+  animation: diary-rise 420ms var(--ease-out-soft) both;
+}
+
+.diary-pop {
+  animation: diary-pop 260ms var(--ease-out-soft) both;
+}
+
+.diary-sweep {
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(200, 241, 105, 0.14) 45%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  animation: diary-sweep 1.6s ease-in-out infinite;
+}
+
+/* ---------------------------------------------------------------------------
+   Diary lock stage: the reading room after hours. One closed book under a
+   lamp, a keypad plate, and a cover that swings open when the PIN lands.
+   Bounded exception to the "no gradients, no glows" rule in docs/design.md:
+   the lamp, the vignette and the page edges are physical light and paper,
+   never UI decoration. Everything is static under prefers-reduced-motion.
+--------------------------------------------------------------------------- */
+
+.diary-stage {
+  position: relative;
+  isolation: isolate;
+  min-height: 100dvh;
+  overflow: hidden;
+  background-color: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.diary-stage-light,
+.diary-stage-vignette,
+.diary-stage-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.diary-stage-light {
+  inset: -12% -12% auto;
+  height: 118%;
+  background:
+    radial-gradient(54% 46% at 50% 32%, rgba(241, 240, 232, 0.055), transparent 70%),
+    radial-gradient(36% 32% at 50% 30%, rgba(200, 241, 105, 0.035), transparent 72%);
+}
+
+.diary-stage-vignette {
+  background: radial-gradient(122% 96% at 50% 42%, transparent 46%, rgba(0, 0, 0, 0.66) 100%);
+}
+
+.diary-stage-grain {
+  background-image: radial-gradient(rgba(241, 240, 232, 0.055) 0.5px, transparent 0.5px);
+  background-size: 3px 3px;
+  opacity: 0.55;
+}
+
+@keyframes diary-lamp-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes diary-book-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes diary-book-jolt {
+  0%,
+  100% {
+    transform: rotateY(-12deg) rotateX(3deg) translateX(0);
+  }
+  22% {
+    transform: rotateY(-12deg) rotateX(3deg) translateX(-4px);
+  }
+  52% {
+    transform: rotateY(-12deg) rotateX(3deg) translateX(3px);
+  }
+  78% {
+    transform: rotateY(-12deg) rotateX(3deg) translateX(-1px);
+  }
+}
+
+.diary-stage-in .diary-stage-head {
+  animation: diary-rise 520ms var(--ease-out-soft) both;
+}
+
+.diary-stage-in .diary-book {
+  animation: diary-book-in 820ms var(--ease-out-soft) 60ms both;
+}
+
+.diary-stage-in [data-stage-copy] {
+  animation: diary-rise 560ms var(--ease-out-soft) 140ms both;
+}
+
+.diary-stage-in [data-stage-plate] {
+  animation: diary-rise 620ms var(--ease-out-soft) 220ms both;
+}
+
+/* SolidJS face-unlock island. The frame is a drawing of the device prompt,
+   not a camera view; no face image is captured or sent. */
+.face-unlock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-forest);
+}
+
+.face-unlock-frame {
+  position: relative;
+  display: grid;
+  flex: 0 0 auto;
+  width: 76px;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-lime) 22%, transparent);
+  background: radial-gradient(closest-side, rgba(200, 241, 105, 0.07), transparent 78%);
+}
+
+.face-unlock-frame svg {
+  width: 64%;
+  height: 64%;
+  fill: none;
+  stroke: var(--color-lime);
+  stroke-width: 1.1;
+  opacity: 0.78;
+}
+
+.face-unlock-frame[data-scanning="true"] svg {
+  animation: face-unlock-breathe 1400ms ease-in-out infinite;
+}
+
+.face-unlock-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-color: var(--color-lime);
+  border-style: solid;
+  border-width: 0;
+}
+
+.face-unlock-corner-tl {
+  top: -1px;
+  left: -1px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+
+.face-unlock-corner-tr {
+  top: -1px;
+  right: -1px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+
+.face-unlock-corner-bl {
+  bottom: -1px;
+  left: -1px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+
+.face-unlock-corner-br {
+  right: -1px;
+  bottom: -1px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
+}
+
+.face-unlock-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.face-unlock-title {
+  margin-top: 2px;
+  font-family: var(--font-serif);
+  font-size: 1.4rem;
+  line-height: 1.1;
+  color: var(--color-paper);
+}
+
+.face-unlock-note,
+.face-unlock-error {
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+.face-unlock-error {
+  color: #f0c5ba;
+}
+
+.face-unlock-button {
+  min-height: 40px;
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-lime) 30%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-lime) 6%, transparent);
+  color: var(--color-lime);
+  font-size: 0.75rem;
+  transition: background-color 140ms ease;
+}
+
+.face-unlock-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-lime) 12%, transparent);
+}
+
+.face-unlock-button:disabled {
+  opacity: 0.45;
+}
+
+.face-unlock-button:focus-visible {
+  outline: 2px solid var(--color-lime);
+  outline-offset: 2px;
+}
+
+@keyframes face-unlock-breathe {
+  50% {
+    opacity: 0.36;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face-unlock-frame[data-scanning="true"] svg {
+    animation: none;
+  }
+}
+
+.diary-book {
+  --book-width: 88px;
+  position: relative;
+  width: var(--book-width);
+  aspect-ratio: 3 / 4;
+  perspective: 1500px;
+}
+
+@media (min-width: 768px) {
+  .diary-book {
+    --book-width: 118px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .diary-book {
+    --book-width: 262px;
+  }
+}
+
+.diary-book-glow {
+  position: absolute;
+  inset: -70% -95%;
+  background: radial-gradient(
+    closest-side,
+    rgba(200, 241, 105, 0.075),
+    rgba(200, 241, 105, 0.015) 60%,
+    transparent 74%
+  );
+}
+
+.diary-book-body {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: rotateY(-12deg) rotateX(3deg);
+  transform-origin: center;
+}
+
+.diary-book[data-jolt] .diary-book-body {
+  animation: diary-book-jolt 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.diary-book-pages {
+  position: absolute;
+  inset: 5px -5px 5px 14px;
+  border-radius: 2px 5px 5px 2px;
+  background-image: repeating-linear-gradient(90deg, #dcd7c6 0 1px, #b7b1a0 1px 3px);
+  box-shadow: 3px 5px 16px rgba(0, 0, 0, 0.5);
+}
+
+.diary-book-leaf {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px 6px 6px 2px;
+  background-color: #ece7d9;
+  box-shadow: inset 0 0 0 1px rgba(20, 22, 16, 0.16);
+}
+
+.diary-book-leaf::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 50%;
+  border-left: 1px solid rgba(20, 22, 16, 0.08);
+}
+
+.diary-book-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 1px solid rgba(241, 240, 232, 0.16);
+  border-radius: 2px 7px 7px 2px;
+  background-color: #131711;
+  box-shadow:
+    inset 0 2px 0 rgba(241, 240, 232, 0.06),
+    0 34px 60px -30px rgba(0, 0, 0, 0.95);
+  transform: rotateY(0deg);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  transition: transform 760ms cubic-bezier(0.6, 0.02, 0.16, 1);
+}
+
+.diary-book[data-state="opening"] .diary-book-cover {
+  transform: rotateY(-154deg);
+}
+
+.diary-book-spine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 9%;
+  border-right: 1px solid rgba(200, 241, 105, 0.18);
+  border-radius: 2px 0 0 2px;
+  background-color: rgba(0, 0, 0, 0.28);
+}
+
+.diary-book-frame {
+  position: absolute;
+  inset: 9%;
+  border: 1px solid rgba(200, 241, 105, 0.26);
+  border-radius: 1px;
+}
+
+.diary-book-face {
+  position: absolute;
+  inset: 15% 14% 12% 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+}
+
+.diary-book-mark {
+  width: 56%;
+  color: var(--color-paper);
+  opacity: 0.72;
+}
+
+.diary-book-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-paper);
+  font-family: var(--font-serif);
+  font-size: clamp(0.68rem, calc(var(--book-width) * 0.082), 1.4rem);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.diary-book-meta {
+  color: var(--color-lime);
+  font-family: var(--font-mono);
+  font-size: clamp(0.4rem, calc(var(--book-width) * 0.032), 0.55rem);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.diary-book-ribbon {
+  position: absolute;
+  z-index: 4;
+  left: 62%;
+  bottom: -13%;
+  width: 7%;
+  height: 22%;
+  background-color: var(--color-lime);
+  clip-path: polygon(0 0, 100% 0, 100% 74%, 50% 100%, 0 74%);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diary-book-cover {
+    transition: none;
+  }
+}
+

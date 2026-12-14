@@ -1,27 +1,30 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { deleteDiaryEntry } from "@/lib/actions/diary";
+import { tearOutDiaryEntry } from "@/lib/actions/diary";
 
 export function DeleteDiaryEntryButton({
   id,
   next = "/diary",
   compact = false,
+  draft = false,
 }: {
   id: string;
   next?: string;
   compact?: boolean;
+  draft?: boolean;
 }) {
   return (
-    <form action={deleteDiaryEntry}>
+    <form action={tearOutDiaryEntry}>
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="next" value={next} />
       <button
         type="submit"
         onClick={(event) => {
-          if (!window.confirm("Delete this diary page? This cannot be undone.")) {
-            event.preventDefault();
-          }
+          const message = draft
+            ? "Discard this draft? It was never sealed, so there is no page number to keep."
+            : "Tear this page out? Its number becomes a gap you can restore for 30 days.";
+          if (!window.confirm(message)) event.preventDefault();
         }}
         className={
           compact
@@ -30,7 +33,7 @@ export function DeleteDiaryEntryButton({
         }
       >
         <Trash2 className={compact ? "size-3.5" : "size-4"} aria-hidden />
-        Delete{compact ? "" : " page"}
+        {draft ? "Discard draft" : compact ? "Tear out" : "Tear out page"}
       </button>
     </form>
   );

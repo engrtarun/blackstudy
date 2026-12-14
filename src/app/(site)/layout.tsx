@@ -6,6 +6,7 @@ import { CourseSelectionProvider } from "@/components/course-selection-provider"
 import { ExamsFunnelGate } from "@/components/exams-funnel-gate";
 import { SiteShell } from "@/components/site-shell";
 import { ServiceWorkerRegister } from "@/components/sw-register";
+import { DiaryAutoLockWatcher } from "@/components/diary/diary-lock-watcher";
 import {
   COURSE_SELECTION_COOKIE,
   parseCourseId,
@@ -24,6 +25,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <>
       <JsonLd data={jsonLdGraph([websiteJsonLd(), organizationJsonLd()])} />
       <ServiceWorkerRegister />
+      <DiaryAutoLockWatcher />
       <CourseSelectionProvider initialCourse={initialCourse}>
         <ExamsFunnelGate />
         <SiteShell>{children}</SiteShell>

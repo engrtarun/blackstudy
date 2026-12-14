@@ -57,7 +57,13 @@ export async function getFriendDiaryPages(ownerId: string, viewerId: string | nu
       updatedAt: diaryEntries.updatedAt,
     })
     .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, ownerId), eq(diaryEntries.visibility, "friends")))
+    .where(
+      and(
+        eq(diaryEntries.userId, ownerId),
+        eq(diaryEntries.visibility, "friends"),
+        eq(diaryEntries.status, "sealed"),
+      ),
+    )
     .orderBy(desc(diaryEntries.entryDate))
     .limit(60);
 }
@@ -68,6 +74,12 @@ export async function countFriendDiaryPages(userId: string): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)` })
     .from(diaryEntries)
-    .where(and(eq(diaryEntries.userId, userId), eq(diaryEntries.visibility, "friends")));
+    .where(
+      and(
+        eq(diaryEntries.userId, userId),
+        eq(diaryEntries.visibility, "friends"),
+        eq(diaryEntries.status, "sealed"),
+      ),
+    );
   return row?.count ?? 0;
 }

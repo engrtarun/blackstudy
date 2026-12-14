@@ -8,6 +8,7 @@ import {
   Download,
   KeyRound,
   Laptop,
+  LockKeyhole,
   LogOut,
   Mail,
   MapPin,
@@ -25,6 +26,7 @@ import {
   clearUserWebsiteAction,
   deleteDiaryEntryAction,
   disableDiaryAiAction,
+  resetDiaryLockAction,
   resetFollowerOffsetAction,
   revokeCreatorTokensAction,
   revokeUserSessionAction,
@@ -63,6 +65,7 @@ const DONE_MESSAGES: Record<string, string> = {
   "reset-sent": "Reset code emailed to the account's Gmail.",
   "diary-ai-off": "Diary AI sharing forced off.",
   "diary-entry-deleted": "Diary page deleted. The deletion is in the audit ledger.",
+  "diary-lock-reset": "Diary PIN reset. The owner must set a new PIN.",
   "avatar-cleared": "Avatar cleared.",
   "bio-cleared": "Bio cleared.",
   "website-cleared": "Website cleared.",
@@ -77,7 +80,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   "email-not-configured": "Email delivery is not configured on this Worker.",
   "email-failed": "The email provider refused the reset message.",
   "reason-required":
-    "Add a reason of at least 3 characters before opening or deleting private diary content.",
+    "Add a reason of at least 3 characters. It is stored in the audit ledger.",
 };
 
 function DeviceIcon({ device }: { device: SessionDisplayItem["device"] }) {
@@ -472,10 +475,80 @@ export default async function AdminUserDetailPage({
                 { label: "Creator tokens", value: String(user.creatorTokenCount) },
                 { label: "Diary AI", value: user.diaryAiEnabled ? "On, by user" : "Off" },
                 { label: "Diary book", value: user.diaryTitle ?? "Default" },
+                {
+                  label: "Diary PIN",
+                  value: user.diaryLockEnabled ? "Locked" : "No PIN",
+                },
                 { label: "Follower offset", value: String(user.followerOffset) },
                 { label: "Updated", value: formatRelativeTime(user.updatedAt) },
               ]}
             />
+          </AdminPanel>
+
+          <AdminPanel
+            title="Diary lock"
+            description="Reset only. The PIN itself is a one-way hash and cannot be read."
+          >
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Status</dt>
+                <dd className="text-paper">{user.diaryLockEnabled ? "PIN is on" : "No PIN set"}</dd>
+              </div>
+              {user.diaryLockEnabled ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted">Last changed</dt>
+                    <dd className="text-paper">
+                      {user.diaryLockChangedAt ? formatRelativeTime(user.diaryLockChangedAt) : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted">Wrong tries</dt>
+                    <dd className="text-paper">{user.diaryLockFailedAttempts}</dd>
+                  </div>
+                  {/* eslint-disable-next-line react-hooks/purity -- admin view compares against the render time */}
+                  {user.diaryLockLockedUntil && Date.parse(user.diaryLockLockedUntil) > Date.now() ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-muted">Cooling down</dt>
+                      <dd className="text-[#f0c5ba]">
+                        until {formatRelativeTime(user.diaryLockLockedUntil)}
+                      </dd>
+                    </div>
+                  ) : null}
+                </>
+              ) : null}
+            </dl>
+
+            <form action={resetDiaryLockAction} className="mt-3 grid gap-2">
+              <input type="hidden" name="id" value={user.id} />
+              <label htmlFor="diary-lock-reason" className="text-[0.7rem] leading-5 text-muted">
+                Reason for the reset
+              </label>
+              <input
+                id="diary-lock-reason"
+                name="reason"
+                required
+                minLength={3}
+                maxLength={240}
+                placeholder="Verified by email to the account owner"
+                className="min-h-10 rounded-sm border border-line bg-forest px-3 text-sm text-paper outline-none focus:border-lime"
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                disabled={!user.diaryLockEnabled}
+                className="w-full justify-start"
+              >
+                <LockKeyhole className="size-3.5" aria-hidden />
+                Reset diary PIN
+              </Button>
+            </form>
+            <p className="mt-3 flex gap-1.5 text-[0.7rem] leading-5 text-muted">
+              <KeyRound className="mt-0.5 size-3 shrink-0" aria-hidden />
+              Clearing the PIN also signs out every unlocked diary session, deletes device keys and
+              revokes open AI grants. The owner sees this in their lock history.
+            </p>
           </AdminPanel>
 
           <AdminPanel title="Role" description="Banning also signs the account out everywhere.">

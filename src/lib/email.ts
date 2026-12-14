@@ -405,3 +405,63 @@ export async function sendPasswordResetEmail(params: {
     return "failed";
   }
 }
+
+/**
+ * Diary PIN recovery. The code only opens the "choose a new PIN" screen; it
+ * cannot read a page or reveal the old PIN, because only a hash is stored.
+ */
+export async function sendDiaryPinResetEmail(params: {
+  toEmail: string;
+  recipientName: string;
+  code: string;
+  expiresMinutes: number;
+  recoverUrl: string;
+}): Promise<"sent" | "failed"> {
+  const config = readEmailConfig();
+  if (!config.configured || !config.provider) {
+    if (!warnedAboutMissingConfig) {
+      warnedAboutMissingConfig = true;
+      console.warn(
+        "[email] Diary PIN recovery is disabled: set BREVO_API_KEY (or SMTP2GO_API_KEY/SENDGRID_API_KEY/RESEND_API_KEY) and EMAIL_FROM on the Worker.",
+      );
+    }
+    return "failed";
+  }
+
+  const subject = `Your BlackStudy diary PIN reset code: ${params.code}`;
+  const text = [
+    `Hi ${params.recipientName},`,
+    "",
+    `Your BlackStudy diary PIN reset code is ${params.code}.`,
+    "",
+    `Enter it at ${params.recoverUrl} to choose a new four-digit PIN. The code expires in ${params.expiresMinutes} minutes.`,
+    "",
+    "Your pages stay exactly where they are. A reset replaces the PIN; it cannot reveal the old one.",
+    "",
+    "If you did not ask for this, ignore the email. Your current PIN still works.",
+  ].join("\n");
+
+  const html = `
+    <div style="background:#0b0d0c;color:#f1f0e8;padding:32px;font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #2a2b28;border-radius:8px;">
+      <p style="color:#c8f169;font-size:12px;letter-spacing:1px;text-transform:uppercase;margin:0 0 12px;">BlackStudy diary lock</p>
+      <h1 style="font-size:24px;line-height:1.25;margin:0 0 12px;color:#f1f0e8;">Your 6-digit reset code</h1>
+      <p style="font-family:monospace;font-size:34px;letter-spacing:8px;font-weight:700;color:#c8f169;margin:0 0 16px;">${escapeHtml(params.code)}</p>
+      <p style="font-size:15px;line-height:1.6;color:#f1f0e8;margin:0 0 20px;">Enter this code to choose a new four-digit PIN. It expires in ${params.expiresMinutes} minutes. Your pages stay exactly where they are.</p>
+      <a href="${escapeHtml(params.recoverUrl)}" style="display:inline-block;background:#c8f169;color:#0b0d0c;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:4px;">Choose a new PIN</a>
+      <p style="font-size:13px;line-height:1.6;color:#96958f;margin:20px 0 0;">If you did not ask for this, ignore the email. Your current PIN still works.</p>
+    </div>
+  `.trim();
+
+  try {
+    const sent = await sendWithProvider(config, {
+      toEmail: params.toEmail,
+      toName: params.recipientName,
+      subject,
+      text,
+      html,
+    });
+    return sent ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
+}

@@ -1,12 +1,12 @@
 # BlackStudy Database Architecture & Low-Level Design Audit
 
-**Date:** 2026-12-11
+**Date:** 2026-12-12
 **Repository:** `C:\Users\pocot\Music\Black Study`
 **Branch:** `feat/diary-calendar-friends-tests`
-**Commit:** `51bae84d27badff26f5081e5338102a2c996dd9b` (`51bae84`, 2026-12-10)
-**Working tree:** dirty — 111 modified files, 61 untracked files (includes 5 untracked migrations and several new feature modules). The audit reads the working tree, not the last commit.
+**Commit:** the audit started at `51bae84d27badff26f5081e5338102a2c996dd9b` (`51bae84`). During the session an external commit `0866231e9454c28931f3a2d07aa672ba89987dba` ("feat: ship the accumulated batch") landed at 2026-12-12 00:04 IST and committed the working tree that the audit had been reading. File contents did not change; only their git state did. The final re-check was done against HEAD `0866231`.
+**Working tree:** after that commit, clean except the three documents produced by this audit (and one untracked Google verification file, not touched). The audit reads the working tree.
 **Database technology:** Cloudflare D1 (SQLite), accessed through Drizzle ORM.
-**Audit type:** read-only architectural audit. No application code, schema, migration, seed or production database was modified.
+**Audit type:** read-only architectural audit. No application code, schema, migration, seed or production database was modified. The only files written are the three documents under `docs/architecture/`.
 
 ### Evidence labels used in this report
 
@@ -67,12 +67,9 @@ The request path is: browser → Pages proxy → Worker (Next.js) → server com
 
 ### 2.1 Working-tree state
 
-**VERIFIED FACT.** `git status --porcelain` reports 111 modified and 61 untracked paths. The untracked set includes:
+**VERIFIED FACT (re-checked at the end of the audit).** At the start, `git status --porcelain` reported 111 modified and 61 untracked paths. During the audit an external commit (`0866231`) committed that entire working tree, including the in-progress audit document. After the commit the tree is clean except the three audit documents and one untracked Google verification file. All 35 migrations are now tracked (at the start only 30 were).
 
-- `migrations/0029_admin_ops_audit.sql`, `migrations/0030_integration_registry.sql`, `migrations/0032_calendar_items.sql`, `migrations/0033_hero_slots.sql`, `migrations/0034_hero_slots_reviews.sql`
-- new modules for calendar, feed hero, admin access/audit/ops/integrations, media search, theme, service worker, and their tests.
-
-Consequence: **the committed repository does not contain the schema the working tree and the local database use.** This is a deployment and review risk, recorded as LLD-033.
+Consequence for this report: every finding was derived from the same file contents, which the commit preserved. Only findings about git tracking changed: LLD-033's "untracked migrations" part is now historical, while its deploy-gating and unknown-production-state parts remain open.
 
 ---
 
@@ -129,7 +126,7 @@ Consequence: **the committed repository does not contain the schema the working 
 | CHECK constraints | **2** (`shared_diary_books.status`, `hero_slots.position BETWEEN 1 AND 9`) |
 | Views | 0 |
 | Triggers | 0 |
-| Migration files on disk / applied locally / tracked in git | **35 / 35 / 30** |
+| Migration files on disk / applied locally / tracked in git | **35 / 35 / 35** (30 tracked at audit start; the external mid-audit commit added the other 5) |
 | Tables declared in `src/db/schema.ts` | **40** |
 | Column-level drift schema ↔ local DB | **0** (scripted comparison) |
 
@@ -158,7 +155,7 @@ Three different "schemas" exist and they do not fully agree:
 
 ## 5. Table-by-table analysis
 
-Row counts are from the **local development D1** on 2026-12-11 and only show which paths are exercised locally; they are not production volumes. "Idx" counts all indexes including automatic PK/UNIQUE indexes. Full column lists are in section 6.
+Row counts are from the **local development D1** on 2026-12-11/12 and only show which paths are exercised locally; they are not production volumes. "Idx" counts all indexes including automatic PK/UNIQUE indexes. Full column lists are in section 6.
 
 ### 5.1 Catalog and academics
 
@@ -1084,7 +1081,7 @@ erDiagram
 | `calendar_items` | **CASCADE** to checks. |
 | `creator_oauth_clients` | **CASCADE** to codes and tokens. |
 
-**Ownership model:** every private table is user-owned (`user_id`, `author_user_id`, `owner_user_id`/`invited_user_id`, `uploader_id`) and every application query that was inspected filters on the owner. The one media read path that does not is LLD-001.
+**Ownership model:** every private table is user-owned (`user_id`, `author_user_id`, `owner_user_id`/`invited_user_id`, `uploader_id`). Every member-facing query that was inspected filters on the owner; admin queries run behind the admin session (and the diary view additionally requires a successful audit write). The one read path with no ownership check is media (LLD-001).
 
 **Polymorphic relationships (no FK possible):** `comments.target_id` and `content_reports.target_id` are typed by `target_type`; the application validates the target before insert. Consequence: deleting a target does not remove its comments/reports automatically, and nothing prevents a dangling `target_id`.
 
@@ -1094,7 +1091,7 @@ erDiagram
 
 ### 8.1 Inventory
 
-**VERIFIED FACT.** 104 explicitly named indexes + 38 automatic indexes across 40 tables (section 4). The schema declares 97 named indexes; the 7-index difference is explained in 8.4.
+**VERIFIED FACT.** 104 explicitly named indexes + 38 automatic indexes across 40 tables (section 4). `schema.ts` declares 97 of them through `index()`/`uniqueIndex()`; six of the seven-index difference are inline `.unique()` column constraints that drizzle-kit names on generation (`articles_slug_unique`, `resources_slug_unique`, `subjects_slug_unique`, `solved_questions_slug_unique`, `user_sessions_token_hash_unique`, `creator_access_tokens_token_hash_unique`), and the seventh is the legacy `users_username_unique`, discussed in 8.4.
 
 ### 8.2 Measured query plans (local D1, read-only)
 
@@ -1147,13 +1144,13 @@ erDiagram
 | `creator_access_tokens_expires_idx` | No query in `src/` filters creator tokens by expiry; revoke/verify use id/hash. |
 | `rate_limits_updated_idx` | No query filters by `updated_at`; the prune filters `window_start`. |
 
-These are P3 clean-ups; none is a correctness problem. Removing indexes is a migration and should be validated with `EXPLAIN QUERY PLAN` before and after.
+These are P3 clean-ups under LLD-020 (index hygiene); none is a correctness problem. Removing indexes is a migration and should be validated with `EXPLAIN QUERY PLAN` before and after.
 
 ---
 
 ## 9. Migration history
 
-**VERIFIED FACT.** 35 migration files exist (`0000`–`0034`); all are applied in the local D1 (`d1_migrations` has 35 rows, latest `0034_hero_slots_reviews.sql`). Only 30 are tracked by git.
+**VERIFIED FACT.** 35 migration files exist (`0000`–`0034`); all are applied in the local D1 (`d1_migrations` has 35 rows, latest `0034_hero_slots_reviews.sql`). All 35 are tracked as of HEAD `0866231`; at audit start only 30 were tracked.
 
 | Range | What they added | Style |
 | --- | --- | --- |
@@ -1166,9 +1163,9 @@ These are P3 clean-ups; none is a correctness problem. Removing indexes is a mig
 ### 9.1 Findings
 
 1. **Journal/snapshot drift (LLD-032).** `migrations/meta/_journal.json` contains entries only for `0000`–`0013`, and snapshot files exist only for `0000`–`0005` and `0012`. `package.json:17` still exposes `db:generate`. A `drizzle-kit generate` run would diff `schema.ts` against a stale snapshot and can re-emit changes already applied by `0014`–`0034` (or emit destructive drops for constraints the snapshot knows but the current schema file does not declare, such as `users_username_unique`).
-2. **Untracked migrations (LLD-033).** `0029`, `0030`, `0032`, `0033`, `0034` are untracked. A deploy built from git does not contain them.
+2. **Migration tracking (LLD-033).** At audit start `0029`, `0030`, `0032`, `0033`, `0034` were untracked; the external mid-audit commit `0866231` tracked them. The remaining problem is process: deployment still neither applies nor gates migrations, and production state is unrecorded.
 3. **Deployment does not migrate.** `.github/workflows/deploy.yml:37-41` only runs `bun run deploy` (OpenNext build + `wrangler deploy`). `docs/deployment.md:143-154` says migrations must be run manually first. There is no CI check that remote schema matches `migrations/`.
-4. **Production schema state is UNKNOWN.** `docs/deployment.md:21-23` says the production database is migrated but not seeded, last verified 2026-12-09. That claim predates the five untracked migrations in this working tree and could not be verified remotely in this audit.
+4. **Production schema state is UNKNOWN.** `docs/deployment.md:21-23` says the production database is migrated but not seeded, last verified 2026-12-09. That claim predates the five latest migrations and could not be verified remotely in this audit.
 5. **Legacy rebuilds disable foreign keys unsafely (LLD-035).** `0003` and `0005` wrap table rebuilds in `PRAGMA foreign_keys=OFF`. On D1 this pragma cannot change enforcement inside a migration transaction; the documented tool is `PRAGMA defer_foreign_keys = on`. On a populated database, `DROP TABLE users/articles` with enforcement on would execute the implicit delete and fire `ON DELETE CASCADE`. These migrations already ran, so this is historical, but the pattern must not be copied.
 6. **No `PRAGMA optimize` after migrations (LLD-036).** D1 recommends it after schema changes so the planner has statistics.
 7. **Schema file does not model two CHECK constraints (LLD-037).** `0028` and `0033` added CHECKs that `schema.ts` omits; a future generated table rebuild could drop them.
@@ -1300,7 +1297,7 @@ Only section 8.2 is measured (query plans). No production latency, rows-read or 
 - **Session tokens:** only `sha256(token)` is stored; the cookie carries `<sessionId>.<secret>`; comparison uses a constant-time helper (`auth.ts:177-188`, `security.ts:27-32`).
 - **Creator MCP tokens:** same hash-only discipline; OAuth codes are hashed and burned in one guarded UPDATE; PKCE S256 required; redirect URIs exact-match (loopback port exception only); RFC 8707 audience check (`creator/oauth.ts`, `creator/consent.ts`).
 - **Admin session:** HMAC-signed stateless cookie with expiry and nonce; configuration refuses to enable with short password/secret (`security.ts:100-116`).
-- **CSRF:** every server action and cookie-authenticated route calls `assertSameOrigin` / `requestIsSameOrigin`.
+- **CSRF:** the server-action modules inspected apply `assertSameOrigin` (or an admin-session guard that includes it) before mutations, and cookie-authenticated routes use `requestIsSameOrigin`.
 - **SQL injection:** no injectable raw SQL was found in application code. Raw values go through Drizzle bindings (`sql`` templates, `likePattern`, `sql.join`); the only string-built SQL is in maintenance scripts (`pack-to-sql.mjs` escapes quotes; `archive-pdfs.mjs` sources values from D1). This is a code-level assessment, not a scanner result.
 - **Password and OTP storage:** PBKDF2-SHA256 with per-row salt; OTP codes are hashed; raw IPs are never stored, only salted hashes.
 - **Authorization in queries:** diary, calendar, sessions, articles, submissions and MCP tokens are filtered by owner in SQL (section 10).
@@ -1391,7 +1388,7 @@ A separate Worker `blackstudy-cron-scheduler` has two cron triggers (`*/5 * * * 
 | Area | Debt | Findings |
 | --- | --- | --- |
 | Schema source of truth | Drizzle schema, SQL migrations and metadata journal disagree; hand-written vs generated styles mix | LLD-032, LLD-037 |
-| Deployment | Migrations not gated by CI; 5 untracked; production state unknown | LLD-033 |
+| Deployment | Migrations not gated by CI; production state unknown | LLD-033 |
 | Transactions | No `db.batch` despite D1's atomic batch support; compensating writes only | LLD-008, LLD-009, LLD-010 |
 | Storage | Binary blobs in the OLTP database; no garbage collection; public serving of private files | LLD-001, LLD-012, LLD-014, LLD-013 |
 | Query budget | High per-request fan-out and unbounded write loops against a 50-query Free limit | LLD-015, LLD-016, LLD-017 |
@@ -1414,7 +1411,7 @@ A separate Worker `blackstudy-cron-scheduler` has two cron triggers (`*/5 * * * 
 | --- | --- | --- | --- | --- |
 | Private submission files leak via media URL | Medium (UUID must leak) | High (answer keys, personal docs) | LLD-001 | Add authorization + private caching |
 | D1 reaches the 500 MB Free cap and all writes fail | Medium over time | Critical (total outage) | LLD-012 | Move blobs to R2/CDN; retain and archive; monitor size |
-| A migration is applied out of order or regenerated wrongly | High (journal stale, 5 untracked) | High (schema corruption / data loss) | LLD-032, LLD-033 | Re-baseline journal; CI migration gate; backup before migrate |
+| A migration is applied out of order or regenerated wrongly | High (journal stale; deploy ungated) | High (schema corruption / data loss) | LLD-032, LLD-033 | Re-baseline journal; CI migration gate; backup before migrate |
 | Free-plan 50-query limit hit on a page or cron | Medium at growth | High (500 errors, missed publishes) | LLD-015, LLD-016, LLD-017 | Batch queries, consolidate, measure per route |
 | Partial write leaves inconsistent state | Medium | Medium/High | LLD-008, LLD-009, LLD-010 | `db.batch` atomic sections |
 | Approved paper link 404s after PDF archive | High once archive runs | Medium | LLD-013 | Redirect for PDF MIME types; update resource URL |
@@ -1422,6 +1419,417 @@ A separate Worker `blackstudy-cron-scheduler` has two cron triggers (`*/5 * * * 
 | Admin action cannot be attributed | Certain | Medium | LLD-002 | Named operator in session + audit |
 | Database loss beyond 7 days | Low/Medium | Critical | LLD-034 | Scheduled exports |
 | Search degrades as catalog grows | Medium | Medium | LLD-019 | FTS5 trigram when measured |
+
+---
+
+## 16. Recommended improvements (5W1H)
+
+Each finding keeps a permanent ID from `database-lld-tracker.md`. P0 and P1 findings get the full template; P2 findings get a compact version of the same fields; P3 findings are summarized in a table because their fixes are small, independent clean-ups.
+
+### 16.1 P0 and P1 findings
+
+#### LLD-001 — Private media is publicly readable (P0, Medium)
+
+- **WHAT:** `GET /api/media/[id]` serves any `media_uploads` row to anyone, including private submission PDFs, with a one-year public immutable cache.
+- **WHY:** Uploaded question papers and answer keys are private user content. UUID unguessability is not an authorization control, and an immutable public cache makes revocation impossible after a URL leaks.
+- **WHERE:** `src/app/api/media/[id]/route.ts:10-53`; producers `src/lib/media-storage.ts:270-342`; consumers `src/lib/mcp/creator-tools.ts:310-335, 967, 2277`.
+- **WHO:** Every student who uploads a paper/answer key through the Creator MCP; admins reviewing submissions; anyone who obtains a URL.
+- **WHEN:** On any unauthenticated GET of `/api/media/<uuid>` for a row whose `purpose = 'submission'` (or any future private purpose).
+- **HOW:**
+  1. **Current implementation:** select by id → check MIME is servable → if blob exists, return bytes with `Content-Disposition: inline` and `Cache-Control: public, max-age=31536000, immutable`; if the blob was archived, redirect only for image MIME types.
+  2. **Evidence (VERIFIED FACT):** the route has no call to `getCurrentUser` or `getAdminSession`; the MCP tool description calls the returned URL "a public URL"; `get_setup_guide` says PDFs are "served inline from /api/media/<uuid>".
+  3. **Root cause:** one route serves two different security domains (public article assets and private moderation files), and the table has no access-policy column.
+  4. **Proposed architecture:** add an explicit access policy. Minimal: in the route, require a session when `purpose === 'submission'` and allow only `uploader_id === user.id` or an admin session; respond `Cache-Control: private, no-store`. Public purposes keep the immutable cache. Durable: add `media_uploads.visibility` (`public`/`private`) and serve private objects through short-lived signed URLs.
+  5. **Alternatives considered:** (a) rely on UUID secrecy — rejected, no access control; (b) move everything private to R2 signed URLs now — best long-term but requires R2 adoption (LLD-012); (c) per-purpose check in the route — smallest safe fix.
+  6. **Advantages:** closes the exposure with no schema change; preserves public asset caching.
+  7. **Disadvantages:** session check adds one D1 read to submission fetches; admin review needs the admin cookie (it already has one).
+  8. **Performance implications:** one extra auth query only for private media; public images unchanged.
+  9. **Security implications:** removes the only unauthenticated read of private user data found in this audit.
+  10. **Migration requirements:** none for the minimal fix; `visibility` column if the durable design is chosen.
+  11. **Rollback:** revert the route change; no data change.
+  12. **Verification:** e2e test: anonymous GET of a submission URL → 401/404; owner GET → 200; admin GET → 200; anonymous GET of an article image → 200 with immutable cache; archived PDF URL → 302.
+  13. **References:** section 19 [R2 presigned URLs], [D1 limits].
+
+#### LLD-008 — Contribution approval is not atomic (P1, Medium)
+
+- **WHAT:** The approval claim (`UPDATE contributions`) and the resource insert are separate statements; only a caught exception triggers compensation.
+- **WHY:** A Worker crash, timeout or D1 error between the two statements leaves a contribution marked `approved` with `published_resource_id` pointing at nothing, so it can never be approved again.
+- **WHERE:** `src/lib/actions/admin.ts:138-232`.
+- **WHO:** Admins approving submissions; submitters whose material disappears from the queue.
+- **WHEN:** During approval, especially under D1 contention/timeouts or a deploy in the middle.
+- **HOW:**
+  1. **Current implementation:** guarded UPDATE with RETURNING; then INSERT resource; then touch subject; then optional solution insert; catch → compensating UPDATE back to pending.
+  2. **Evidence:** the comment itself says D1 serializes writes and the claim prevents double approval, but the insert is not in the same transaction.
+  3. **Root cause:** D1 has no interactive transactions and the code was written with sequential statements.
+  4. **Proposed architecture:** make the whole approval idempotent and atomic with `db.batch([...])`: (a) claim UPDATE with status guard, (b) `INSERT OR IGNORE` into resources using the deterministic `contribution-<id>` key, (c) subject touch, (d) `INSERT OR IGNORE` for the deterministic solution id. Because the ids are deterministic, a retry or a loser batch cannot duplicate rows, and the batch commits or rolls back as one SQLite transaction. Read the solution media URL before the batch (read-only).
+  5. **Alternatives:** a SQLite-backed Durable Object for branching on a read, or an explicit `BEGIN` (rejected by D1).
+  6. **Advantages:** no stranded rows; fewer round trips; one query against the invocation limit.
+  7. **Disadvantages:** the batch cannot branch on the claim result, so idempotent inserts are mandatory; error messages become coarser.
+  8. **Performance:** one batch instead of 3–5 statements.
+  9. **Security:** no direct security change; prevents moderator confusion/data loss.
+  10. **Migration:** none.
+  11. **Rollback:** revert the action; existing rows unaffected.
+  12. **Verification:** concurrency test with two approvals of the same contribution (one resource, one solution); fault-injection test that kills after the claim and asserts no approved-without-resource state.
+  13. **References:** section 19 [D1 batch], [D1 SQL statements].
+
+#### LLD-010 — Credential and session changes are not atomic (P1, Medium)
+
+- **WHAT:** Password reset/change updates the password, revokes sessions and deletes challenges in separate statements.
+- **WHY:** A failure between them can leave a stolen session alive after a password reset, which is exactly the attack the reset is meant to stop.
+- **WHERE:** `src/lib/actions/password-reset.ts:318-339`; `src/lib/actions/profile.ts:275-289`.
+- **WHO:** Any account recovering or changing a password.
+- **WHEN:** On reset/change under a D1 error, Worker timeout or crash.
+- **HOW:**
+  1. **Current implementation:** update hash → delete challenges → revoke all sessions → create a new session.
+  2. **Evidence:** each step is an independent await.
+  3. **Root cause:** no transaction boundary.
+  4. **Proposed architecture:** `db.batch([update users, delete all user_sessions for user, delete challenges])`, then create the new session. The session cookie cannot be part of the batch, but a failure after the batch leaves the user signed out with the new password (safe); the current code already handles that message.
+  5. **Alternatives:** revoke sessions first (then a crash leaves the password unchanged but the user signed out — also safe but confusing); Durable Object (overkill).
+  6. **Advantages:** password and revocation always agree.
+  7. **Disadvantages:** the new session is still a separate step.
+  8. **Performance:** one batch instead of three statements.
+  9. **Security:** closes a window where old credentials survive a reset.
+  10. **Migration:** none.
+  11. **Rollback:** revert.
+  12. **Verification:** fault-injection test: fail session creation, assert all old sessions are gone and the password is updated.
+
+#### LLD-012 — Binary media is stored inside D1 (P1, Medium)
+
+- **WHAT:** The default storage provider writes base64 file bytes into `media_uploads.data_base64`, and diary covers into `diary_book_settings.cover_data_base64`.
+- **WHY:** D1 is the relational OLTP database, and on the Free plan it is capped at 500 MB. Binary blobs inflate every backup, every export and every row read, and can exhaust the database so that *all* writes fail.
+- **WHERE:** `src/lib/media-storage.ts:31-34, 230-249`; `src/lib/actions/diary.ts:14, 40-69`; `src/db/schema.ts:613-635, 1023-1032`.
+- **WHO:** Students uploading images/PDFs and writing diary pages; the whole application when the database fills.
+- **WHEN:** Every upload without ImageKit/Cloudinary configured; every diary cover save.
+- **HOW:**
+  1. **Current implementation:** magic-byte validation → 1 MiB cap → base64 into D1 → `/api/media/<id>` serves it. Approved PDFs are later moved to GitHub/jsDelivr and the blob cleared.
+  2. **Evidence:** `D1_MAX_UPLOAD_BYTES = 1_048_576` with the comment "Keep D1 base64 rows safely below D1's 2 MB string/row limit"; the official Free database cap is 500 MB.
+  3. **Root cause:** zero-config, zero-cost storage was chosen to avoid a CDN account; D1 was the only always-present binding.
+  4. **Proposed architecture:** object storage for bytes, D1 for metadata. Target R2 (10 GB free tier, no egress fees) with `media_uploads.object_key`, `provider`, and `url`; public assets through a public bucket/domain, private submissions through short-lived signed URLs. If R2 cannot be enabled without a payment method (UNVERIFIED), keep the current CDN providers or the GitHub archive for public approved files and enforce a per-user quota plus a size monitor for the rest; move diary covers out of D1 first because they are pure blobs.
+  5. **Alternatives:** ImageKit/Cloudinary (already coded, external accounts), GitHub archive (public content only), keep D1 with hard quotas.
+  6. **Advantages:** protects the 500 MB relational budget; smaller/faster backups; better serving.
+  7. **Disadvantages:** new binding, credentials and a consistency problem between DB rows and objects (deletion, orphan repair).
+  8. **Performance:** removes the largest rows from D1's single-threaded write path.
+  9. **Security:** private files must use signed URLs, not public bucket paths (LLD-001).
+  10. **Migration:** add columns → dual-write or backfill objects → verify hash round-trip → clear `data_base64` → switch the route; keep the old blob until verified.
+  11. **Rollback:** keep blobs until the new path is proven; the route can fall back to D1.
+  12. **Verification:** count/size before/after, hash round-trip per object, DB size drop, media fetch tests.
+  13. **References:** section 19 [R2 pricing], [R2 Workers API], [Storage options], [UGC architecture].
+
+#### LLD-013 — Archived PDFs return 404 (P1, Small)
+
+- **WHAT:** After `archive-pdfs.mjs` clears a PDF blob and sets a jsDelivr `url`, `/api/media/<id>` returns 404 instead of redirecting.
+- **WHY:** Every public paper approved from a file submission points at that URL; the archive job therefore breaks the public download link it was supposed to preserve.
+- **WHERE:** `src/app/api/media/[id]/route.ts:35-40` checks `ALLOWED_MEDIA_MIME_TYPES` (images) before redirecting; `scripts/archive-pdfs.mjs:10-13` states the route "already serves `url` with a 302 whenever the blob is empty".
+- **WHO:** Students downloading approved papers; maintainers.
+- **WHEN:** After the first `sync:pdfs` run for an approved PDF.
+- **HOW:**
+  1. **Current implementation:** `if (!row.dataBase64) { if (url https && ALLOWED_MEDIA_MIME_TYPES.has(mime)) redirect; return 404; }`.
+  2. **Evidence:** `SERVABLE_MEDIA_MIME_TYPES` explicitly includes `application/pdf`, but the redirect uses the narrower image set.
+  3. **Root cause:** the redirect branch was written for images and not updated when PDFs moved to the archive.
+  4. **Proposed architecture:** redirect when the MIME is in `SERVABLE_MEDIA_MIME_TYPES` and the URL is an allowlisted https host (jsDelivr/GitHub or the configured CDN), else 404. Add a unit test with a PDF row.
+  5. **Alternatives:** update every `resources.external_url` at archive time (a data write, and old links still 404) — redirect is better.
+  6. **Advantages:** one-line fix, restores all archived links.
+  7. **Disadvantages:** open redirect risk if `url` is attacker-writable; it is currently server-written only, but an allowlist keeps it safe.
+  8. **Performance:** none.
+  9. **Security:** keep the https + host allowlist.
+  10. **Migration:** none.
+  11. **Rollback:** revert.
+  12. **Verification:** insert a local PDF row with empty blob and a jsDelivr URL; GET returns 302 to the URL; a `javascript:` or non-allowlisted URL returns 404.
+
+#### LLD-015 — Per-request query fan-out against the 50-query Free limit (P1, Medium)
+
+- **WHAT:** Several read functions issue 9–22 statements, and pages compose several of them.
+- **WHY:** The Free plan allows 50 queries per Worker invocation. Exceeding it returns errors for the whole request, and D1 is single-threaded, so latency accumulates.
+- **WHERE:** `src/db/article-queries.ts:512-756` (profile), `src/db/queries.ts:493-568` (home review pool), `src/db/catalog-queries.ts:538-628` (subject hub), `src/lib/auth.ts:534-620`.
+- **WHO:** Every visitor at growth.
+- **WHEN:** Profile, home, subject, search and admin pages that combine several data loaders.
+- **HOW:**
+  1. **Current implementation:** independent awaits and `Promise.all` groups; each Drizzle statement is a separate D1 query.
+  2. **Evidence:** the counts in section 11.2, from code inspection; the official limit is 50.
+  3. **Root cause:** no query budget or instrumentation; functions were built for correctness, not for the invocation limit.
+  4. **Proposed architecture:** (a) wrap `getCurrentUser` in React `cache()` so one request resolves it once; (b) send independent statements through `db.batch()` (one query against the limit and one round trip); (c) collapse profile lists into fewer queries (for example fetch articles once and reuse for authored/collab/reposted lists); (d) cap the per-course review slices; (e) add a dev-only query counter or read `meta` from D1 results and assert a per-route budget in e2e.
+  5. **Alternatives:** upgrade to Workers Paid (not allowed under ₹0), Cloudflare cache for public pages.
+  6. **Advantages:** headroom, lower latency, lower rows read.
+  7. **Disadvantages:** `batch` returns typed tuples and can make code less readable; over-batching hides dependencies.
+  8. **Performance:** fewer round trips; identical SQL.
+  9. **Security:** none.
+  10. **Migration:** none.
+  11. **Rollback:** each consolidation is independent.
+  12. **Verification:** per-route statement counter < 50 in e2e; response equality tests before/after.
+
+#### LLD-016 — Follower notification fan-out inserts one row per follower (P1, Small)
+
+- **WHAT:** `notifyFollowersOfArticle` runs one INSERT per follower (up to 200) after sending emails.
+- **WHY:** This can exceed the invocation query budget by itself and makes publishing latency unpredictable; failures are swallowed, so notifications silently disappear.
+- **WHERE:** `src/lib/notifications.ts:41-97`.
+- **WHO:** Authors' followers.
+- **WHEN:** Every first publication of an article by every author.
+- **HOW:**
+  1. **Current implementation:** select followers → send emails with concurrency 5 → `for` loop INSERT ... ON CONFLICT DO NOTHING.
+  2. **Evidence:** the loop at lines 81-97.
+  3. **Root cause:** per-follower email status is stored in the same row, so the code wrote rows individually.
+  4. **Proposed architecture:** build the rows and insert in chunks of 10–25 with multi-row INSERT (or one `INSERT ... SELECT` from the follower list with a default email_status, followed by status updates only for the small emailed subset), sent through `db.batch()`.
+  5. **Alternatives:** a queue (Cloudflare Queues) for fan-out; a durable object. Queues add a paid-ish dependency and complexity; batching is enough at this scale.
+  6. **Advantages:** 200 statements → ≤ 10; fewer failure points.
+  7. **Disadvantages:** email status updates are a second statement.
+  8. **Performance:** major reduction in write time on the single-threaded DB.
+  9. **Security:** none.
+  10. **Migration:** none.
+  11. **Rollback:** revert.
+  12. **Verification:** unit test with 100 fake followers asserts row count and ≤ N statements (spy on the DB).
+
+#### LLD-017 — Scheduled publishing loop amplifies queries in one cron invocation (P1, Medium)
+
+- **WHAT:** `publishDueArticles` performs 1 + 3 queries per due article (up to 61) and then triggers notification fan-outs.
+- **WHY:** The cron runs as one Worker invocation with the Free 50-query budget; a backlog after downtime can fail halfway, and the notification fan-out compounds it.
+- **WHERE:** `src/lib/publish-scheduled.ts:23-98`; called from `src/app/api/internal/cron/route.ts:46-51`.
+- **WHO:** Authors with scheduled posts and their followers.
+- **WHEN:** Every 5-minute cron tick with due articles.
+- **HOW:**
+  1. **Current implementation:** select due rows → per row guarded UPDATE → queueIndexNow (select + insert) → after(notify).
+  2. **Evidence:** the loop and the per-row calls.
+  3. **Root cause:** per-row statements instead of set-based SQL.
+  4. **Proposed architecture:** (a) one `UPDATE articles SET ... WHERE id IN (SELECT id ... LIMIT 20) AND status='scheduled' ... RETURNING id, slug, published_at, author...` (atomic claim of the whole set); (b) one multi-row insert into `indexnow_queue` (chunked); (c) batched notification inserts (LLD-016). The guarded update remains the concurrency control.
+  5. **Alternatives:** keep per-row claims (safe but expensive).
+  6. **Advantages:** constant ~3 statements per tick instead of linear.
+  7. **Disadvantages:** the RETURNING set must carry every field the notification needs; SQL gets longer.
+  8. **Performance:** removes the burst.
+  9. **Security:** none.
+  10. **Migration:** none.
+  11. **Rollback:** revert.
+  12. **Verification:** seed 20 scheduled articles, run two overlapping ticks, assert each published once and statement count ≤ 10.
+
+#### LLD-032 — Drizzle journal and snapshots are stale (P1, Medium)
+
+- **WHAT:** `migrations/meta/_journal.json` ends at `0013` and snapshots exist only for `0000`–`0005` and `0012`, while 35 migrations exist.
+- **WHY:** `bun run db:generate` diffs against the stale snapshot; the next generated migration can re-apply changes (duplicate columns/errors) or drop constraints it does not see (e.g. `users_username_unique`). That is a schema-corruption path.
+- **WHERE:** `migrations/meta/`, `package.json:17`, `drizzle.config.ts`.
+- **WHO:** Any developer who runs `db:generate`.
+- **WHEN:** The next schema change.
+- **HOW:**
+  1. **Current implementation:** hand-written migrations 0014–0034 bypassed the journal.
+  2. **Evidence:** the journal entries and the snapshot file list.
+  3. **Root cause:** migration files were written by hand (or with another tool) without regenerating the Drizzle metadata.
+  4. **Proposed architecture (choose explicitly, decision log DEC-003):** (a) re-baseline: build a fresh snapshot from the current `schema.ts`, record it as the new starting point after `0034`, archive the old metadata, and document that no migration before the baseline may be regenerated; or (b) forbid `db:generate` and standardize on hand-written, reviewed SQL with a CI schema-diff check. Either way, prove it on a throwaway database: apply all migrations from zero, compare to the current schema, then confirm `generate` produces an empty diff.
+  5. **Alternatives:** `drizzle-kit pull` from a database to regenerate the schema (can lose comments/enum intent); `push` (not for production).
+  6. **Advantages:** makes future changes safe.
+  7. **Disadvantages:** re-baselining is a one-time delicate operation; the old journal must not be reused accidentally.
+  8. **Performance:** none.
+  9. **Security:** prevents accidental data loss.
+  10. **Migration:** a metadata-only change plus a documented cutoff.
+  11. **Rollback:** keep a copy of the old meta directory.
+  12. **Verification:** fresh-DB replay + empty generate diff + e2e on the replayed DB.
+  13. **References:** section 19 [D1 migrations], [Drizzle D1].
+
+#### LLD-033 — Deployment does not gate or apply migrations (P1, Small)
+
+- **WHAT:** `deploy.yml` deploys code without listing, applying or gating D1 migrations, and the production schema state is not recorded. (Five migrations were also untracked at audit start; the mid-audit commit `0866231` fixed that part.)
+- **WHY:** Code can ship expecting columns that do not exist remotely, or a migration can be applied twice/out of order. This is the classic "works locally, 500 in production" failure.
+- **WHERE:** `.github/workflows/deploy.yml:37-41`; `docs/deployment.md:143-154`; production `d1_migrations` state (UNKNOWN).
+- **WHO:** Deployers and every production user.
+- **WHEN:** The next deploy.
+- **HOW:**
+  1. **Current implementation:** manual `bun run db:migrate:remote` before deploy, documented; CI only runs local migrations for e2e.
+  2. **Evidence:** the deploy workflow steps; the docs; git history around `0866231`.
+  3. **Root cause:** migrations are a manual operational step with no automated check.
+  4. **Proposed architecture:** add a pre-deploy check `wrangler d1 migrations list blackstudy --remote` that fails on pending migrations, or apply them in a dedicated, manually approved workflow step after recording a Time Travel bookmark; record the applied list in `docs/deployment.md` after each release.
+  5. **Alternatives:** apply migrations automatically in deploy (risky without review); use a separate migration workflow (recommended).
+  6. **Advantages:** deploy and schema agree.
+  7. **Disadvantages:** deploys become two-step or need approval, which is the point.
+  8. **Performance:** none.
+  9. **Security:** avoids downtime/data loss.
+  10. **Migration:** none (process).
+  11. **Rollback:** Time Travel bookmark before migrate.
+  12. **Verification:** deploy dry run reports "no pending migrations"; a forced pending migration fails the gate.
+
+### 16.2 P2 findings (compact 5W1H)
+
+#### LLD-002 — Admin audit has no actor identity (P2, Large)
+**WHAT** The audit ledger records actions but not who performed them. **WHY** With a shared admin password there is no attribution, so an incident cannot be traced to a person. **WHERE** `src/lib/security.ts:100-144`, `src/lib/admin-audit.ts:37-62`, `admin_audit_log` columns (section 6). **WHO** Operators and the maintainer. **WHEN** Every privileged action. **HOW** Short term: add an operator field to the admin login and session payload and store it in `admin_audit_log.actor` (new nullable column; no FK because the admin is not a `users` row). Long term (decision DEC-005): per-admin accounts with roles. **Verify** an audit row contains the operator; a missing operator cannot log in. **Trade-off** the shared password is simple and stateless; per-admin accounts add a table and session lifecycle.
+
+#### LLD-003 — Privileged actions are only partially audited (P2, Small)
+**WHAT** Article moderation, contributions, resources, subjects, exams, academic data, report decisions and hero/settings writes do not call `logAdminAction`. **WHY** An append-only ledger that covers half the privileged surface gives false assurance. **WHERE** `admin-articles.ts`, `admin.ts`, `admin-resources.ts`, `admin-subjects.ts`, `admin-exams.ts`, `admin-academic.ts`, `discussions.ts:367-428`, `admin-feed-hero.ts`, `admin-settings.ts`. **WHO** Admins, future incident review. **WHEN** Every mutation above. **HOW** Define a mandatory audit event list (decision DEC-010); call `logAdminAction` with before/after metadata; add a lint/test convention. **Verify** each action produces exactly one row. **Trade-off** one extra write per admin action (negligible).
+
+#### LLD-004 — Gmail canonical uniqueness is app-only (P2, Medium)
+**WHAT** `users_email_unique` is exact-string; Gmail ignores dots and `+tags`, so two rows can represent one mailbox. **WHY** Duplicate identities break Google linking and password recovery (existing auth bug list AUTH-02/17). **WHERE** `src/db/schema.ts:387`, `user-auth.ts:65-84, 557-591`, `google-oauth.ts:134-168`, `password-reset.ts:141-158`. **WHO** Gmail users signing up or resetting passwords. **WHEN** Concurrent or mixed-spelling signups. **HOW** Run the duplicate audit query in `docs/security/auth-logic-bug-list.md`; resolve duplicates; add a deterministic `gmail_key` column (or an expression unique index) and set it on every write; make Google linking and login use it. **Verify** inserting `j.doe+tag@gmail.com` after `jdoe@gmail.com` fails at the DB. **Rollback** drop the index/column. **Trade-off** one more maintained column.
+
+#### LLD-005 — Admin child deletes are not scoped to the parent (P2, Small)
+**WHAT** `deleteSyllabusUnit` and `deletePaperSolution` delete by the child id alone. **WHY** A tampered form can delete a record unrelated to the page's parent, and the redirect claims success. **WHERE** `src/lib/actions/admin-academic.ts:195-205, 310-320`. **WHO** Admins. **WHEN** Crafted or stale forms. **HOW** Add `AND subject_id = ?` / `AND resource_id = ?` to the DELETE and check `returning()`. **Verify** a mismatched pair deletes nothing and shows an error.
+
+#### LLD-006 — Shared-diary invitee lookup is case-sensitive (P2, Small)
+**WHAT** The action lowercases the handle but compares `users.username` exactly, while usernames keep display case. **WHY** A mixed-case account can never be invited. **WHERE** `src/lib/actions/diary.ts:147-152`. **WHO** Inviters. **WHEN** Invitee's username contains uppercase. **HOW** Compare on `lower(users.username)` (the unique lower index exists) and also check a reverse pending invite. **Verify** invite `Sumit` by typing `sumit`.
+
+#### LLD-007 — Admin shared-diary deletion silently does nothing (P2, Small)
+**WHAT** `deleteDiaryEntryAction` with `scope=shared` sets `removed = []` and still logs and reports success. **WHY** The UI says a page was deleted when it was not. **WHERE** `src/lib/actions/admin-ops.ts:366-405`; message in `admin/users/[id]/page.tsx:65`. **WHO** Admins, diary owners. **WHEN** Deleting a shared-diary page from the admin view. **HOW** Either implement the scoped delete of `shared_diary_entries` (book + author ownership) or reject `scope=shared` with an explicit error; only report deleted when `removed.length > 0`. **Verify** shared page deleted or an honest error shown.
+
+#### LLD-009 — Collaborator replacement is not atomic (P2, Small)
+**WHAT** `syncArticleCollaborators` deletes all rows then inserts the new set. **WHY** An insert failure loses every co-author while the article save reports success. **WHERE** `src/lib/collaborators.ts:125-147`. **WHO** Multi-author articles. **WHEN** Validation/DB error or concurrent save. **HOW** Put DELETE + INSERT (and the article update where applicable) in `db.batch([...])`, or use a diff (delete removed, upsert kept) instead of delete-all. **Verify** fault injection after DELETE leaves the original rows.
+
+#### LLD-011 — Shared diary has no uniqueness constraint (P2, Small)
+**WHAT** Nothing prevents duplicate invitations for the same pair or a reciprocal pair. **WHY** Two concurrent invites create two books; entries split between them. **WHERE** `shared_diary_books`; `diary.ts:153-159`. **WHO** Diary owners and friends. **WHEN** Double submit or two tabs. **HOW** Deduplicate first, then add a partial unique index on a canonical pair (e.g. `pair_key` = sorted ids) `WHERE status IN ('pending','accepted')`; catch the conflict and show "already invited". **Verify** two parallel invites produce one row.
+
+#### LLD-014 — Media has no deletion or garbage-collection lifecycle (P2, Medium)
+**WHAT** No code deletes `media_uploads` rows; article deletion, rejected submissions and replaced avatars leave media forever, while `ON DELETE CASCADE` from the uploader means deleting an account can remove files still embedded in other authors' articles. **WHY** Storage (D1 or R2) grows without bound, private files linger after their purpose ends, and account deletion can break live content owned by someone else. **WHERE** `media_uploads`; deletes in `admin-resources.ts`, `admin-articles.ts`, `articles.ts`, `profile.ts` never touch it. **WHO** Storage budget, privacy. **WHEN** Continuously. **HOW** Record ownership/reference (`owner_article_id`, `ref_type/ref_id`, or a reference table); add a scheduled GC that deletes unreferenced rows older than N days after a dry-run report; clear D1 blobs first or archive them like PDFs; do not cascade media deletion from the uploader while other content may reference it. **Verify** orphan count query goes to zero; article images survive.
+
+#### LLD-018 — Composite indexes for measured hot sorts (P2, Small)
+**WHAT** Several frequent lists filter by status/author and then sort in a temp B-tree. **WHY** Temp sorts read every matching row; D1 bills rows read. **WHERE** Plans 1, 2, 12, 15, 18, 22 in section 8.2. **WHO** All readers at scale. **WHEN** Every list render. **HOW** Add targeted indexes: `resources(status, created_at)`, `resources(status, updated_at)`, `articles(author_id, status, published_at)`, `articles(status, created_at)`, `paper_solutions(resource_id, exam_year)`. For `coalesce(published_at, created_at)` ordering, first try a simpler order/index; if still needed, add a `STORED` generated `sort_at` column in a planned rebuild (D1 supports generated columns and indexes on them). **Verify** `EXPLAIN QUERY PLAN` no longer shows a temp B-tree for those queries and rows read drops. **Trade-off** more write maintenance per row.
+
+#### LLD-019 — LIKE search and FTS5 (P2, Medium)
+**WHAT** Search is `LIKE '%term%'` across many columns; `likePattern` does not escape `%`/`_`, and `admin-audit.ts:82-83` escapes them with a backslash but omits the `ESCAPE '\'` clause, so that escape is ineffective too. **WHY** Leading wildcards force scans; unescaped wildcards let a search for `%` match every row. **WHERE** `src/lib/sql-like.ts:9-19`, `queries.ts:54-71`, `article-queries.ts:276-288`, `catalog-queries.ts:364-373`, `admin-audit.ts:81-84`. **WHO** Search users. **WHEN** Every search. **HOW** Short term: escape `%`/`_` in `likePattern` (and keep the 50-byte D1 cap). Medium term: evaluate FTS5 with the trigram tokenizer (D1 supports FTS5; official D1 index guidance recommends it for arbitrary substring search), keeping the LIKE query as fallback. **Important trade-off:** D1 export is not supported for databases containing virtual tables unless the FTS tables are dropped first (official import/export doc), which affects the backup plan in LLD-034. **Verify** `EXPLAIN QUERY PLAN` uses the FTS index and result quality is compared on a sample query set. **Defer** until search cost is measured (decision DEC-006).
+
+#### LLD-023 — Two indexability flags can drift (P2, Small)
+**WHAT** `subjects.indexable` duplicates `subjects.indexing_status`. **WHY** Different readers check different flags (`llms.txt` checks both; several queries check only `indexable`), so drift produces inconsistent indexing. **WHERE** `src/db/schema.ts:23-39`; readers in `catalog-queries.ts`, `queries.ts`, `llms.txt/route.ts`, `api/v1/subjects/[slug]/route.ts`. **WHO** SEO and students. **WHEN** Any future write that sets one flag. **HOW** Make `indexing_status` the source of truth; migrate readers; in a rebuild migration drop `indexable` or replace it with a `VIRTUAL` generated column `indexable AS (indexing_status = 'indexable')`, optionally with a CHECK during the transition. **Verify** every query that filters indexability uses one expression; a subject with `noindex` is excluded everywhere.
+
+#### LLD-024 — `resources.semester` can drift from its subject (P2, Small)
+**WHAT** Semester is copied into `resources` when a resource is written, but changing a subject's semester does not update its resources. **WHY** Filters (`listResources` by semester) and the subject page then disagree. **WHERE** `src/db/schema.ts:67`; `admin-subjects.ts:103-120` (no resource update); `admin-resources.ts` sets semester from subject. **WHO** Students filtering by semester. **WHEN** After a subject semester edit. **HOW** Immediate: in `updateSubject`, update `resources.semester` for that subject in the same action (batch); add a reconciliation migration `UPDATE resources SET semester = (SELECT semester FROM subjects WHERE id = subject_id) WHERE ...`. Long term: stop storing it and join. **Verify** mismatch count query returns 0.
+
+#### LLD-025 — Soft links without foreign keys (P2, Medium)
+**WHAT** `resources.syllabus_unit_id`, `contributions.published_resource_id/file_media_id/solution_media_id/submitter_user_id` have no FK, and `comments.target_id` / `content_reports.target_id` are polymorphic with no cleanup when the target is deleted. **WHY** Deletes leave dangling pointers; a deleted unit/media/user leaves a resource or submission pointing at nothing, and comments/reports on deleted articles remain unreachable rows. **WHERE** Section 6, those tables; `admin-articles.ts:55-57` deletes an article without touching its comments. **WHO** Catalog and moderation. **WHEN** Any parent delete. **HOW** Plan a table-rebuild migration (`PRAGMA defer_foreign_keys=on`) adding `REFERENCES ... ON DELETE SET NULL` (or CASCADE where the child is meaningless); for polymorphic targets, delete or archive children in the same action and add an orphan check to a scheduled integrity job. Until then, add the orphan queries to the integrity check. **Verify** `PRAGMA foreign_key_check` clean and orphan counts zero. **Trade-off** rebuilds are risky; do them one table at a time with a backup.
+
+#### LLD-034 — No long-term backup beyond Time Travel (P2, Small)
+**WHAT** Only D1 Time Travel (7 days on Free) protects the database. **WHY** A bad migration or corruption discovered later is unrecoverable. **WHERE** `docs/deployment.md:181` (unchecked backup item). **WHO** Everyone. **WHEN** Disaster/after the retention window. **HOW** Schedule `wrangler d1 export blackstudy --remote --output=<file>` (or the `/export` REST API) to R2 or a GitHub release artifact weekly; record the Time Travel bookmark before every migration; document and test the restore in a local database. **Verify** a restore of the export into a fresh local D1 reproduces row counts and `integrity_check`. **Reference** D1 Import/Export docs.
+
+#### LLD-038 — Contribution-approved resource ids break admin forms (P2, Small)
+**WHAT** Approval creates `resources.id = 'contribution-<uuid>'`, but admin edit/delete and paper-solution forms validate UUIDs. **WHY** Approved submissions cannot be edited, deleted, featured or given a solution from the admin UI. **WHERE** `src/lib/actions/admin.ts:141`; `admin-catalog.ts:82-85`; `admin-academic.ts:13-16, 97`. **WHO** Admins. **WHEN** Managing contribution-approved resources. **HOW** Short term: accept both formats in the schemas (`/^(contribution-)?uuid$/`). Forward: generate a plain UUID and store it in `published_resource_id` (existing prefixed ids keep working). **Verify** an approved contribution resource can be edited/deleted.
+
+#### LLD-039 — Auxiliary tables lack retention (P2, Small)
+**WHAT** Notifications, OAuth codes/clients, IndexNow rows (sent/failed) and expired creator tokens grow without pruning. **WHY** Unbounded growth on a 500 MB database; stale rows slow admin views. **WHERE** `notifications`, `creator_oauth_codes`, `creator_oauth_clients`, `creator_access_tokens`, `indexnow_queue`; cron maintenance. **WHO** Storage budget and admin UI. **WHEN** Continuously. **HOW** Add idempotent prune statements to the weekly cron: read/old notifications (e.g. > 180 days), expired/used OAuth codes (> 1 day), sent/failed IndexNow rows (> 90 days), revoked/expired tokens (> 30 days), unused OAuth clients (> 90 days, respecting FKs). **Verify** row counts stop growing; nothing referenced is deleted.
+
+### 16.3 P3 findings
+
+| ID | Finding | Recommended fix | Verify |
+| --- | --- | --- | --- |
+| LLD-020 | Index hygiene: `rate_limits_updated_idx` does not serve the prune (`window_start`); six redundant prefix/unused indexes (8.4) | Index `window_start` if the prune keeps a range predicate; drop indexes covered by a stronger one | `EXPLAIN QUERY PLAN DELETE ...` uses an index; no query regresses |
+| LLD-021 | Telemetry/cleanup writes are floating promises (`void logSearchQuery`, `void db.delete`) and can be cancelled when the Worker finishes | Use `after()`/`waitUntil` or await when the response is not latency-critical | Telemetry row exists after a request; rate-limit table pruned |
+| LLD-022 | Diary export/print select every row unbounded; a long diary can exceed the 50 MB D1 result limit | Page/stream by entry id or cap the export; add a "too large" response with instructions | Export of a synthetic 200 MB diary succeeds or fails gracefully |
+| LLD-026 | Only 2 CHECK constraints for dozens of enum-like text columns | Add CHECKs for closed enums during future table rebuilds, or document "app-validated only" | Invalid values rejected in a test DB |
+| LLD-027 | `diary_entries.entry_date` stores a full ISO timestamp although the name and calendar code treat it as a date | Keep one meaning: either store `YYYY-MM-DD` and order by `created_at`, or rename to `entry_at` and add a generated `entry_day` | Calendar/streak tests still pass after backfill |
+| LLD-028 | `paper_solutions.subject_id` duplicates `resources.subject_id` and is not updated when a resource moves | Derive from the resource or update it in the same action; add a reconciliation | Mismatch count 0 |
+| LLD-029 | `calendar_item_checks.user_id` is redundant with the item owner and not protected by a composite FK | Add a composite FK to `(calendar_items.id, user_id)` (needs a unique index) or drop the column | Cannot insert a check whose user differs from the item owner |
+| LLD-030 | `article_collaborators.role` default `'Co-author'` but code writes `'coauthor'`; position default 0 vs 1-based | Normalize to one enum and 1-based positions; add a CHECK | Existing rows normalized; new rows consistent |
+| LLD-031 | `articles.view_count` is never written | Either increment it on article reads (batched) or remove it from the API/schema | API value changes after reads or the field is gone |
+| LLD-035 | Early rebuild migrations use `PRAGMA foreign_keys=OFF`, which D1 cannot honour inside a migration transaction | Document the hazard; use `PRAGMA defer_foreign_keys=on` in all future rebuilds | Rebuild migration on a populated test DB preserves child rows |
+| LLD-036 | No `PRAGMA optimize` after schema changes | Add it to the migration runbook or the deploy workflow | `sqlite_stat1` updated |
+| LLD-037 | CHECK constraints from `0028`/`0033` are absent from `schema.ts` | Model them in the Drizzle schema (or document that CHECKs are migration-only and never regenerate those tables) | `drizzle-kit generate` on a fresh baseline produces no CHECK-dropping SQL |
+
+---
+
+## 17. Proposed future architecture
+
+### 17.1 Principles
+
+1. **Keep D1 as the relational system of record.** It fits the workload (read-heavy, small structured rows) and already works. No rewrite is justified.
+2. **Bytes belong in object storage.** D1 stores metadata and short text; media and diary covers move out.
+3. **Every multi-row invariant is one statement or one batch.** Use guarded `UPDATE ... RETURNING` for claims and `db.batch()` for dependent writes.
+4. **One schema source of truth.** Migrations are the deployed truth; the Drizzle schema and metadata must describe them, or generation is disabled.
+5. **Indexes follow measured plans**, not columns.
+6. **Every privileged action is attributable and audited.**
+7. **Retention is explicit** for telemetry, notifications, tokens and media.
+8. **Stay inside the Free plan** until the project can justify paying: the design must fit 500 MB, 50 queries per invocation and 7-day Time Travel.
+
+### 17.2 Target shape
+
+```text
+Browser ──► Pages proxy ──► Worker (Next.js on OpenNext)
+                                 │
+        ┌────────────────────────┼─────────────────────────┐
+        ▼                        ▼                         ▼
+   D1 (relational)          R2 (bytes)               Analytics Engine
+   users, articles,         article images,          page views only
+   catalog, diary text,     avatars, private
+   tokens (hashed),         submissions
+   audit, rate limits            │
+        │                       └── signed URLs for private files
+        ▼
+   Time Travel (7d) + weekly d1 export artifact
+```
+
+### 17.3 Phased plan
+
+| Phase | Goal | Findings | Data impact | Rollback |
+| --- | --- | --- | --- | --- |
+| **0. Stop the bleeding** | Close private media, repair archived links, make writes atomic | LLD-001, LLD-013, LLD-008, LLD-010 | No schema change (route + actions) | Revert code; no data change |
+| **1. Make deployment safe** | Track migrations, re-baseline metadata, add CI gate and backup export | LLD-033, LLD-032, LLD-034 | Metadata only; a recorded Time Travel bookmark | Restore the old `migrations/meta` copy; Time Travel |
+| **2. Protect capacity** | Move blobs out of D1, add GC and retention | LLD-012, LLD-014, LLD-039 | Add columns; backfill; clear blobs only after hash verification | Keep blobs until verified; revert route |
+| **3. Fix amplification** | Batch fan-outs and scheduled publishing; consolidate page queries | LLD-016, LLD-017, LLD-015 | None | Revert each function |
+| **4. Tune reads** | Add only the composite indexes that remove measured temp sorts; escape LIKE | LLD-018, LLD-019 (escape only) | `CREATE INDEX` migrations | `DROP INDEX` |
+| **5. Model quality** | Reconcile duplicated flags/fields; add FKs and CHECKs in planned rebuilds; canonical Gmail key | LLD-023–LLD-031, LLD-004 | Backfills + table rebuilds | Planned reverse migration or Time Travel |
+| **6. Scale decisions** | FTS5 for search if measured; read replication if latency demands | LLD-019 (FTS) | New virtual tables | Drop FTS tables; export caveat in LLD-019 |
+
+**Preserved architecture:** D1, Drizzle, the OpenNext Worker, the Pages proxy, the HMAC admin session, hashed member/MCP sessions, the Pages/GitHub CDN export, and the existing table set. Nothing in this plan requires a new database engine.
+
+## 18. Migration and rollback considerations
+
+1. **Never edit an applied migration.** Write a new one (the project already follows this).
+2. **Record a Time Travel bookmark before every remote migration** (`wrangler d1 time-travel info`), and note it in the release record. Restore is in-place and returns an undo bookmark.
+3. **Test on a throwaway database first:** apply all migrations from zero, run `PRAGMA foreign_key_check` and `PRAGMA integrity_check`, then run the e2e suite (CI already migrates and seeds a local D1 in the e2e job, `ci.yml:75-81`).
+4. **Use `PRAGMA defer_foreign_keys = on` for table rebuilds**, never `PRAGMA foreign_keys = off` (D1 cannot change enforcement inside a migration transaction, and DROP TABLE can still cascade).
+5. **Expand/contract for column changes:** add the new column, dual-write, backfill, switch reads, then remove the old column in a later release. This keeps code deployable against both schemas.
+6. **Backfill in bounded chunks.** D1's limit page warns that a single huge UPDATE/DELETE can exceed execution limits; process 1,000 rows at a time.
+7. **Respect the row/statement caps.** A 2 MB row / 100 KB statement limit applies to migration SQL; media is the usual offender.
+8. **Rollback options, in order of preference:** reverse code change (no schema change) → reverse migration (for additive changes) → Time Travel restore (for destructive mistakes, within 7 days on Free) → weekly export artifact (beyond 7 days).
+9. **Post-migration:** run `PRAGMA optimize`; verify `d1_migrations` contains the expected file list; update `docs/deployment.md` with the new applied state.
+
+## 19. External research references
+
+**Web search was unavailable in this session** (HTTP 402 from the search integration), so discovery was done from the repository's own links and known official documentation indexes. Every page below was fetched and read in this session; the statement next to each is what it supports.
+
+| # | Source | Used for |
+| --- | --- | --- |
+| 1 | Cloudflare D1 — Limits (`developers.cloudflare.com/d1/platform/limits/`) | 500 MB Free / 10 GB Paid, 2 MB row, 100 bound params, 50/1000 queries per invocation, 50 MB result, single-threaded throughput, batch counting |
+| 2 | Cloudflare D1 — Define foreign keys (`/d1/sql-api/foreign-keys/`) | FK enforcement on by default; `defer_foreign_keys`; DROP TABLE cascade warning |
+| 3 | Cloudflare D1 — D1 Database (`/d1/worker-api/d1-database/`) | `prepare`, `batch` atomic transaction semantics, `exec`, sessions |
+| 4 | Cloudflare D1 — Migrations (`/d1/reference/migrations/`) | Wrangler migration commands, `migrations_dir`, deferring FKs in migrations |
+| 5 | Cloudflare D1 — SQL statements (`/d1/sql-api/sql-statements/`) | D1 rejects BEGIN/COMMIT; FTS5/JSON/math supported; PRAGMA list |
+| 6 | Cloudflare D1 — Time Travel and backups (`/d1/reference/time-travel/`) | 7/30-day retention, bookmarks, restore semantics |
+| 7 | Cloudflare D1 — Use indexes (`/d1/best-practices/use-indexes/`) | `EXPLAIN QUERY PLAN`, leading-wildcard limitation, FTS5 trigram suggestion, `PRAGMA optimize`, multi-column index rules |
+| 8 | Cloudflare D1 — Query a database (`/d1/best-practices/query-d1/`) | Conditional atomic updates, no interactive transactions, batch guidance |
+| 9 | Cloudflare D1 — Import and export data (`/d1/best-practices/import-export-data/`) | `wrangler d1 export`, REST export, virtual-table export limitation |
+| 10 | Cloudflare R2 — Pricing (`/r2/pricing/`) | 10 GB-month free storage, 1M Class A, 10M Class B, free egress |
+| 11 | Cloudflare R2 — Workers API reference (`/r2/api/workers/workers-api-reference/`) | R2 binding API (`get`/`put`/`delete`) |
+| 12 | Cloudflare R2 — Public buckets (`/r2/buckets/public-buckets/`) | Public vs private object serving |
+| 13 | Cloudflare R2 — Presigned URLs (`/r2/api/s3/presigned-urls/`) | Time-limited access to private objects |
+| 14 | Cloudflare Workers — Choose a data or storage product (`/workers/platform/storage-options/`) | R2 for object storage/UGC; D1 for relational data |
+| 15 | Cloudflare Reference Architecture — Storing user-generated content (`/reference-architecture/diagrams/storage/storing-user-generated-content/`) | R2 + D1 metadata pattern for uploads |
+| 16 | Cloudflare D1 — Generated columns (`/d1/reference/generated-columns/`) | VIRTUAL vs STORED, indexes on generated columns, ALTER limits |
+| 17 | SQLite — Foreign Key Support (`sqlite.org/foreignkeys.html`) | FK off by default per connection; required indexes; cascade semantics |
+| 18 | SQLite — FTS5 (`sqlite.org/fts5.html`) | Trigram tokenizer, external-content trade-offs |
+| 19 | Drizzle ORM — Cloudflare D1 (`orm.drizzle.team/docs/connect-cloudflare-d1`) | Drizzle D1 setup |
+| 20 | Drizzle ORM — Batch API (`orm.drizzle.team/docs/batch-api`) | Batch concepts (the page documents the v1 Postgres API; the D1 driver's `batch` was verified in `node_modules/drizzle-orm/d1/driver.d.ts`) |
+
+## 20. Unverified assumptions and missing information
+
+| Item | Status | Why it matters |
+| --- | --- | --- |
+| Production D1 size, row counts, and applied migrations | **UNKNOWN** | All capacity findings are estimates; the 500 MB risk could be near or far. |
+| Workers plan on the production account | **UNVERIFIED** (repo docs say Free) | Limits differ by plan; the free limits were assumed from `docs/deployment.md:105`. |
+| Whether R2 can be enabled without a payment method | **UNVERIFIED** | The ₹0/no-card constraint decides whether LLD-012's preferred fix is viable. |
+| Actual per-request query counts at runtime | **NOT MEASURED** | Section 11.2 counts statements in code; production `meta` was not read. |
+| Whether any submission media URL has leaked | **UNKNOWN** | Impact of LLD-001 depends on it; the fix is required regardless. |
+| Production data quality (duplicate Gmail rows, orphans) | **UNKNOWN** | The local DB is clean, but it is seeded demo data. |
+| Query-plan behaviour with production statistics | **UNKNOWN** | Plans were measured on the local DB; `PRAGMA optimize` is not run. |
+| Web search for this audit | **UNAVAILABLE** (HTTP 402) | External references were fetched directly from official docs instead. |
+| OWASP Top 10 page | **COULD NOT FETCH** (404/redirect) | The A01 category is named in section 12.2 without a URL. |
+| Cloudflare pricing/limits after 2026-12-12 | Current as fetched | Limits can change; re-check before implementation. |
+
+---
+
+## Final summary
+
+1. **What was inspected:** all 35 migrations, `src/db/schema.ts` and all 14 `src/db` modules, all 23 server-action modules, auth/session/OAuth/MCP code, media and cron routes, the deploy/CI workflows, `wrangler.jsonc`, deployment docs, the seeded local D1 database (schema, indexes, FKs, integrity checks, query plans, row counts) and the security/auth documentation.
+2. **What was discovered:** the D1 + Drizzle foundation is coherent and, in most places, carefully engineered (hashed tokens, PKCE, owner-scoped SQL, allowlisted API serializers, enforced FKs). The material risks are private media served publicly, binary blobs inside a 500 MB database, non-atomic multi-writes, a stale migration metadata workflow with un-gated deployments, and write-amplification loops against the Free plan's 50-query limit.
+3. **Tables and indexes:** **40 tables**, **104 explicitly named indexes** (plus **38 automatic** PK/UNIQUE indexes), **42 foreign keys**, 2 CHECK constraints, 0 views, 0 triggers.
+4. **Findings:** **39** (LLD-001 … LLD-039).
+5. **Priority split:** **1 P0**, **9 P1**, **17 P2**, **12 P3**.
+6. **First three to consider:** **LLD-001** (authorize private media), **LLD-033** (gate deploys on migrations, paired with **LLD-032** to repair the stale metadata), **LLD-012** (get binary media out of D1). LLD-008/LLD-010 are the next reliability fixes.
+7. **Needs more investigation:** production schema/data state; whether R2 fits the no-card constraint; measured per-route query counts; FTS5 benefit vs export cost; actual orphan/duplicate counts in production.
+8. **Documentation created:** `docs/architecture/database-lld-audit.md`, `docs/architecture/database-lld-tracker.md`, `docs/architecture/database-decision-log.md`.
+9. **Could not be verified:** production database contents, size and migration list; the production Workers plan; R2 eligibility; runtime query counts; web search was unavailable; the OWASP page could not be fetched.
+
+
+
+
+
 
 
 

@@ -69,11 +69,32 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  experimental: {
+    // Only our scoped Solid rule should run Babel; Next's built-in loader
+    // would compile the same JSX a second time with React's runtime.
+    turbopackUseBuiltinBabel: false,
+  },
   turbopack: {
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
+      },
+      // The diary face-unlock island is the one SolidJS region in a React app.
+      // Its JSX must be compiled by Solid, not by React's JSX runtime.
+      "*": {
+        condition: { path: /^src\/components\/diary\/solid\/.*\.jsx$/ },
+        loaders: [
+          {
+            loader: "babel-loader",
+            options: {
+              babelrc: false,
+              configFile: false,
+              plugins: ["@solidjs/babel-plugin"],
+            },
+          },
+        ],
+        as: "*.js",
       },
     },
   },

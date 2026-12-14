@@ -99,6 +99,10 @@ export type ActionState = {
   challengeId?: string;
   /** Masked address for display, e.g. `aa***@gmail.com`. */
   maskedEmail?: string;
+  /** Optional wait for forms that can be rate-limited or locked. */
+  retryAfterSeconds?: number;
+  /** Where to go once a gate has opened. Client animates, then navigates. */
+  redirectTo?: string;
 };
 
 export const idleState: ActionState = { status: "idle" };

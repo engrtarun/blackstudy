@@ -2,14 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, getEnv } from "@/db";
 import { putSiteSetting } from "@/db/site-queries";
 import {
   creatorAccessTokens,
   diaryAiSharing,
+  diaryBiometricCredentials,
   diaryEntries,
+  diaryLockRecoveries,
+  diaryLocks,
+  diaryMcpGrants,
+  diaryWebauthnChallenges,
   passwordResetChallenges,
   rateLimits,
   signupChallenges,
@@ -18,6 +23,7 @@ import {
 } from "@/db/schema";
 import { hashPassword } from "@/lib/auth";
 import { logAdminAction, pruneAdminAudit } from "@/lib/admin-audit";
+import { logDiaryLockEvent } from "@/lib/diary-lock";
 import { cleanAuditReason } from "@/lib/admin-audit-format";
 import {
   purgeCloudflareCache,
@@ -361,6 +367,62 @@ export async function disableDiaryAiAction(formData: FormData) {
 
   revalidatePath(`/admin/users/${user.id}`);
   redirectWith(`/admin/users/${user.id}`, "diary-ai-off");
+}
+
+/**
+ * Support can only reset the lock, never reveal the PIN: D1 holds a one-way
+ * PBKDF2 hash. The reset removes the PIN, device keys and every open AI grant,
+ * then writes a user-visible event so the owner sees what happened.
+ */
+export async function resetDiaryLockAction(formData: FormData) {
+  const userId = String(formData.get("id") ?? "");
+  await requireAdmin(`/admin/users/${userId}`);
+  const parsed = z
+    .object({
+      id: idSchema,
+      reason: z.string().trim().min(3, "Give a reason of at least 3 characters.").max(240),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    redirect(`/admin/users/${userId}?error=reason-required`);
+  }
+
+  const user = await targetUser(parsed.data.id);
+  if (!user) redirect("/admin/users?error=missing");
+
+  const db = await getDb();
+  await Promise.all([
+    db.delete(diaryLocks).where(eq(diaryLocks.userId, user.id)),
+    db.delete(diaryLockRecoveries).where(eq(diaryLockRecoveries.userId, user.id)),
+    db.delete(diaryBiometricCredentials).where(eq(diaryBiometricCredentials.userId, user.id)),
+    db.delete(diaryWebauthnChallenges).where(eq(diaryWebauthnChallenges.userId, user.id)),
+    db
+      .update(diaryMcpGrants)
+      .set({ status: "revoked" })
+      .where(
+        and(
+          eq(diaryMcpGrants.userId, user.id),
+          inArray(diaryMcpGrants.status, ["pending", "approved"]),
+        ),
+      ),
+    db
+      .update(userSessions)
+      .set({ diaryUnlockedUntil: null })
+      .where(eq(userSessions.userId, user.id)),
+  ]);
+
+  await logDiaryLockEvent(user.id, "admin_reset", `Support reset the lock: ${parsed.data.reason}`);
+  await logAdminAction({
+    action: "user.diary_lock.reset",
+    targetType: "user",
+    targetId: user.id,
+    targetLabel: `@${user.username}`,
+    reason: parsed.data.reason,
+  });
+
+  revalidatePath(`/admin/users/${user.id}`);
+  revalidatePath("/settings/diary-lock");
+  redirectWith(`/admin/users/${user.id}`, "diary-lock-reset", { view: "diary" });
 }
 
 export async function deleteDiaryEntryAction(formData: FormData) {
