@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Eyebrow } from "@/components/ui/section";
+import { Eyebrow, SectionHeading } from "@/components/ui/section";
+import { JsonLd } from "@/components/seo/json-ld";
+import { faqPageJsonLd, jsonLdGraph } from "@/lib/seo/json-ld";
 
 export const metadata: Metadata = {
   title: "Terms and content rules",
@@ -9,9 +11,49 @@ export const metadata: Metadata = {
   alternates: { canonical: "/terms" },
 };
 
+/**
+ * Short answers that used to sit on the home page. They describe the rules
+ * above, so they live with them instead of competing with the catalog.
+ */
+const termsFaqs = [
+  {
+    question: "Is BlackStudy free to use?",
+    answer:
+      "Yes. Notes, previous-year papers, video lectures and books are free to read, and reading needs no account. Vedixa AI study tools are the only paid extra, and they are optional.",
+  },
+  {
+    question: "Where does the study material come from?",
+    answer:
+      "Every item links to an official, open or creator-published source, or to notes written by a contributor. Library pages show the publisher, author and licence when they are known, plus the verification state so you can judge the source yourself.",
+  },
+  {
+    question: "Can I download papers and notes?",
+    answer:
+      "Only where the source allows it. A download button appears when BlackStudy has a file or text copy, otherwise the page links to the original source. Nothing is uploaded without the rights holder's permission.",
+  },
+  {
+    question: "Do I need an account?",
+    answer:
+      "No for reading. An account is only needed for bookmarks across devices, reviews, writing articles and posting in discussions.",
+  },
+  {
+    question: "Which courses are covered?",
+    answer:
+      "BCA, CBSE Class 10 and Class 12, and the university programmes listed on the courses page. Subjects are added as maintainers verify the links, so the catalogue grows over time.",
+  },
+  {
+    question: "How do I contribute or report a broken link?",
+    answer:
+      "Use the contribute page and send the link with one line about why it helped. No account or upload is needed. A maintainer checks every submission, and broken links can be reported from the same page.",
+  },
+];
+
 export default function TermsPage() {
+  const termsJsonLd = jsonLdGraph([faqPageJsonLd(termsFaqs)]);
+
   return (
     <>
+      <JsonLd data={termsJsonLd} />
       <section className="border-b border-line px-5 py-10 md:px-10 md:py-14">
         <div className="mx-auto max-w-3xl">
           <Eyebrow>Terms</Eyebrow>
@@ -101,6 +143,34 @@ export default function TermsPage() {
             <a href="mailto:engr.tarundilwal@gmail.com">engr.tarundilwal@gmail.com</a>. Read
             the <Link href="/privacy">privacy note</Link> for how data is handled.
           </p>
+        </div>
+      </section>
+
+      <section className="border-t border-line px-5 py-12 md:px-10 md:py-14">
+        <div className="mx-auto max-w-3xl">
+          <SectionHeading
+            eyebrow="FAQ"
+            title="Questions students ask"
+            description="Short answers about access, sources and downloads."
+          />
+          <div className="mt-8 divide-y divide-line border-y border-line">
+            {termsFaqs.map((item) => (
+              <details key={item.question} className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left font-serif text-xl leading-snug text-paper marker:hidden">
+                  {item.question}
+                  <span
+                    aria-hidden
+                    className="shrink-0 font-mono text-lg text-lime transition-transform group-open:rotate-45"
+                  >
+                    +
+                  </span>
+                </summary>
+                <p className="mt-3 max-w-3xl text-base leading-relaxed text-muted">
+                  {item.answer}
+                </p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
     </>
