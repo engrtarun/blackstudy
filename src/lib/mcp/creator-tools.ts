@@ -2421,9 +2421,19 @@ headers = { "Authorization" = "Bearer \${BLACKSTUDY_CREATOR_TOKEN}" }`,
             },
             kimi_code: {
               support: "client",
-              command: `kimi mcp add --transport http blackstudy-creator ${endpoints.resource} --header "Authorization: Bearer $BLACKSTUDY_CREATOR_TOKEN"`,
-              oauth: `kimi mcp add --transport http --auth oauth blackstudy-creator ${endpoints.resource}`,
-              auth: "Kimi Code CLI supports both a static header and OAuth; run kimi mcp auth if the browser flow does not finish.",
+              file: "~/.kimi-code/mcp.json (user) or .kimi-code/mcp.json (project)",
+              config: {
+                mcpServers: {
+                  "blackstudy-creator": {
+                    url: endpoints.resource,
+                    headers: { Authorization: "Bearer ${BLACKSTUDY_CREATOR_TOKEN}" },
+                  },
+                },
+              },
+              steps:
+                "Kimi Code has no `kimi mcp add` command. Save this entry in ~/.kimi-code/mcp.json (or .kimi-code/mcp.json inside the repo), or run /mcp-config in the TUI and add an HTTP server with this URL. /mcp shows connection status; config edits apply to sessions created later.",
+              auth:
+                "OAuth: run /mcp-config login blackstudy-creator inside Kimi Code and approve in the browser. Personal token: keep the headers entry above, or set bearerTokenEnvVar to BLACKSTUDY_CREATOR_TOKEN. Kimi loads MCP tool schemas on demand, so tools appear when first used.",
             },
             mistral_vibe: {
               support: "client",

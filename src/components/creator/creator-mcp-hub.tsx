@@ -12,13 +12,14 @@ import { Eyebrow } from "@/components/ui/section";
 
 const GEMINI_HELP = "https://support.google.com/gemini/answer/17209137";
 
-type ClientId = "gemini" | "chatgpt" | "claude-code" | "grok" | "cli";
+type ClientId = "gemini" | "chatgpt" | "claude-code" | "grok" | "kimi" | "cli";
 
 const CLIENTS: { id: ClientId; label: string }[] = [
   { id: "gemini", label: "Gemini" },
   { id: "chatgpt", label: "ChatGPT" },
   { id: "claude-code", label: "Claude Code" },
   { id: "grok", label: "Grok" },
+  { id: "kimi", label: "Kimi" },
   { id: "cli", label: "CLI / config" },
 ];
 
@@ -182,8 +183,8 @@ const CLIENT_MATRIX: {
   {
     name: "Kimi",
     level: "client",
-    where: "Kimi Code CLI: kimi mcp add --transport http.",
-    auth: "OAuth (--auth oauth) or header",
+    where: "Kimi Code CLI: add to ~/.kimi-code/mcp.json or run /mcp-config in the TUI.",
+    auth: "OAuth via /mcp-config login, or a token header",
   },
   {
     name: "Mistral / Vibe",
@@ -670,6 +671,49 @@ headers = { "Authorization" = "Bearer \${BLACKSTUDY_CREATOR_TOKEN}" }`}
               </div>
             ) : null}
 
+            {tab === "kimi" ? (
+              <div
+                role="tabpanel"
+                id="panel-kimi"
+                aria-labelledby="tab-kimi"
+                className="space-y-4 text-sm leading-relaxed text-muted"
+              >
+                <EndpointBox endpoint={endpoint} />
+                <p>
+                  Kimi Code has no <code className="text-paper">kimi mcp add</code> command.
+                  Add the server to <code className="text-paper">~/.kimi-code/mcp.json</code>{" "}
+                  for every project, or{" "}
+                  <code className="text-paper">.kimi-code/mcp.json</code> inside one repo, or
+                  run <code className="text-paper">/mcp-config</code> inside Kimi and add an
+                  HTTP server with this URL. Check it with{" "}
+                  <code className="text-paper">/mcp</code>.
+                </p>
+                <CodeBlock
+                  label="~/.kimi-code/mcp.json"
+                  code={`{
+  "mcpServers": {
+    "blackstudy-creator": {
+      "url": "${endpoint}",
+      "headers": {
+        "Authorization": "Bearer YOUR_CREATOR_TOKEN"
+      }
+    }
+  }
+}`}
+                />
+                <p>
+                  For OAuth run{" "}
+                  <code className="text-paper">/mcp-config login blackstudy-creator</code>{" "}
+                  inside Kimi and approve in the browser. Without OAuth, keep the header
+                  above or point <code className="text-paper">bearerTokenEnvVar</code> at{" "}
+                  <code className="text-paper">BLACKSTUDY_CREATOR_TOKEN</code>. Config edits
+                  apply to sessions created later, so start a new session after changing
+                  them. Kimi loads MCP tool schemas on demand — tools show up when first
+                  used, which is normal.
+                </p>
+              </div>
+            ) : null}
+
             {tab === "cli" ? (
               <div
                 role="tabpanel"
@@ -717,7 +761,7 @@ headers = { "Authorization" = "Bearer \${BLACKSTUDY_CREATOR_TOKEN}" }`}
           <div data-hub-reveal className="max-w-2xl">
             <Eyebrow>Support matrix</Eyebrow>
             <h2 className="mt-3 font-serif text-3xl tracking-[-0.015em] text-paper md:text-4xl">
-              Ten clients, three honest levels
+              Eleven clients, three honest levels
             </h2>
             <p className="mt-3 text-base leading-relaxed text-muted">
               Native means the product&apos;s own chat accepts this URL. Client means an
