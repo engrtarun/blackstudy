@@ -283,23 +283,38 @@ export function FeedCardDeck({ slides }: { slides: FeedHeroSlide[] }) {
             className="absolute inset-y-0 left-[7vw] right-[7vw] touch-pan-y select-none overflow-hidden rounded-2xl bg-black shadow-[0_28px_60px_-22px_rgba(0,0,0,0.9)] will-change-transform"
           >
             {entry.image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={entry.image}
-                alt=""
-                referrerPolicy="no-referrer"
-                loading={i === index ? "eager" : "lazy"}
-                fetchPriority={i === index ? "high" : "low"}
-                decoding="async"
-                draggable={false}
-                className="pointer-events-none absolute inset-0 size-full object-cover object-top"
-              />
+              <>
+                {/* Keep the wide cover whole at the top of the tall card —
+                    cover-fit would slice the type printed on its edges — and
+                    fill the rest with a blurred copy of the same art. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={entry.image}
+                  alt=""
+                  aria-hidden
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                  className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-35 blur-md"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={entry.image}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  loading={i === index ? "eager" : "lazy"}
+                  fetchPriority={i === index ? "high" : "low"}
+                  decoding="async"
+                  draggable={false}
+                  className="pointer-events-none absolute inset-x-0 top-0 aspect-[16/9] w-full object-contain"
+                />
+              </>
             ) : (
               <div className="absolute inset-0 bg-gradient-to-br from-forest via-ink to-black" />
             )}
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent"
+              className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/45 to-transparent"
             />
             <div
               aria-hidden
@@ -315,12 +330,12 @@ export function FeedCardDeck({ slides }: { slides: FeedHeroSlide[] }) {
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-end p-4">
               <Link
                 href={entry.href}
-                className="pointer-events-auto line-clamp-3 font-serif text-[1.6rem] leading-[1.1] tracking-[-0.02em] text-white"
+                className="pointer-events-auto line-clamp-3 font-serif text-[1.3rem] leading-[1.14] tracking-[-0.02em] text-white"
               >
                 {entry.title}
               </Link>
               {entry.meta ? (
-                <p className="mt-1.5 line-clamp-1 text-xs text-white/65">{entry.meta}</p>
+                <p className="mt-1.5 line-clamp-1 text-[11px] text-white/65">{entry.meta}</p>
               ) : null}
               <div className="mt-3 flex items-center gap-2">
                 <Link

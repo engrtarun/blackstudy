@@ -156,6 +156,8 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
 
     const context = gsap.context(() => {
       // The topmost media layer wins: a video sits above its poster image.
+      // The push stays subtle because the art is contain-fitted — a bigger
+      // scale would crop the baked-in cover text the fix is meant to protect.
       const mediaLayers = section.querySelectorAll<HTMLElement>(
         `[data-hero-slide="${index}"] [data-hero-media]`,
       );
@@ -163,7 +165,7 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
       if (media) {
         gsap.fromTo(
           media,
-          { scale: 1.07 },
+          { scale: 1.02 },
           { scale: 1, duration: INTERVAL_MS / 1000, ease: "none" },
         );
       }
@@ -274,18 +276,25 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                 active ? "opacity-100" : "pointer-events-none opacity-0",
               )}
             >
+              {/* Covers and trailers carry baked-in type (banners, view
+                  counts), so they sit fully inside the billboard instead of
+                  being sliced by cover-fit. A dark plate fills the letterbox
+                  and the gradients below keep the copy readable over it. */}
               {entry.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  data-hero-media
-                  src={entry.image}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  loading={active ? "eager" : "lazy"}
-                  fetchPriority={active ? "high" : "low"}
-                  decoding="async"
-                  className="absolute inset-0 size-full object-cover object-top"
-                />
+                <>
+                  <div aria-hidden className="absolute inset-0 bg-[#0a0e0c]" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    data-hero-media
+                    src={entry.image}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    loading={active ? "eager" : "lazy"}
+                    fetchPriority={active ? "high" : "low"}
+                    decoding="async"
+                    className="absolute inset-0 size-full object-contain"
+                  />
+                </>
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-forest via-ink to-black" />
               )}
@@ -321,7 +330,7 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                       list.includes(entry.id) ? list : [...list, entry.id],
                     )
                   }
-                  className="absolute inset-0 size-full object-cover"
+                  className="absolute inset-0 size-full object-contain"
                 />
               ) : null}
               <div
@@ -347,25 +356,25 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                   </p>
                   <h2
                     data-hero-anim
-                    className="mt-2 font-serif text-[1.55rem] leading-[1.08] tracking-[-0.02em] text-white md:mt-3 md:text-[2.9rem] md:leading-[1.04] md:tracking-[-0.025em] xl:text-[3.6rem]"
+                    className="mt-2 font-serif text-[1.3rem] leading-[1.1] tracking-[-0.02em] text-white md:mt-3 md:text-[2rem] md:leading-[1.06] md:tracking-[-0.025em] xl:text-[2.5rem]"
                   >
                     {entry.title}
                   </h2>
                   <p
                     data-hero-anim
-                    className="mt-3 hidden max-w-2xl text-sm leading-relaxed text-white/75 md:line-clamp-2 md:text-base"
+                    className="mt-3 hidden max-w-2xl text-[13px] leading-relaxed text-white/75 md:line-clamp-2 md:text-sm"
                   >
                     {entry.dek}
                   </p>
                   {entry.meta ? (
-                    <p data-hero-anim className="mt-2.5 hidden text-sm text-white/55 md:block">
+                    <p data-hero-anim className="mt-2.5 hidden text-xs text-white/55 md:block">
                       {entry.meta}
                     </p>
                   ) : null}
                   <div data-hero-anim className="mt-4 flex flex-wrap items-center gap-2.5 lg:mt-6 lg:gap-4">
                     <Link
                       href={entry.href}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-md bg-white px-4 text-[0.9rem] font-bold text-black shadow-[0_10px_30px_-14px_rgba(0,0,0,0.9)] transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white lg:min-h-14 lg:gap-3 lg:px-6 lg:text-base xl:min-h-[72px] xl:px-7 xl:text-lg"
+                      className="inline-flex min-h-10 items-center gap-2 rounded-md bg-white px-4 text-[0.85rem] font-bold text-black shadow-[0_10px_30px_-14px_rgba(0,0,0,0.9)] transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white lg:min-h-14 lg:gap-3 lg:px-6 lg:text-sm xl:min-h-[64px] xl:px-7 xl:text-base"
                     >
                       <Play className="size-4 fill-current lg:size-5 xl:size-6" aria-hidden />
                       {entry.cta}
@@ -381,7 +390,7 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                   </div>
                   <p
                     data-hero-anim
-                    className="mt-3 flex items-center gap-2 text-xs text-white/80 lg:mt-4 lg:text-sm"
+                    className="mt-3 flex items-center gap-2 text-[11px] text-white/80 lg:mt-4 lg:text-xs"
                   >
                     <ShieldCheck className="size-3.5 shrink-0 text-lime lg:size-4" aria-hidden />
                     Watch for free · no login needed

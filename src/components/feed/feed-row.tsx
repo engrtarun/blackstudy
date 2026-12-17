@@ -136,14 +136,14 @@ export function FeedRow({
         style={{ paddingInline: GUTTER }}
         className="mb-3 flex items-center justify-between gap-3 lg:mb-4 lg:flex-wrap lg:items-baseline lg:justify-start lg:gap-x-12"
       >
-        <h2 className="min-w-0 text-[1.1rem] font-bold leading-tight tracking-[-0.015em] text-paper md:text-[1.3rem] lg:text-[1.55rem]">
+        <h2 className="min-w-0 text-[1rem] font-bold leading-tight tracking-[-0.015em] text-paper md:text-[1.15rem] lg:text-[1.3rem]">
           {label}
         </h2>
         {href ? (
           <Link
             href={href}
             aria-label={`See all: ${label}`}
-            className="group -m-1.5 inline-flex shrink-0 items-center justify-center gap-1 p-1.5 text-[0.82rem] font-semibold text-paper/90 transition-colors hover:text-lime md:text-[1.05rem] lg:m-0 lg:p-0 lg:text-[1.3rem]"
+            className="group -m-1.5 inline-flex shrink-0 items-center justify-center gap-1 p-1.5 text-[0.78rem] font-semibold text-paper/90 transition-colors hover:text-lime md:text-[0.9rem] lg:m-0 lg:p-0 lg:text-[1.05rem]"
           >
             <span className="sr-only lg:not-sr-only">See more</span>
             <ChevronRight
@@ -153,23 +153,6 @@ export function FeedRow({
           </Link>
         ) : null}
       </div>
-
-      {variant === "ranked" ? (
-        <div
-          className="feed-rank-grid grid grid-cols-3 gap-x-2 gap-y-4 lg:hidden"
-          style={{ paddingInline: GUTTER }}
-        >
-          {items.map((item, index) => (
-            <FeedCard
-              key={item.id}
-              item={item}
-              variant="portrait"
-              fluid
-              rank={index + 1}
-            />
-          ))}
-        </div>
-      ) : null}
 
       <div className="group/row relative" onMouseLeave={() => setPreview(null)}>
         {/* Track has no `scroll-smooth`: GSAP eases scrollLeft itself, and
@@ -181,10 +164,7 @@ export function FeedRow({
             paddingInline: GUTTER,
             scrollPaddingLeft: GUTTER,
           }}
-          className={cn(
-            "flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:gap-5",
-            variant === "ranked" && "max-lg:hidden",
-          )}
+          className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:gap-5"
         >
           {items.map((item, index) => (
             <div
@@ -195,9 +175,12 @@ export function FeedRow({
               )}
             >
               {variant === "ranked" ? (
+                // Same ghost rank on every width, always on the black canvas
+                // beside the card — on the phone it used to sit inside the
+                // blurred art and wash out.
                 <span
                   aria-hidden
-                  className="-mr-4 select-none font-sans text-[64px] font-black leading-[0.62] text-white/15 md:-mr-10 md:text-[clamp(96px,9.6vw,184px)]"
+                  className="-mr-6 select-none font-sans text-[clamp(76px,20vw,128px)] font-black leading-[0.62] text-white/15 lg:-mr-10 lg:text-[clamp(96px,9.6vw,184px)]"
                 >
                   {index + 1}
                 </span>
@@ -250,15 +233,27 @@ function FeedPreview({ item, left, width }: PreviewState) {
     >
       <span className="relative block aspect-video overflow-hidden bg-forest">
         {item.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={item.image}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 size-full object-cover"
-          />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={item.image}
+              alt=""
+              aria-hidden
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-md"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={item.image}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 size-full object-contain"
+            />
+          </>
         ) : (
           <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#1c2b23] via-[#0c1712] to-black px-6 text-center">
             <span className="font-serif text-xl leading-tight text-white/80">
@@ -276,7 +271,7 @@ function FeedPreview({ item, left, width }: PreviewState) {
       </span>
 
       <span className="block p-4">
-        <span className="block text-[1.05rem] font-bold leading-snug text-white">
+        <span className="block text-[0.92rem] font-bold leading-snug text-white">
           {item.title}
         </span>
         {item.meta ? (

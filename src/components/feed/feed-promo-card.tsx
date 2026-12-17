@@ -35,10 +35,20 @@ export function FeedPromoCard({ promo }: { promo: FeedPromo }) {
               <img
                 src={promo.image}
                 alt=""
+                aria-hidden
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                className="absolute inset-0 size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-md"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={promo.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 size-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.02]"
               />
               <span
                 aria-hidden
@@ -55,7 +65,7 @@ export function FeedPromoCard({ promo }: { promo: FeedPromo }) {
               <span className="absolute left-3 top-3 rounded-full border border-lime/30 bg-black/45 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-lime backdrop-blur-sm">
                 {promo.eyebrow}
               </span>
-              <span className="absolute inset-x-4 bottom-3 pr-8 font-serif text-[1.55rem] leading-[1.05] text-white">
+              <span className="absolute inset-x-4 bottom-3 pr-8 font-serif text-[1.3rem] leading-[1.08] text-white">
                 {promo.title}
               </span>
               <Sparkles

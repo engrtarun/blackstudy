@@ -559,16 +559,16 @@ Rules:
 - **Row variants** (`variant` prop): `portrait` switches the card to the
   reference's tall 2:3 poster (`clamp(176px, 13.5vw, 258px)`) for the
   Programmes/ebooks shelf; `ranked` prints the oversized hollow rank number
-  (`text-white/15`) behind each standard card for the Top 10 row. On phones the
-  ranked row becomes the app's three-up poster grid (`feed-rank-grid`): the
-  same ten subjects as 2:3 tiles with the subject name always printed under the
-  art (touch screens never get the hover copy). Because the subject covers are
-  low-res landscape banners, the tile keeps the banner whole and sharp across
-  the top instead of cropping its type in half, fills the rest of the poster
-  with a blurred copy of the same art, and draws the rank large at the
-  lower-left behind the title; coverless subjects use a compact centered title
-  card so the number never covers the name. Pointer devices still get hover
-  previews: hovering a landscape card raises a `FeedPreview` above the track —
+  (`text-white/15`) on the black canvas beside each card for the Top 10 row.
+  The same horizontal shelf and ghost rank are used on phones — the number
+  never sits inside the blurred card art where it washed out. Because touch
+  screens have no hover, standard cards keep their title/meta copy (and Save
+  button) visible below `lg`, while desktop keeps the hover reveal. The same
+  keep-the-whole-cover rule applies everywhere on the wall: the billboard art
+  and trailer, landscape shelf cards, the hover preview and the phone deck all
+  use contain-fit over a blurred copy of the same image, so baked-in banner
+  text and video frames are never sliced by cover-cropping. Pointer devices
+  still get hover previews: hovering a landscape card raises a `FeedPreview` above the track —
   a 1.55× wider card (capped at 560px and flipped left near the right edge)
   with the art, chip, title, meta, description and kind/Open footer. It is
   rendered outside the scroller so the track cannot clip it, disappears on
@@ -576,7 +576,8 @@ Rules:
   the accessible control.
 
 - **Motion (GSAP 3.15)**: `gsap` + `ScrollTrigger` own every feed animation —
-  hero ken-burns (`scale 1.07 → 1` over the slide interval) with a staggered
+  hero ken-burns (`scale 1.02 → 1` over the slide interval — deliberately small
+  so contain-fitted covers stay uncropped) with a staggered
   copy rise per slide change, row reveal on first viewport entry
   (`once: true`), and eased `scrollLeft` tweens for the row arrows. All of it
   lives in client `useEffect`s wrapped in `gsap.context()` (revert on cleanup)
