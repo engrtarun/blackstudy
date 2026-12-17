@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import {
   buildCredit,
   mapCommonsResults,
@@ -172,7 +172,90 @@ describe("credit line", () => {
   });
 });
 
-describe("live provider search", () => {
+describe("provider orchestration", () => {
+  const realFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  function stubFetch(handler: (url: string) => unknown) {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url =
+        typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      return new Response(JSON.stringify(handler(url)), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+  }
+
+  test("returns Openverse photos when the primary index answers", async () => {
+    stubFetch((url) => {
+      expect(url).toContain("api.openverse.org");
+      return {
+        results: [
+          {
+            id: "1",
+            title: "A classroom",
+            url: "https://example.com/a.jpg",
+            thumbnail: "https://example.com/a_thumb.jpg",
+            creator: "Teacher",
+            license: "by",
+            license_version: "4.0",
+          },
+        ],
+      };
+    });
+
+    const result = await searchMedia("classroom", "photo", AbortSignal.timeout(5000));
+    expect(result.provider).toBe("openverse");
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]!.url).toBe("https://example.com/a.jpg");
+  });
+
+  test("falls back to Commons when Openverse returns nothing", async () => {
+    stubFetch((url) => {
+      if (url.includes("api.openverse.org")) return { results: [] };
+      expect(url).toContain("commons.wikimedia.org");
+      return {
+        query: {
+          pages: {
+            "7": {
+              pageid: 7,
+              title: "File:Cat.gif",
+              imageinfo: [
+                {
+                  url: "https://upload.wikimedia.org/cat.gif",
+                  thumburl: "https://upload.wikimedia.org/thumb/cat.png",
+                  descriptionurl: "https://commons.wikimedia.org/wiki/File:Cat.gif",
+                  width: 640,
+                  height: 480,
+                  extmetadata: {
+                    Artist: { value: "Jane" },
+                    LicenseShortName: { value: "CC0" },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      };
+    });
+
+    const result = await searchMedia("cat", "gif", AbortSignal.timeout(5000));
+    expect(result.provider).toBe("wikimedia");
+    expect(result.items[0]!.kind).toBe("gif");
+    // The GIF tab must keep the animated original, not the static thumbnail.
+    expect(result.items[0]!.url).toBe("https://upload.wikimedia.org/cat.gif");
+  });
+});
+
+// Real providers are a manual smoke check only: GitHub runners and offline
+// machines regularly get throttled or blocked, which must not fail CI.
+const liveDescribe = process.env.LIVE_MEDIA_TESTS === "1" ? describe : describe.skip;
+
+liveDescribe("live provider search (opt-in: LIVE_MEDIA_TESTS=1)", () => {
   test("returns licensed photos from Openverse or Commons", async () => {
     const result = await searchMedia("classroom", "photo", AbortSignal.timeout(15000));
     expect(result.items.length).toBeGreaterThan(0);
