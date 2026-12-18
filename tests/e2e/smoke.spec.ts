@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 test("home renders the catalog entry points", async ({ page }) => {
+  // Pin the browser clock inside the seeded BCA December 2026 exam window.
+  // ExamBanner hides once every paper is over (15 Dec 2026), so the real
+  // clock would make this smoke test fail after the exam season ends.
+  await page.clock.setFixedTime(new Date("2026-12-04T10:00:00+05:30"));
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "All your course subjects, in one place.",
