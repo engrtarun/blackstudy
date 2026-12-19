@@ -94,8 +94,8 @@ export function ShelfView() {
         title="Your shelf is empty"
         description="Bookmarks and recently opened material live in this browser only. No account, no server copy."
         action={
-          <Link href="/library" className="label text-lime underline underline-offset-4">
-            Browse the library
+          <Link href="/feed/resources" className="label text-lime underline underline-offset-4">
+            Browse resources
           </Link>
         }
       />

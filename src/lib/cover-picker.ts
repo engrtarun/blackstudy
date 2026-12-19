@@ -57,6 +57,7 @@ export type CoverContext = {
   topic: string;
   promise?: string;
   audience?: string;
+  eyebrow?: string;
 };
 
 export type CoverVerdict = {
@@ -331,7 +332,7 @@ export function buildOgCover(context: CoverContext): ResolvedCover {
   return {
     url: `/api/og?title=${encodeURIComponent(context.topic)}&subtitle=${encodeURIComponent(
       context.promise ?? "",
-    )}&eyebrow=TANYA%20STUDIES`,
+    )}&eyebrow=${encodeURIComponent(context.eyebrow ?? "TANYA STUDIES")}`,
     credit: null,
     source: "og",
     alt: null,

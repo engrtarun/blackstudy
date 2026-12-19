@@ -2,11 +2,14 @@
 // Tanya article pipeline: fetch -> verify -> research -> outline -> draft -> SEO -> QA -> revise -> QA.
 // Usage:
 //   bun --env-file=.dev.vars scripts/tanya-article.mjs --brief scripts/tanya-briefs/25-minute-chapter-pass.json
+//   ... --provider groq --author EngrTarunDilwal   use Groq gpt-oss instead of Gemini
 //   ... --skip-revision     skip the rewrite pass
 //   ... --research-only     stop after the verified claim table
 //   ... --refresh           re-fetch sources instead of using .cache/research/<id>/
 //
-// The key is read from GEMINI_API_KEY. No key is written to any output file.
+// The key is read from GEMINI_API_KEY (gemini provider) or GROQ_API_KEY (groq
+// provider). Cover vision uses GEMINI_API_KEY when present and otherwise falls
+// back to the deterministic /api/og card. No key is written to any output file.
 //
 // Design rules baked in:
 // 1. The model never fetches. We fetch, we cache, we hand it text.
@@ -16,27 +19,55 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { pickCover, searchCommons } from "../src/lib/cover-picker.ts";
+import { buildOgCover, pickCover, searchCommons } from "../src/lib/cover-picker.ts";
 import { coverColorFromUrl } from "./cover-color.mjs";
-
-const BASE = "https://generativelanguage.googleapis.com/v1beta";
-const KEY = process.env.GEMINI_API_KEY;
-if (!KEY) {
-  console.error("GEMINI_API_KEY missing. Run with --env-file=.dev.vars");
-  process.exit(1);
-}
 
 const args = process.argv.slice(2);
 function arg(name, fallback) {
   const index = args.indexOf(name);
   return index >= 0 ? args[index + 1] : fallback;
 }
+
+const provider = arg("--provider", process.env.ARTICLE_PROVIDER || "gemini");
+if (!["gemini", "groq"].includes(provider)) {
+  console.error(`Unknown provider "${provider}". Use gemini or groq.`);
+  process.exit(1);
+}
+
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+const GROQ_BASE = "https://api.groq.com/openai/v1";
+const GEMINI_KEY = process.env.GEMINI_API_KEY;
+const GROQ_KEY = process.env.GROQ_API_KEY;
+const KEY = provider === "groq" ? GROQ_KEY : GEMINI_KEY;
+if (!KEY) {
+  console.error(
+    `${provider === "groq" ? "GROQ_API_KEY" : "GEMINI_API_KEY"} missing. Run with --env-file=.dev.vars`,
+  );
+  process.exit(1);
+}
+
 const briefPath = arg("--brief");
 if (!briefPath) {
   console.error("Pass --brief <path-to-json>");
   process.exit(1);
 }
 const brief = JSON.parse(readFileSync(briefPath, "utf8"));
+const authorUsername = arg("--author", brief.authorUsername ?? "tanyagupta");
+const voice = brief.voice ?? {};
+const voiceName = voice.name ?? "Tanya Gupta";
+const voiceBio =
+  voice.bio ?? "an M.Tech student in Delhi who writes the daily study guide for BlackStudy. You explain research in plain English.";
+const voiceTone = voice.tone ?? "warm, specific, dry humour, never condescending";
+const voiceRules = (
+  voice.rules ?? [
+    "short paragraphs, 2-3 lines",
+    "active voice and present tense",
+    "concrete numbers and named sources",
+    "one dry, self-deprecating line per ~300 words",
+    "no fabricated first-person events or credentials",
+    "no AI-slop phrases",
+  ]
+).join("; ");
 const outDir = resolve(arg("--out", "docs/examples"));
 const cacheRoot = resolve(arg("--cache", ".cache/research"), brief.id);
 const skipRevision = args.includes("--skip-revision");
@@ -45,23 +76,37 @@ const refresh = args.includes("--refresh");
 const coverQuery = arg("--cover-query", null);
 const briefImageMarkers = (brief.images ?? []).map((image) => `[[IMAGE:${image.marker}]]`).join(", ");
 
-const MODELS = {
-  fast: arg("--fast-model", "gemini-3.5-flash-lite"),
-  strong: arg("--strong-model", "gemini-3.5-flash"),
-};
+const MODELS =
+  provider === "groq"
+    ? {
+        fast: arg("--fast-model", "openai/gpt-oss-20b"),
+        strong: arg("--strong-model", "openai/gpt-oss-120b"),
+      }
+    : {
+        fast: arg("--fast-model", "gemini-3.5-flash-lite"),
+        strong: arg("--strong-model", "gemini-3.5-flash"),
+      };
 // Availability changes hour to hour. A 503 on the first model should not kill the
 // run, and an explicit --strong-model override should be honoured exactly.
-const MODEL_CHAINS = {
-  fast:
-    MODELS.fast === "gemini-3.5-flash-lite"
-      ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
-      : [MODELS.fast, "gemini-3.5-flash-lite"],
-  strong:
-    MODELS.strong === "gemini-3.5-flash"
-      ? ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
-      : [MODELS.strong, "gemini-3.5-flash-lite"],
-};
-const FALLBACK = "gemini-3.5-flash-lite";
+const MODEL_CHAINS =
+  provider === "groq"
+    ? {
+        // Separate Groq model buckets have separate per-minute limits, so a
+        // fallback only runs when the preferred model is actually exhausted.
+        fast: [...new Set([MODELS.fast, "openai/gpt-oss-120b"])],
+        strong: [...new Set([MODELS.strong, "openai/gpt-oss-20b"])],
+      }
+    : {
+        fast:
+          MODELS.fast === "gemini-3.5-flash-lite"
+            ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+            : [MODELS.fast, "gemini-3.5-flash-lite"],
+        strong:
+          MODELS.strong === "gemini-3.5-flash"
+            ? ["gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+            : [MODELS.strong, "gemini-3.5-flash-lite"],
+      };
+const FALLBACK = provider === "groq" ? "openai/gpt-oss-20b" : "gemini-3.5-flash-lite";
 const log = [];
 const today = new Date().toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,7 +138,91 @@ function loadCheckpoint(name) {
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 BlackStudyBot/1.0";
 
-// ------------------------------------------------------------------ gemini
+// ------------------------------------------------------------------ model calls
+function estimateTokens(text) {
+  // Close to BPE on mixed English/JSON (~4 chars/token), with a small margin so
+  // the 8k TPM request stays legal while leaving room for the full JSON answer.
+  return Math.ceil(String(text ?? "").length / 3.9) + 8;
+}
+
+function parseDurationSeconds(value) {
+  if (value === null || value === undefined || value === "") return NaN;
+  const cleaned = String(value).trim().toLowerCase();
+  if (/^\d+(?:\.\d+)?$/.test(cleaned)) return Number(cleaned);
+  let total = 0;
+  let matched = false;
+  for (const match of cleaned.matchAll(/(\d+(?:\.\d+)?)(ms|s|m|h)/g)) {
+    matched = true;
+    const amount = Number(match[1]);
+    total +=
+      match[2] === "ms" ? amount / 1000 : match[2] === "s" ? amount : match[2] === "m" ? amount * 60 : amount * 3600;
+  }
+  return matched ? total : NaN;
+}
+
+// Groq strict structured outputs need every object closed to additional keys and
+// every property listed as required. The pipeline schemas are already complete;
+// this only formalises them for Groq without touching the Gemini request shape.
+function toGroqSchema(node) {
+  if (Array.isArray(node)) return node.map(toGroqSchema);
+  if (!node || typeof node !== "object") return node;
+  const out = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "additionalProperties") continue;
+    if (key === "properties") {
+      const properties = {};
+      for (const [name, child] of Object.entries(value)) properties[name] = toGroqSchema(child);
+      out.properties = properties;
+    } else if (key === "items") {
+      out.items = toGroqSchema(value);
+    } else {
+      out[key] = value;
+    }
+  }
+  if (out.type === "object" || out.properties) {
+    out.additionalProperties = false;
+    if (out.properties) out.required = Object.keys(out.properties);
+  }
+  return out;
+}
+
+function groqStageCap(label) {
+  if (label.startsWith("claims:")) return 1800;
+  if (label === "outline") return 2400;
+  if (label === "draft") return 3800;
+  if (label === "seo") return 2200;
+  if (label.startsWith("citation-audit")) return 3400;
+  if (label === "qa-final") return 3200;
+  if (label === "qa") return 3800;
+  if (label === "revise" || label === "revise-citations" || label === "revise-expand") return 4800;
+  return 2400;
+}
+
+const groqUsageWindow = new Map();
+
+function recordGroqUsage(model, tokens) {
+  const now = Date.now();
+  const recent = (groqUsageWindow.get(model) ?? []).filter((entry) => now - entry.at < 61_000);
+  recent.push({ at: now, tokens: Math.max(1, Number(tokens) || 1) });
+  groqUsageWindow.set(model, recent);
+}
+
+async function waitForGroqBudget(model, estimatedTokens, label) {
+  const limit = 7900;
+  const windowMs = 61_000;
+  for (;;) {
+    const now = Date.now();
+    const recent = (groqUsageWindow.get(model) ?? []).filter((entry) => now - entry.at < windowMs);
+    groqUsageWindow.set(model, recent);
+    const used = recent.reduce((sum, entry) => sum + entry.tokens, 0);
+    if (used + estimatedTokens <= limit) return;
+    const oldest = recent.reduce((min, entry) => Math.min(min, entry.at), now);
+    const wait = Math.min(windowMs, Math.max(750, oldest + windowMs - now + 250));
+    console.log(`  groq ${label}: pacing ${Math.round(wait / 1000)}s (window ${used}/${limit}, next ~${estimatedTokens})`);
+    await sleep(wait);
+  }
+}
+
 async function callJson({
   label,
   model,
@@ -106,6 +235,9 @@ async function callJson({
   thinking,
   timeoutMs = 300_000,
 }) {
+  if (provider === "groq") {
+    return callGroqJson({ label, model, system, user, schema, imageParts, temperature, maxOutputTokens, thinking, timeoutMs });
+  }
   const body = {
     systemInstruction: system ? { parts: [{ text: system }] } : undefined,
     contents: [{ role: "user", parts: [{ text: user }, ...imageParts] }],
@@ -139,9 +271,9 @@ async function callJson({
           }, timeoutMs);
         });
         const request = (async () => {
-          const response = await fetch(`${BASE}/models/${currentModel}:generateContent`, {
+          const response = await fetch(`${GEMINI_BASE}/models/${currentModel}:generateContent`, {
             method: "POST",
-            headers: { "x-goog-api-key": KEY, "content-type": "application/json" },
+            headers: { "x-goog-api-key": GEMINI_KEY, "content-type": "application/json" },
             body: JSON.stringify(body),
             signal: controller.signal,
           });
@@ -201,6 +333,228 @@ async function callJson({
         console.warn(`  ${label}: ${String(error?.message ?? error).slice(0, 160)}`);
         if (error?.nextModel) break;
         await sleep(3000 * (attempt + 1));
+      } finally {
+        clearTimeout(hardTimer);
+      }
+    }
+  }
+  throw lastError ?? new Error(`${label}: failed`);
+}
+
+async function callGroqJson({
+  label,
+  model,
+  system,
+  user,
+  schema,
+  imageParts = [],
+  temperature = 0.3,
+  maxOutputTokens = 4000,
+  thinking,
+  timeoutMs = 300_000,
+}) {
+  if (imageParts.length) throw new Error(`${label}: Groq text calls cannot send inline image parts`);
+  const strictSchema = toGroqSchema(schema);
+  const schemaText = JSON.stringify(strictSchema);
+  const estPrompt = estimateTokens(system ?? "") + estimateTokens(user ?? "") + estimateTokens(schemaText);
+  const maxForTpm = 7900 - estPrompt;
+  if (maxForTpm < 350) {
+    throw new Error(
+      `${label}: prompt + schema is ~${estPrompt} tokens; Groq's 8000 TPM free tier leaves no room for output. Shrink the prompt.`,
+    );
+  }
+  let requestedMax = Math.max(350, Math.min(maxOutputTokens, groqStageCap(label), maxForTpm));
+  // Low reasoning keeps the JSON answer inside the 8k TPM window; raising effort
+  // spent the completion budget on hidden reasoning and truncated the QA schema.
+  const effort = "low";
+  const schemaName = (label.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "result").slice(0, 48);
+  const models =
+    model === MODELS.strong
+      ? MODEL_CHAINS.strong
+      : model === MODELS.fast
+        ? MODEL_CHAINS.fast
+        : [...new Set([model, FALLBACK])];
+  let lastError;
+
+  for (let modelIndex = 0; modelIndex < models.length; modelIndex += 1) {
+    const currentModel = models[modelIndex];
+    const isLastModel = modelIndex === models.length - 1;
+    const maxAttempts = 5;
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const started = Date.now();
+      const controller = new AbortController();
+      let hardTimer;
+      try {
+        await waitForGroqBudget(currentModel, estPrompt + requestedMax, label);
+        const hardTimeout = new Promise((_, reject) => {
+          hardTimer = setTimeout(() => {
+            controller.abort();
+            reject(new Error(`${label}: hard timeout after ${Math.round(timeoutMs / 1000)}s`));
+          }, timeoutMs);
+        });
+        const request = (async () => {
+          const response = await fetch(`${GROQ_BASE}/chat/completions`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${GROQ_KEY}`, "content-type": "application/json" },
+            body: JSON.stringify({
+              model: currentModel,
+              messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: user }],
+              response_format: {
+                type: "json_schema",
+                json_schema: { name: schemaName, strict: true, schema: strictSchema },
+              },
+              max_completion_tokens: requestedMax,
+              temperature,
+              reasoning_effort: effort,
+            }),
+            signal: controller.signal,
+          });
+          const text = await response.text();
+          return { response, text };
+        })();
+        const { response, text } = await Promise.race([request, hardTimeout]);
+        const ms = Date.now() - started;
+
+        if (response.ok) {
+          const json = JSON.parse(text);
+          const choice = json.choices?.[0];
+          const raw = choice?.message?.content ?? "";
+          const usage = json.usage ?? {};
+          const totalTokens =
+            usage.total_tokens ??
+            (Number(usage.prompt_tokens ?? 0) + Number(usage.completion_tokens ?? 0)) ??
+            estPrompt + requestedMax;
+          recordGroqUsage(currentModel, totalTokens || estPrompt);
+          log.push({
+            label,
+            model: currentModel,
+            ms,
+            finishReason: choice?.finish_reason,
+            promptTokens: usage.prompt_tokens,
+            outputTokens: usage.completion_tokens,
+            reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
+            totalTokens: usage.total_tokens,
+          });
+          if (choice?.finish_reason === "length") {
+            const error = new Error(`${label}: output truncated (length) on ${currentModel}.`);
+            const room = 7900 - estPrompt;
+            if (requestedMax < room && attempt < 2) {
+              requestedMax = Math.min(room, requestedMax + 500);
+              console.warn(`  ${label}: hit max_completion_tokens; retrying with ${requestedMax}`);
+              continue;
+            }
+            if (isLastModel) {
+              error.fatal = true;
+              throw error;
+            }
+            error.nextModel = true;
+            throw error;
+          }
+          let parsed;
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            const error = new Error(`${label}: model returned non-JSON (${raw.slice(0, 200)})`);
+            if (isLastModel) error.fatal = true;
+            else error.nextModel = true;
+            throw error;
+          }
+          console.log(
+            `  ok ${label.padEnd(18)} ${currentModel} ${(ms / 1000).toFixed(1)}s tokens=${usage.total_tokens ?? "?"}${
+              usage.completion_tokens_details?.reasoning_tokens
+                ? ` (reasoning ${usage.completion_tokens_details.reasoning_tokens})`
+                : ""
+            }`,
+          );
+          return parsed;
+        }
+
+        lastError = new Error(`${label} ${currentModel} -> ${response.status}: ${text.slice(0, 400)}`);
+        if (response.status === 401 || response.status === 403) {
+          lastError.fatal = true;
+          throw lastError;
+        }
+        if (response.status === 404 && !isLastModel) {
+          lastError.nextModel = true;
+          throw lastError;
+        }
+        if (response.status !== 429 && response.status < 500) {
+          // Constrained decoding on Groq can still emit a malformed item (for
+          // example an imagePlan entry missing fields) and Groq returns 400
+          // json_validate_failed. That is a sample failure, not a bad request:
+          // retry a couple of times, then fall back to the other model.
+          const schemaMiss = /json_validate_failed|does not match the expected schema/i.test(text);
+          if (schemaMiss && attempt < 3) {
+            // Groq still bills these rejected generations against TPM even
+            // though there is no usage block on the error, so count the
+            // requested ceiling and let the pacer wait before retrying.
+            recordGroqUsage(currentModel, estPrompt + requestedMax);
+            const wait = 1500 * (attempt + 1);
+            console.warn(`  ${label}: schema validation miss on ${currentModel}, retrying in ${wait}ms`);
+            await sleep(wait);
+            continue;
+          }
+          if (schemaMiss && !isLastModel) {
+            lastError.nextModel = true;
+            throw lastError;
+          }
+          lastError.fatal = true;
+          throw lastError;
+        }
+
+        if (response.status === 429) {
+          const retryAfter = parseDurationSeconds(response.headers.get("retry-after"));
+          const resetTokens = parseDurationSeconds(response.headers.get("x-ratelimit-reset-tokens"));
+          const resetRequests = parseDurationSeconds(response.headers.get("x-ratelimit-reset-requests"));
+          const bodyWait = Number(text.match(/try again in\s+([\d.]+)\s*s/i)?.[1]);
+          const headerReset = Math.max(
+            Number.isFinite(retryAfter) ? retryAfter : 0,
+            Number.isFinite(resetTokens) ? resetTokens : 0,
+            Number.isFinite(resetRequests) ? resetRequests : 0,
+          );
+          // The error body ("try again in 27.1s") is about this request's
+          // actual window; x-ratelimit-reset-tokens can advertise a much
+          // longer bucket refill and must not override it.
+          const explicitWait = Math.max(
+            Number.isFinite(bodyWait) ? bodyWait : 0,
+            Number.isFinite(retryAfter) ? retryAfter : 0,
+          );
+          const seconds = Math.max(explicitWait || headerReset, 2 + attempt * 2);
+          const wait = Math.ceil((seconds + 0.75) * 1000);
+          // A long reset means this model's minute/day bucket is dry. Switch
+          // to the other Groq model instead of stalling the whole run.
+          if (seconds > 90) {
+            if (!isLastModel) {
+              lastError.nextModel = true;
+              throw lastError;
+            }
+            lastError.fatal = true;
+            throw lastError;
+          }
+          if (attempt === maxAttempts - 1) {
+            lastError.nextModel = !isLastModel;
+            throw lastError;
+          }
+          console.warn(`  ${label}: 429 on ${currentModel}, waiting ${(wait / 1000).toFixed(1)}s (attempt ${attempt + 1}/${maxAttempts})`);
+          await sleep(wait);
+          continue;
+        }
+
+        // 5xx: back off and retry; surface it only after the chain is exhausted.
+        if (attempt === maxAttempts - 1) {
+          lastError.nextModel = !isLastModel;
+          throw lastError;
+        }
+        const wait = 2000 * 2 ** attempt;
+        console.warn(`  ${label}: ${response.status} on ${currentModel}, waiting ${wait}ms`);
+        await sleep(wait);
+      } catch (error) {
+        lastError = error;
+        if (error?.fatal) throw error;
+        console.warn(`  ${label}: ${String(error?.message ?? error).slice(0, 200)}`);
+        if (error?.nextModel) break;
+        if (attempt >= maxAttempts - 1) break;
+        await sleep(2000 * (attempt + 1));
       } finally {
         clearTimeout(hardTimer);
       }
@@ -403,9 +757,14 @@ async function resolveCover() {
 
   const result = await pickCover({
     queries: [spec.query, spec.queryAlt].filter(Boolean),
-    context: { topic: brief.topic, promise: brief.promise, audience: brief.audience },
-    apiKey: KEY,
-    model: MODELS.fast,
+    context: {
+      topic: brief.topic,
+      promise: brief.promise,
+      audience: brief.audience,
+      eyebrow: brief.voice?.eyebrow ?? (authorUsername === "EngrTarunDilwal" ? "ENGR TARUN" : "TANYA STUDIES"),
+    },
+    apiKey: GEMINI_KEY ?? "",
+    model: provider === "groq" ? "gemini-3.5-flash-lite" : MODELS.fast,
     onScored: (candidate, verdict) => {
       const tokens = verdict.totalTokens ? ` tokens=${verdict.totalTokens}` : "";
       console.log(
@@ -687,8 +1046,20 @@ if (claims.length < 5) {
   throw new Error("Too few verified claims. Fix the sources, not the prompt.");
 }
 
+// Compact claim table for planning/QA/revise prompts: full quotes stay in the
+// evidence pack and citation audit, so repeating them five times only burns the
+// 8k TPM budget needed for long JSON answers.
 const claimLines = claims
-  .map((c, i) => `[${i + 1}] (${c.confidence}, ${c.sourceKind}) ${c.claim}\n    quote: "${c.quote}"\n    source: ${c.url}`)
+  .map((c, i) => `[${i + 1}] (${c.confidence}, ${c.sourceKind}) ${c.claim}`)
+  .join("\n");
+// The citation auditor judges each sentence against the verbatim quote, not the
+// shorter claim summary. Writers that only see the summary overreach, then the
+// audit flags them and the fix pass guesses. Show the quote alongside the summary.
+const groundedClaimLines = claims
+  .map((c, i) => {
+    const quote = String(c.quote ?? "").replace(/\s+/g, " ").trim().slice(0, 260);
+    return `[${i + 1}] (${c.confidence}, ${c.sourceKind}) ${c.claim}${quote ? `\n    verbatim quote: "${quote}"` : ""}`;
+  })
   .join("\n");
 
 mkdirSync(outDir, { recursive: true });
@@ -733,7 +1104,7 @@ if (outline) {
   thinking: "low",
   maxOutputTokens: 9000,
   system:
-    "You are Tanya's editor at BlackStudy. You plan short, useful articles for Indian students. You use only the supplied claims. You do not invent facts, quotes, statistics, or personal stories.",
+    `You are ${voiceName}'s editor at BlackStudy. You plan short, useful articles for Indian students. You use only the supplied claims. You do not invent facts, quotes, statistics, or personal stories.`,
   user: `Plan an article.
 
 Topic: ${brief.topic}
@@ -749,14 +1120,14 @@ Claims:
 ${claimLines}
 
 Requirements:
-- 900-1200 words in the draft. Each section needs at least two paragraphs, not a claim list.
-- 4-6 H2 sections, each with one job. Question-style or concrete labels, no wordplay.
+- Plan for a 1,000-1,100 measured-word article. Use exactly 5 H2 sections; each section needs 3 short paragraphs (roughly 150-180 words), not a claim list.
+- 5 H2 sections, each with one job. Question-style or concrete labels, no wordplay.
 - Opening: the first 60 words give the concrete instruction or the tension. The disclosure goes after the first section, never in the opening.
 - One table or checklist, and one "if you only have 10 minutes" fallback.
 - 3 FAQs a student would actually type into Google.
-- Place one image marker per section, never two in the same section. Markers available: ${briefImageMarkers || "(none)"}.
+- Use each available image marker exactly once, in the section it illustrates; never two markers in the same section. Markers available: ${briefImageMarkers || "(none)"}.
 - Every section lists the claim numbers it relies on, and no claim is assigned where it does not belong.
-- No fabricated first-person events. Tanya can explain research and observe patterns; she cannot claim to have run a study or met a student.
+- No fabricated first-person events. ${voiceName} can explain research and observe patterns; they cannot claim to have run a study or met a student.
 - Be honest about what the evidence does and does not show.
 - If the disclosure says the protocol is an editorial design rather than a tested one, the outline must give it a place to say that in plain words, after the first section.
 
@@ -849,15 +1220,22 @@ let draft = loadCheckpoint("draft");
 if (draft) {
   console.log("  cache draft");
 } else {
+  const draftSections = Math.max(1, outline.sections?.length ?? 5);
+  const perSectionWords = Math.max(120, Math.round((950 - 220) / draftSections / 10) * 10);
   draft = await callJson({
   label: "draft",
   model: MODELS.strong,
   thinking: "high",
   temperature: 0.65,
   maxOutputTokens: 14000,
-  system: `You are Tanya Gupta, an M.Tech student in Delhi who writes the daily study guide for BlackStudy. Voice: warm, specific, dry humour, never condescending. You explain research in plain English.
+  system: `You are ${voiceName}, ${voiceBio} Voice: ${voiceTone}. You explain research in plain English.
 
-Hard rules:
+HARD GATES (checked mechanically; a miss rejects the draft):
+- Measured prose body must be 1,000-1,100 words. The counter strips markdown table rows and image syntax, but counts headings, intro, checklist and FAQ. Plan: intro 70-90 words; each of the ${draftSections} H2 sections at least ${perSectionWords} words (about ${Math.max(2, Math.ceil(perSectionWords / 60))} paragraphs of 50-65 words, using concrete steps and examples from the claims); 3 FAQ answers of 45-60 words each. If you finish under 1,000 words, add another supported paragraph to each thin H2 before returning.
+- Use at least 9 distinct citation numbers, only from the claim table. Never write citation markers inside markdown tables (lines starting with "|").
+- Every cited sentence must stay inside the verbatim quote of the claim it cites. Do not add a cause, mechanism, number, or conclusion the quote does not state. Uncited synthesis is still limited to the supplied claims.
+
+Voice and accuracy rules:
 - Use only the supplied claims. Do not add a fact, number, institution, date, or quote that is not there.
 - Never invent a personal event, a friend, a professor, a study, or a credential. A general self-deprecating habit is fine; a specific anecdote is fabrication.
 - Short paragraphs: 2-3 lines. Active voice. Present tense.
@@ -870,12 +1248,16 @@ Hard rules:
 - If a disclosure is supplied, write it as one italic sentence after the first section. It must never be the opening line or inside the first 60 words.
 - The supplied editorial design is fixed. Use its pass names, minutes and sheet format exactly. Do not invent new timings.
 - Opening rule: the first 60 words deliver the promise with a concrete instruction or tension. Never open with a definition, a disclaimer, "In this article", "Before we begin", or the history of the topic.
-- Length: 900-1,100 words of body, not counting the FAQ or checklist. If a section has fewer than two paragraphs, merge it.
+- Length is already specified in HARD GATES: do not stop early. If any H2 section has fewer than three short paragraphs, expand it from the supplied claims before returning.
 - Markdown only. No H1, no Sources section. Use H2 for sections, H3 sparingly, one table, one checklist.
 - Cite sources inline like [1]. The numbers are fixed; never invent a citation number.
-- Insert each image marker on its own line, exactly once, inside the section it illustrates: ${imageMarkers || "(none)"}. Do not put two images in the same section. Do not invent other images.
-- End with a 3-item "Do this today" checklist, then "## Frequently asked questions" with exactly 3 questions. Each answer is 40-60 words and keeps the citation numbers of the claim it rests on.`,
-  user: `Write the article from this outline.
+- Do not put citation markers inside markdown tables (lines starting with "|"). Table rows describe the editorial routine, not sourced facts; cite sourced facts in prose instead.
+- Never create literal meta headings such as "Disclosure", "Self-Deprecating Note" or "Note on Evidence". Weave the disclosure sentence and the dry line into normal body paragraphs.
+- Insert each image marker on its own line, exactly once, inside the section it illustrates, and never put two markers in the same section: ${imageMarkers || "(none)"}. Do not invent other images.
+- End with a 3-item "Do this today" checklist, then "## Frequently asked questions" with exactly 3 questions. Each answer is 45-60 words and keeps the citation numbers of the claim it rests on.`,
+  user: `HARD GATES: measured prose body 1,000-1,100 words (table rows and image syntax are stripped; FAQ and headings count); each of the ${draftSections} H2 sections at least ${perSectionWords} words; at least 9 distinct citation numbers; every cited sentence must stay inside that claim's verbatim quote.
+
+Write the article from this outline.
 
 Brief:
 ${JSON.stringify({ topic: brief.topic, audience: brief.audience, angle: brief.angle, promise: brief.promise, disclosure: brief.disclosure ?? null, editorialDesign: brief.editorialDesign ?? null, voice: brief.voice }, null, 2)}
@@ -883,8 +1265,8 @@ ${JSON.stringify({ topic: brief.topic, audience: brief.audience, angle: brief.an
 Outline:
 ${JSON.stringify(outline, null, 2)}
 
-Claims (use the bracketed numbers for citations):
-${claimLines}
+Claims (use the bracketed numbers for citations; the verbatim quote is the limit of what each claim supports):
+${groundedClaimLines}
 
 Return JSON with title (max 65 characters, descriptive, no clickbait), dek (1-2 sentences), and markdown (the full body).`,
   schema: {
@@ -1006,7 +1388,16 @@ console.log("\n[7/8] citation audit + editorial QA");
 
 function collectCitations(markdown, claimList) {
   const rows = [];
-  for (const block of markdown.split(/\n{2,}/)) {
+  for (const rawBlock of markdown.split(/\n{2,}/)) {
+    // Table rows describe the editorial routine, not sourced facts. Their
+    // markers also make the whole table look like one long "sentence" to the
+    // auditor, so table lines are not audited as cited sentences.
+    const block = rawBlock
+      .split("\n")
+      .filter((line) => !/^\s*\|/.test(line))
+      .join("\n")
+      .trim();
+    if (!block) continue;
     for (const sentence of block.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)) {
       const nums = [...sentence.matchAll(/\[(\d+(?:,\s*\d+)*)\]/g)].flatMap((m) =>
         m[1].split(",").map((n) => Number(n.trim())),
@@ -1084,14 +1475,26 @@ Return one pair per sentence/citation combination. supported = true only if the 
   });
   const bad = (result.pairs ?? []).filter((p) => !p.supported);
   console.log(`  unsupported citation pairs: ${bad.length}`);
-  const flaggedSentences = bad.map((p) => {
+  const flaggedDetails = bad.map((p) => {
     const row = rows[p.sentence - 1];
-    return `[${p.citation}] on "${row?.sentence?.slice(0, 160) ?? "?"}" — ${p.reason}`;
+    const cited = claimList[p.citation - 1];
+    return {
+      sentence: row?.sentence ?? "",
+      citation: p.citation,
+      reason: p.reason,
+      claim: cited?.claim ?? "",
+      quote: cited?.quote ?? "(no verbatim quote)",
+    };
   });
+  const flaggedSentences = flaggedDetails.map(
+    (item) =>
+      `[${item.citation}] on "${item.sentence.slice(0, 160)}" - ${item.reason} | verbatim quote: "${String(item.quote).slice(0, 180)}"`,
+  );
   for (const line of flaggedSentences) console.log(`    ! ${line}`);
   return {
     ...result,
     flaggedSentences,
+    flaggedDetails,
   };
 }
 
@@ -1151,7 +1554,7 @@ ${citationAudit.flaggedSentences?.length ? citationAudit.flaggedSentences.map((l
 
 Promise: ${brief.promise}
 Disclosure: ${brief.disclosure ?? "none"}
-Style rules: ${brief.voice.rules.join("; ")}
+Style rules: ${voiceRules}
 
 Score each dimension 0-10. Verdict is "pass" only if accuracy >= 8 and usefulness >= 8 and there are no high-severity issues.
 Check specifically:
@@ -1231,8 +1634,23 @@ if (savedRevision) {
     maxOutputTokens: 12000,
     timeoutMs: 180_000,
     system:
-      "You revise Tanya's article. Fix every high-severity issue, every unsupported claim, and every mechanical gate failure. Keep the voice and the structure unless the issue requires a structural fix. Keep the existing title and dek unless the brief's promise is factually wrong there; a revision is not a rebrand. Do not add facts. Do not remove source citations. Return the full article, not a diff.",
-    user: `Current title (keep it unless it is inaccurate):
+      `You revise ${voiceName}'s article. Fix every high-severity issue, every unsupported claim, and every mechanical gate failure. Keep the existing title and dek unless the brief's promise is factually wrong there; a revision is not a rebrand. Never invent a fact, number, study, quote or personal story; every cited sentence must stay inside the verbatim quote of the claim it cites.
+
+HARD GATES for the returned article:
+- Measured prose body: currently ${draftGates.metrics.words} words; it MUST be 1,000-1,100 words (add at least ${Math.max(0, 1000 - draftGates.metrics.words)} words of substance). The counter strips markdown table rows and image syntax, and counts headings, intro, checklist and FAQ.
+- Distinct citations: currently ${draftGates.metrics.citations.size}; keep at least 9.
+- Add a full paragraph of 50-65 words to each thin H2 section using only explanations, steps and examples that follow from the supplied claims. Do not pad with filler, repetition or general knowledge.
+- Do not put citation markers inside markdown tables (lines starting with "|").
+- Never add literal meta headings such as "Disclosure" or "Self-Deprecating Note"; weave those sentences into normal paragraphs.
+- Keep these image markers exactly once each, on their own line, in the section they illustrate: ${imageMarkers || "(none)"}.
+- Do not remove supported citations. Return the full article JSON, not a diff.`,
+    user: `HARD GATES (must all be satisfied in the returned article):
+- Measured prose body 1,000-1,100 words; currently ${draftGates.metrics.words} words, so add at least ${Math.max(0, 1000 - draftGates.metrics.words)} words across thin sections.
+- At least 9 distinct citation numbers; currently ${draftGates.metrics.citations.size}.
+- No citation markers inside markdown table rows.
+- Preserve every image marker exactly once on its own line: ${imageMarkers || "(none)"}.
+
+Current title (keep it unless it is inaccurate):
 ${draft.title}
 
 Current dek:
@@ -1259,8 +1677,8 @@ ${JSON.stringify(brief.editorialDesign ?? null, null, 2)}
 Failed citation pairs (fix or remove the citation; do not invent a new claim):
 ${citationAudit.flaggedSentences?.length ? citationAudit.flaggedSentences.map((line) => `- ${line}`).join("\n") : "- none"}
 
-Claims you may use:
-${claimLines}
+Claims you may use (the verbatim quote is the limit of what each claim supports):
+${groundedClaimLines}
 
 Return JSON with title, dek, markdown.`,
     schema: {
@@ -1277,10 +1695,132 @@ Return JSON with title, dek, markdown.`,
   revisionReady = true;
 } else {
   console.log("\n[8/8] revision skipped (QA passed or --skip-revision)");
+  finalCitationAudit = citationAudit;
 }
 
 if (revisionReady) {
-  finalCitationAudit = await runCitationAudit(finalDraft.markdown, claims, "citation-audit-final");
+  const imageByMarker = new Map(resolvedImages.map((i) => [i.marker, i]));
+  const imageBriefByMarker = new Map((seo.imageBriefs ?? []).map((i) => [i.marker, i]));
+  let expansionPass = 0;
+  let citationFixPass = 0;
+  let combinedFixPass = 0;
+
+  for (;;) {
+    // Revisions sometimes drop image markers. Put missing ones back before the
+    // gate check so "0 images" never triggers a wasted expansion pass.
+    finalDraft.markdown = ensureImages(finalDraft.markdown);
+    finalCitationAudit = await runCitationAudit(finalDraft.markdown, claims, "citation-audit-final");
+    const flagged = finalCitationAudit?.flaggedSentences ?? [];
+    const currentGates = contentGates(finalDraft.markdown);
+    if (flagged.length === 0 && currentGates.pass) break;
+    if (combinedFixPass >= 4) break;
+
+    if (currentGates.failures.length > 0 && expansionPass < 2) {
+      expansionPass += 1;
+      combinedFixPass += 1;
+      const measuredWords = currentGates.metrics.words;
+      const measuredCitations = currentGates.metrics.citations.size;
+      const targetWords = Math.max(1000, measuredWords + 150);
+      console.log(
+        `\n[expand ${expansionPass}/2] body ${measuredWords} words, ${measuredCitations} distinct citations: ${currentGates.failures.join("; ")}`,
+      );
+      finalDraft = await callJson({
+        label: "revise-expand",
+        model: MODELS.strong,
+        maxOutputTokens: 12000,
+        temperature: 0.45,
+        timeoutMs: 180_000,
+        system:
+          `You expand and fix ${voiceName}'s article so it clears mechanical gates: ${currentGates.failures.join("; ")}. ` +
+          `The word counter strips markdown table rows, image markers and heading hashes, so the measured prose body is ${measuredWords} words today. ` +
+          `Return a full article with at least ${targetWords} measured prose words (house target 1,050-1,150) and at least 9 distinct citation numbers. ` +
+          `Add substance, never filler or repetition: expand each H2 section with concrete step-by-step explanation, a short "common mistakes" paragraph, worked examples using only the supplied claims, and fuller FAQ answers (40-60 words each). ` +
+          `Every factual sentence must stay inside the supplied claims; never invent a fact, number, study, quote, or personal anecdote. ` +
+          `If a failed citation pair is listed, rewrite the sentence so the cited quote supports it, switch to a claim whose quote states it, or delete the unsupported detail and its marker. ` +
+          `Do not put citation markers inside markdown tables (lines starting with "|"); table cells describe the editorial routine and stay uncited. ` +
+          `Keep the title, dek, H2 structure, disclosure sentence and dry voice (one self-deprecating line per ~300 words; never a literal meta heading). ` +
+          `Keep these image markers exactly once each, on their own line, in the section they illustrate: ${imageMarkers || "(none)"}. Return JSON only.`,
+        user: `Current title: ${finalDraft.title}
+Current dek: ${finalDraft.dek}
+Current measured body: ${measuredWords} words
+Current distinct citation numbers: ${measuredCitations}
+Mechanical gate failures (must all be fixed):
+${currentGates.failures.map((line) => `- ${line}`).join("\n")}
+
+Failed citation pairs (fix or remove; do not invent a new claim):
+${flagged.length ? flagged.map((line) => `- ${line}`).join("\n") : "- none"}
+
+Fixed editorial design (do not change the minutes or pass names):
+${JSON.stringify(brief.editorialDesign ?? null, null, 2)}
+
+Claims you may use (the verbatim quote is the limit of what each claim supports):
+${groundedClaimLines}
+
+Full article to expand and fix:
+${finalDraft.markdown}
+
+Return JSON with title, dek, markdown.`,
+        schema: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            dek: { type: "string" },
+            markdown: { type: "string" },
+          },
+          required: ["title", "dek", "markdown"],
+        },
+      });
+      saveCheckpoint("revised", finalDraft);
+      continue;
+    }
+
+    if (flagged.length > 0 && citationFixPass < 3) {
+      citationFixPass += 1;
+      combinedFixPass += 1;
+      console.log(
+        `\n[citation fix ${citationFixPass}/3] fixing ${flagged.length} flagged pair(s) (body ${currentGates.metrics.words} words, ${currentGates.metrics.citations.size} citations)`,
+      );
+      finalDraft = await callJson({
+        label: "revise-citations",
+        model: MODELS.strong,
+        maxOutputTokens: 12000,
+        temperature: 0.35,
+        timeoutMs: 180_000,
+        system:
+          `You fix citation problems in ${voiceName}'s article. Change ONLY the flagged sentences: for each failed pair either rewrite the sentence so the cited verbatim quote directly supports it, switch to a claim whose quote states it, or remove the citation marker and the unsupported detail. Leave every other sentence, paragraph, heading and image marker exactly as it is. Never invent facts or citations. Do not put citation markers inside markdown tables (lines starting with "|"); table cells describe the editorial routine and should stay uncited. Keep the title, dek, structure and these image markers (exactly once each, on their own line): ${imageMarkers || "(none)"}. The measured prose body must stay at 950-1,150 words (currently ${currentGates.metrics.words} words, ${currentGates.metrics.citations.size} distinct citations): if removing an unsupported detail would drop the body below 900 words or under 8 distinct citations, compensate by expanding a supported paragraph from the claims list. Never add literal meta headings such as "Disclosure" or "Self-Deprecating Note". Return the full article as JSON.`,
+        user: `Title: ${finalDraft.title}
+Dek: ${finalDraft.dek}
+Current measured body: ${currentGates.metrics.words} words
+Current distinct citations: ${currentGates.metrics.citations.size}
+
+Article:
+${finalDraft.markdown}
+
+Failed citation pairs (must all be fixed):
+${flagged.map((line) => `- ${line}`).join("\n")}
+
+Claims you may cite (the verbatim quote is the limit of what each claim supports):
+${groundedClaimLines}
+
+Return JSON with title, dek, markdown.`,
+        schema: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            dek: { type: "string" },
+            markdown: { type: "string" },
+          },
+          required: ["title", "dek", "markdown"],
+        },
+      });
+      saveCheckpoint("revised", finalDraft);
+      continue;
+    }
+
+    break;
+  }
+
+  const preQaGates = contentGates(finalDraft.markdown);
   finalQa = await callJson({
     label: "qa-final",
     model: MODELS.strong,
@@ -1294,15 +1834,14 @@ ${finalDraft.markdown}
 Claim table:
 ${claimLines}
 
+Mechanical gates: ${preQaGates.pass ? "pass" : `fail (${preQaGates.failures.join("; ")})`} - ${preQaGates.metrics.words} words, ${preQaGates.metrics.citations.size} distinct citations.
+
 Score 0-10 on accuracy, usefulness, voice, structure, seo, originality. Verdict pass only if accuracy >= 8, usefulness >= 8, and no high-severity issues.`,
     schema: qaSchema,
   });
 }
 
 // ------------------------------------------------------------------ render
-const imageByMarker = new Map(resolvedImages.map((i) => [i.marker, i]));
-const imageBriefByMarker = new Map((seo.imageBriefs ?? []).map((i) => [i.marker, i]));
-
 function applyImages(markdown) {
   const clean = (value) => String(value ?? "").replace(/["\[\]]/g, "'").replace(/\s+/g, " ").trim();
   return markdown.replace(/\[\[IMAGE:([a-z0-9-]+)\]\]/g, (match, marker) => {
@@ -1505,7 +2044,7 @@ writeFileSync(
   JSON.stringify(
     {
       id: `${today}-${slug}`,
-      authorUsername: "tanyagupta",
+      authorUsername,
       status: "draft",
       publishAt: null,
       title: finalDraft.title,

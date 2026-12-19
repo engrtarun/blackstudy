@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { ArrowRight, Clock, Edit3, PenSquare, Search } from "lucide-react";
 import {
@@ -21,6 +22,8 @@ import { libraryMetadata } from "@/lib/seo/metadata";
 import { AuthorBadge } from "@/components/ui/author-badge";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { resolveArticleSkin } from "@/lib/article-theme";
+import { COURSE_SELECTION_COOKIE, parseCourseId } from "@/lib/course-selection-cookie";
+import { matchesSelectedCourse, prioritizeByCourse } from "@/lib/feed-course-order";
 import { cn, formatDate, initials, readingTime } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -222,12 +225,16 @@ export default async function ArticlesPage({
   const subject = typeof sp.subject === "string" ? sp.subject.trim() : undefined;
   const author = typeof sp.author === "string" ? sp.author.trim() : undefined;
   const mine = sp.mine === "1";
+  const view =
+    sp.view === "quick" || sp.view === "discussed" ? sp.view : undefined;
   const sort = sp.sort === "oldest" ? "oldest" : "newest";
   const page = typeof sp.page === "string" ? Number.parseInt(sp.page, 10) || 1 : 1;
   const diaryNotice = typeof sp.diary === "string" ? sp.diary : undefined;
 
-  const user = await getCurrentUser();
-  const showFeaturedSpotlight = !q && !subject && !author && !(mine && user) && sort === "newest" && page === 1;
+  const [user, cookieStore] = await Promise.all([getCurrentUser(), cookies()]);
+  const selectedCourse = parseCourseId(cookieStore.get(COURSE_SELECTION_COOKIE)?.value);
+  const showFeaturedSpotlight =
+    !q && !subject && !author && !(mine && user) && !view && sort === "newest" && page === 1;
 
   const [featuredCandidate, subjects, activeTopics] = await Promise.all([
     showFeaturedSpotlight ? getFeaturedArticle(user?.id) : Promise.resolve(null),
@@ -244,14 +251,31 @@ export default async function ArticlesPage({
     excludeId: featuredCandidate?.id,
     sort,
     page,
-    pageSize: 12,
+    pageSize: view ? 36 : 12,
   });
+
+  // Course-aware ordering + reading-time / discussion sort views
+  const programmeBySlug = new Map(subjects.map((s) => [s.slug, s.programme]));
+  let displayItems = prioritizeByCourse(data.items, selectedCourse, (article) =>
+    matchesSelectedCourse(
+      article.subject ? programmeBySlug.get(article.subject.slug) : undefined,
+      selectedCourse,
+    ),
+  );
+  if (view === "quick") {
+    displayItems = displayItems.filter((article) => readingTime(article.content) <= 5);
+  } else if (view === "discussed") {
+    displayItems = [...displayItems].sort(
+      (a, b) => (b.commentCount + b.repostCount) - (a.commentCount + a.repostCount),
+    );
+  }
 
   const activeParams = {
     q,
     subject,
     author,
     mine: mine && user ? "1" : undefined,
+    view,
     sort: sort !== "newest" ? sort : undefined,
   };
 
@@ -283,11 +307,12 @@ export default async function ArticlesPage({
             <div className="flex flex-wrap items-center gap-2">
               {(["newest", "oldest"] as const).map((option) => {
                 const label = option === "newest" ? "Latest" : "Oldest";
-                const active = sort === option;
+                const active = !view && sort === option;
                 return (
                   <Link
                     key={option}
                     href={articlesHref(activeParams, {
+                      view: undefined,
                       sort: option === "newest" ? undefined : option,
                       page: undefined,
                     })}
@@ -303,6 +328,36 @@ export default async function ArticlesPage({
                   </Link>
                 );
               })}
+              <Link
+                href={articlesHref(activeParams, {
+                  view: view === "quick" ? undefined : "quick",
+                  page: undefined,
+                })}
+                aria-current={view === "quick" ? "page" : undefined}
+                className={cn(
+                  "rounded-sm border px-3 py-1.5 text-xs font-medium transition-colors",
+                  view === "quick"
+                    ? "border-lime/40 bg-card text-lime"
+                    : "border-line bg-forest/60 text-muted hover:text-paper",
+                )}
+              >
+                Quick reads (&le;5 min)
+              </Link>
+              <Link
+                href={articlesHref(activeParams, {
+                  view: view === "discussed" ? undefined : "discussed",
+                  page: undefined,
+                })}
+                aria-current={view === "discussed" ? "page" : undefined}
+                className={cn(
+                  "rounded-sm border px-3 py-1.5 text-xs font-medium transition-colors",
+                  view === "discussed"
+                    ? "border-lime/40 bg-card text-lime"
+                    : "border-line bg-forest/60 text-muted hover:text-paper",
+                )}
+              >
+                Most discussed
+              </Link>
               {user ? (
                 <Link
                   href={articlesHref(activeParams, { mine: mine ? undefined : "1", page: undefined })}
@@ -317,6 +372,13 @@ export default async function ArticlesPage({
                   {mine ? "Showing mine" : "My drafts & posts"}
                 </Link>
               ) : null}
+              <Link
+                href={user ? "/write" : "/signup?next=/write"}
+                className={buttonStyles({ variant: "primary", size: "sm" })}
+              >
+                <PenSquare className="size-3.5" aria-hidden />
+                {user ? "Write" : "Join to publish"}
+              </Link>
             </div>
           </div>
 
@@ -403,14 +465,6 @@ export default async function ArticlesPage({
 
       <section className="px-5 py-8 md:px-10 md:py-12">
         <div className="mx-auto max-w-7xl space-y-10">
-          {user ? (
-            <DiarySection
-              userId={user.id}
-              hasPassword={user.hasPassword}
-              notice={diaryNotice}
-            />
-          ) : null}
-
           {author ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-line bg-forest/40 px-4 py-3 text-sm text-muted">
               <span>
@@ -426,7 +480,7 @@ export default async function ArticlesPage({
             <FeaturedLeadCard article={featuredCandidate} viewerId={user?.id} />
           ) : null}
 
-          {data.items.length > 0 ? (
+          {displayItems.length > 0 ? (
             <div className="space-y-6">
               {featuredCandidate ? (
                 <div className="flex items-center justify-between border-b border-line pb-3">
@@ -435,8 +489,8 @@ export default async function ArticlesPage({
                 </div>
               ) : null}
 
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {data.items.map((article) => (
+              <div className="grid gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
+                {displayItems.map((article) => (
                   <ArticleEditorialCard
                     key={article.id}
                     article={article}
@@ -447,7 +501,13 @@ export default async function ArticlesPage({
             </div>
           ) : !featuredCandidate ? (
             <EmptyState
-              title={mine ? "You haven't written any articles yet" : "No articles match that filter"}
+              title={
+                view === "quick"
+                  ? "No quick reads match this filter"
+                  : mine
+                    ? "You haven't written any articles yet"
+                    : "No articles match that filter"
+              }
               description={
                 mine
                   ? "Start your first guide or note with images, GIFs and links."
@@ -455,7 +515,7 @@ export default async function ArticlesPage({
               }
               action={
                 <div className="flex flex-wrap justify-center gap-3">
-                  {q || subject || author ? (
+                  {q || subject || author || view ? (
                     <Link href="/articles" className={buttonStyles({ variant: "outline" })}>
                       Clear filters
                     </Link>
@@ -466,6 +526,15 @@ export default async function ArticlesPage({
                   </Link>
                 </div>
               }
+            />
+          ) : null}
+
+          {/* Moved below the editorial spotlight so featured guides stay above the fold */}
+          {user ? (
+            <DiarySection
+              userId={user.id}
+              hasPassword={user.hasPassword}
+              notice={diaryNotice}
             />
           ) : null}
 

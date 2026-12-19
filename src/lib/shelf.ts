@@ -8,24 +8,35 @@ export type SavedResource = {
   subjectCode: string;
   semester: number;
   savedAt: string;
+  coverUrl?: string | null;
+};
+
+export type SavedCollection = {
+  id: string;
+  name: string;
+  slugs: string[];
+  createdAt: string;
 };
 
 const BOOKMARKS_KEY = "blackstudy.bookmarks.v1";
 const RECENT_KEY = "blackstudy.recent.v1";
+const COLLECTIONS_KEY = "blackstudy.collections.v1";
 const EVENT = "blackstudy:shelf";
 
 // Cached snapshots for useSyncExternalStore. getSnapshot must return the same
-// reference between writes, otherwise React re-renders in a loop; a fresh array
-// from localStorage on every call would break that.
+// reference between writes, otherwise React re-renders in a loop.
 const EMPTY: SavedResource[] = [];
+const EMPTY_COLLECTIONS: SavedCollection[] = [];
 let bookmarksCache: SavedResource[] = EMPTY;
 let recentCache: SavedResource[] = EMPTY;
+let collectionsCache: SavedCollection[] = EMPTY_COLLECTIONS;
 let primed = false;
 
 function prime() {
   if (primed || typeof window === "undefined") return;
   bookmarksCache = read(BOOKMARKS_KEY);
   recentCache = read(RECENT_KEY);
+  collectionsCache = readCollectionsRaw();
   primed = true;
 }
 
@@ -43,6 +54,18 @@ function isSavedResource(value: unknown): value is SavedResource {
   );
 }
 
+function isSavedCollection(value: unknown): value is SavedCollection {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item.id === "string" &&
+    typeof item.name === "string" &&
+    Array.isArray(item.slugs) &&
+    item.slugs.every((s) => typeof s === "string") &&
+    typeof item.createdAt === "string"
+  );
+}
+
 function read(key: string): SavedResource[] {
   if (typeof window === "undefined") return [];
   try {
@@ -55,17 +78,38 @@ function read(key: string): SavedResource[] {
   }
 }
 
+function readCollectionsRaw(): SavedCollection[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(COLLECTIONS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isSavedCollection) : [];
+  } catch {
+    return [];
+  }
+}
+
 function write(key: string, items: SavedResource[]) {
   const stored = items.slice(0, 60);
   try {
     window.localStorage.setItem(key, JSON.stringify(stored));
-    // Refresh the cached snapshot before notifying so React's getSnapshot
-    // sees the new reference on the very next read.
     if (key === BOOKMARKS_KEY) bookmarksCache = stored;
     else recentCache = stored;
     window.dispatchEvent(new Event(EVENT));
   } catch {
-    // Storage can be unavailable in private mode; the UI stays functional.
+    // Storage unavailable in private mode.
+  }
+}
+
+function writeCollections(items: SavedCollection[]) {
+  const stored = items.slice(0, 24);
+  try {
+    window.localStorage.setItem(COLLECTIONS_KEY, JSON.stringify(stored));
+    collectionsCache = stored;
+    window.dispatchEvent(new Event(EVENT));
+  } catch {
+    // Storage unavailable in private mode.
   }
 }
 
@@ -92,19 +136,70 @@ export function removeBookmark(slug: string) {
     BOOKMARKS_KEY,
     readBookmarks().filter((item) => item.slug !== slug),
   );
+  // Keep collections clean when an item is removed.
+  const collections = readCollectionsRaw();
+  let changed = false;
+  const cleaned = collections.map((col) => {
+    if (!col.slugs.includes(slug)) return col;
+    changed = true;
+    return { ...col, slugs: col.slugs.filter((s) => s !== slug) };
+  });
+  if (changed) writeCollections(cleaned);
 }
 
 export function clearBookmarks() {
   write(BOOKMARKS_KEY, []);
+  writeCollections(readCollectionsRaw().map((col) => ({ ...col, slugs: [] })));
 }
 
 export function readRecent() {
   return read(RECENT_KEY);
 }
 
-/** Server snapshot: stable empty array so hydration matches. */
+export function createCollection(name: string): SavedCollection | null {
+  const trimmed = name.trim().slice(0, 36);
+  if (!trimmed) return null;
+  const collections = readCollectionsRaw();
+  const id =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `col-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const created: SavedCollection = {
+    id,
+    name: trimmed,
+    slugs: [],
+    createdAt: new Date().toISOString(),
+  };
+  writeCollections([created, ...collections]);
+  return created;
+}
+
+export function deleteCollection(id: string) {
+  writeCollections(readCollectionsRaw().filter((col) => col.id !== id));
+}
+
+export function toggleItemInCollection(collectionId: string, slug: string): boolean {
+  const collections = readCollectionsRaw();
+  let added = false;
+  const next = collections.map((col) => {
+    if (col.id !== collectionId) return col;
+    if (col.slugs.includes(slug)) {
+      return { ...col, slugs: col.slugs.filter((s) => s !== slug) };
+    }
+    added = true;
+    return { ...col, slugs: [slug, ...col.slugs] };
+  });
+  writeCollections(next);
+  return added;
+}
+
+/** Server snapshots: stable empty arrays so hydration matches. */
 export function getServerShelfSnapshot() {
   return EMPTY;
+}
+
+export function getServerCollectionsSnapshot() {
+  return EMPTY_COLLECTIONS;
 }
 
 export function getBookmarksSnapshot() {
@@ -117,6 +212,11 @@ export function getRecentSnapshot() {
   return recentCache;
 }
 
+export function getCollectionsSnapshot() {
+  prime();
+  return collectionsCache;
+}
+
 export function trackVisit(item: Omit<SavedResource, "savedAt">) {
   const items = read(RECENT_KEY).filter((entry) => entry.slug !== item.slug);
   write(RECENT_KEY, [{ ...item, savedAt: new Date().toISOString() }, ...items].slice(0, 10));
@@ -124,15 +224,20 @@ export function trackVisit(item: Omit<SavedResource, "savedAt">) {
 
 export function subscribeToShelf(callback: () => void) {
   if (typeof window === "undefined") return () => {};
-  // Re-read on every event (own writes already refreshed the cache; cross-tab
-  // storage events have not), then wake React so it re-calls getSnapshot.
   const handler = () => {
     bookmarksCache = read(BOOKMARKS_KEY);
     recentCache = read(RECENT_KEY);
+    collectionsCache = readCollectionsRaw();
     callback();
   };
   const storage = (event: StorageEvent) => {
-    if (event.key === BOOKMARKS_KEY || event.key === RECENT_KEY) handler();
+    if (
+      event.key === BOOKMARKS_KEY ||
+      event.key === RECENT_KEY ||
+      event.key === COLLECTIONS_KEY
+    ) {
+      handler();
+    }
   };
   window.addEventListener(EVENT, handler);
   window.addEventListener("storage", storage);

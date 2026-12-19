@@ -6,16 +6,16 @@ import {
 } from "../../src/lib/diary-visibility";
 
 describe("normalizeDiaryVisibility", () => {
-  test("only two audiences exist", () => {
-    expect(DIARY_VISIBILITIES).toEqual(["private", "friends"]);
+  test("diary pages are private only", () => {
+    expect(DIARY_VISIBILITIES).toEqual(["private"]);
   });
 
-  test("keeps an explicit choice", () => {
+  test("keeps private", () => {
     expect(normalizeDiaryVisibility("private")).toBe("private");
-    expect(normalizeDiaryVisibility("friends")).toBe("friends");
   });
 
-  test("anything unknown falls back to private", () => {
+  test("anything else including legacy friends falls back to private", () => {
+    expect(normalizeDiaryVisibility("friends")).toBe("private");
     expect(normalizeDiaryVisibility(null)).toBe("private");
     expect(normalizeDiaryVisibility(undefined)).toBe("private");
     expect(normalizeDiaryVisibility("")).toBe("private");
@@ -27,8 +27,9 @@ describe("normalizeDiaryVisibility", () => {
 });
 
 describe("isDiaryVisibility", () => {
-  test("narrows only the allowed literals", () => {
-    expect(isDiaryVisibility("friends")).toBe(true);
+  test("narrows only private", () => {
+    expect(isDiaryVisibility("private")).toBe(true);
+    expect(isDiaryVisibility("friends")).toBe(false);
     expect(isDiaryVisibility("public")).toBe(false);
     expect(isDiaryVisibility(undefined)).toBe(false);
   });

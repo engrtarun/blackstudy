@@ -38,7 +38,11 @@ export default async function DiaryUnlockPage({
   const [biometricCount, bookRows, pageRows] = await Promise.all([
     countBiometricDevices(user.id),
     db
-      .select({ title: diaryBookSettings.title })
+      .select({
+        title: diaryBookSettings.title,
+        coverMimeType: diaryBookSettings.coverMimeType,
+        updatedAt: diaryBookSettings.updatedAt,
+      })
       .from(diaryBookSettings)
       .where(eq(diaryBookSettings.userId, user.id))
       .limit(1),
@@ -47,6 +51,10 @@ export default async function DiaryUnlockPage({
       .from(diaryEntries)
       .where(and(eq(diaryEntries.userId, user.id), eq(diaryEntries.status, "sealed"))),
   ]);
+
+  const coverUrl = bookRows[0]?.coverMimeType
+    ? `/api/diary/cover?v=${encodeURIComponent(bookRows[0].updatedAt)}`
+    : null;
 
   const changedLabel = lock.changedAt
     ? new Intl.DateTimeFormat("en-IN", {
@@ -59,6 +67,7 @@ export default async function DiaryUnlockPage({
   return (
     <DiaryUnlockStage
       title={bookRows[0]?.title?.trim() || "My diary"}
+      coverUrl={coverUrl}
       pageCount={Number(pageRows[0]?.pages ?? 0)}
       changedLabel={changedLabel}
       nextPath={nextPath}

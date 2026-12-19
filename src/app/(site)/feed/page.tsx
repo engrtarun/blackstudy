@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Fragment, type ReactNode } from "react";
 import { getFeaturedArticle, listArticles, type PublicArticle } from "@/db/article-queries";
 import { getSubjectsWithCounts, listPublicReviews, listResources } from "@/db/queries";
@@ -8,7 +9,6 @@ import { defaultExamSession } from "@/data/exams";
 import { FeedContinueRow } from "@/components/feed/feed-continue-row";
 import { FeedCardDeck } from "@/components/feed/feed-card-deck";
 import { FeedHero } from "@/components/feed/feed-hero";
-import { FeedLoader } from "@/components/feed/feed-loader";
 import { FeedMobileTabs } from "@/components/feed/feed-mobile-tabs";
 import { FeedPromoCard } from "@/components/feed/feed-promo-card";
 import { FeedRow } from "@/components/feed/feed-row";
@@ -16,8 +16,11 @@ import type { FeedCardItem } from "@/components/feed/feed-types";
 import { listFeedPromos } from "@/db/feed-promos";
 import { listHeroSlots } from "@/db/hero-slots";
 import { parseCoverGalleryJson } from "@/lib/cover-gallery";
+import { COURSE_SELECTION_COOKIE, parseCourseId } from "@/lib/course-selection-cookie";
+import { matchesSelectedCourse, prioritizeByCourse } from "@/lib/feed-course-order";
 import { buildHeroSlides, type HeroAutoSlides } from "@/lib/feed-hero-slots";
 import type { FeedRowKey } from "@/lib/feed-rows";
+import { mergeAllProgrammes } from "@/lib/feed-programmes";
 import { optimizeImageUrl } from "@/lib/image-optimize";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { subjectCoverFor } from "@/lib/subject-covers";
@@ -86,6 +89,7 @@ export default async function FeedPage() {
     reviewData,
     promos,
     rowOrder,
+    cookieStore,
   ] = await Promise.all([
     getFeaturedArticle(),
     listArticles({ sort: "newest", page: 1, pageSize: 12 }),
@@ -96,9 +100,31 @@ export default async function FeedPage() {
     listPublicReviews({ pageSize: 1, forHome: true }),
     listFeedPromos(),
     getFeedRowOrder(),
+    cookies(),
   ]);
 
-  const session = defaultExamSession(examData.sessions);
+  const selectedCourse = parseCourseId(cookieStore.get(COURSE_SELECTION_COOKIE)?.value);
+  const subjectProgrammeBySlug = new Map(subjects.map((subject) => [subject.slug, subject.programme]));
+
+  const courseOrderedSubjects = prioritizeByCourse(subjects, selectedCourse, (subject) =>
+    matchesSelectedCourse(subject.programme, selectedCourse),
+  );
+  const courseOrderedArticles = prioritizeByCourse(latest.items, selectedCourse, (article) =>
+    matchesSelectedCourse(
+      article.subject ? subjectProgrammeBySlug.get(article.subject.slug) : undefined,
+      selectedCourse,
+    ),
+  );
+  const courseOrderedResources = prioritizeByCourse(resources.items, selectedCourse, (resource) =>
+    matchesSelectedCourse(resource.subject.programme, selectedCourse),
+  );
+  const courseOrderedSessions = prioritizeByCourse(examData.sessions, selectedCourse, (s) =>
+    matchesSelectedCourse(s.programme, selectedCourse),
+  );
+  const session = selectedCourse
+    ? (courseOrderedSessions.find((s) => matchesSelectedCourse(s.programme, selectedCourse)) ??
+      defaultExamSession(examData.sessions))
+    : defaultExamSession(examData.sessions);
 
   // ---- Hero -------------------------------------------------------------
   // Nine admin-managed slots (migration 0033) resolve into slides: auto
@@ -194,7 +220,8 @@ export default async function FeedPage() {
     };
   }
 
-  const leadProgramme = programmes[0];
+  const allProgrammes = mergeAllProgrammes(programmes);
+  const leadProgramme = allProgrammes[0];
   if (leadProgramme) {
     const uniCount = leadProgramme.universities.length || 1;
     auto.programme = {
@@ -202,8 +229,9 @@ export default async function FeedPage() {
       eyebrow: "Programme spotlight",
       title: leadProgramme.name,
       dek: `${leadProgramme.subjectCount} subjects and ${leadProgramme.resourceCount} items — every note, paper and video for this programme in one shelf.`,
-      href: `/library?programme=${encodeURIComponent(leadProgramme.name)}`,
+      href: `/courses/${leadProgramme.slug}`,
       cta: "Browse programme",
+      image: leadProgramme.coverImage,
       meta: `${leadProgramme.subjectCount} subjects · ${leadProgramme.resourceCount} items`,
       chip: `${uniCount} UNI`,
     };
@@ -246,23 +274,28 @@ export default async function FeedPage() {
   const slides = buildHeroSlides(slots, auto);
 
   // ---- Rows -------------------------------------------------------------
-  const latestItems = latest.items.map(articleCard);
+  const latestItems = courseOrderedArticles.map(articleCard);
 
-  const subjectItems: FeedCardItem[] = subjects.slice(0, 12).map((subject) => ({
+  const subjectItems: FeedCardItem[] = courseOrderedSubjects.slice(0, 12).map((subject) => ({
     id: `subject-${subject.slug}`,
     kind: "subject",
     title: subject.name,
     href: `/subjects/${subject.slug}`,
     image: subjectCoverFor(subject.slug),
     badge: `SEM ${subject.semester}`,
+    code: subject.code,
+    materialCount: subject.resourceCount,
     meta: `${subject.code} · ${subject.resourceCount} item${subject.resourceCount === 1 ? "" : "s"}`,
     description: subject.description,
   }));
 
   // Prime's Top 10 rail: the same subject cards, ordered by how much material
   // the shelf actually holds, behind oversized hollow rank numbers.
-  const topSubjectItems: FeedCardItem[] = [...subjects]
-    .sort((a, b) => b.resourceCount - a.resourceCount)
+  const topSubjectItems: FeedCardItem[] = prioritizeByCourse(
+    [...subjects].sort((a, b) => b.resourceCount - a.resourceCount),
+    selectedCourse,
+    (subject) => matchesSelectedCourse(subject.programme, selectedCourse),
+  )
     .slice(0, 10)
     .map((subject) => ({
       id: `top-subject-${subject.slug}`,
@@ -271,6 +304,8 @@ export default async function FeedPage() {
       href: `/subjects/${subject.slug}`,
       image: subjectCoverFor(subject.slug),
       badge: `SEM ${subject.semester}`,
+      code: subject.code,
+      materialCount: subject.resourceCount,
       meta: `${subject.code} · ${subject.resourceCount} item${subject.resourceCount === 1 ? "" : "s"}`,
       description: subject.description,
     }));
@@ -282,16 +317,24 @@ export default async function FeedPage() {
         title: `${paper.code} — ${paper.subject}`,
         href: paper.subjectHref ?? "/exams",
         badge: "EXAM",
+        code: paper.code,
+        sortDate: paper.date,
         meta: `${formatDate(paper.date)} · ${paper.start}–${paper.end}`,
       }))
     : [];
 
-  const resourceItems: FeedCardItem[] = resources.items.map((resource) => ({
+  const resourceItems: FeedCardItem[] = courseOrderedResources.map((resource) => ({
     id: `resource-${resource.slug}`,
     kind: "resource",
+    resourceKind: resource.kind,
     title: resource.title,
     href: `/library/${resource.slug}`,
+    image: resource.youtubeId
+      ? `https://i.ytimg.com/vi/${resource.youtubeId}/hqdefault.jpg`
+      : subjectCoverFor(resource.subject.slug),
     badge: resource.kind.toUpperCase(),
+    code: resource.subject.code,
+    sortDate: resource.createdAt,
     meta: `${resource.subject.name} · Sem ${resource.semester}`,
     description: resource.description,
     save: {
@@ -304,12 +347,21 @@ export default async function FeedPage() {
     },
   }));
 
-  const programmeItems: FeedCardItem[] = programmes.slice(0, 10).map((programme) => ({
+  const orderedProgrammes = prioritizeByCourse(
+    allProgrammes,
+    selectedCourse,
+    (programme) =>
+      matchesSelectedCourse(programme.name, selectedCourse) || programme.slug === selectedCourse,
+  );
+  const programmeItems: FeedCardItem[] = orderedProgrammes.map((programme) => ({
     id: `programme-${programme.slug}`,
     kind: "programme",
     title: programme.name,
-    href: `/library?programme=${encodeURIComponent(programme.name)}`,
+    href: `/courses/${programme.slug}`,
+    image: programme.coverImage,
     badge: `${programme.universities.length || 1} uni`,
+    code: programme.slug,
+    materialCount: programme.resourceCount,
     meta: `${programme.subjectCount} subjects · ${programme.resourceCount} items`,
   }));
 
@@ -347,27 +399,27 @@ export default async function FeedPage() {
     top10: (
       <FeedRow
         label="Top 10 subjects"
-        href="/subjects"
+        href="/feed/top-subjects"
         items={topSubjectItems}
         variant="ranked"
       />
     ),
     promo: promoUnits.length > 0 ? <>{promoUnits}</> : null,
-    latest: <FeedRow label="Latest articles" href="/articles" items={latestItems} />,
+    latest: <FeedRow label="Latest articles" href="/feed/articles" items={latestItems} />,
     subjects: (
-      <FeedRow label="Subjects to start with" href="/subjects" items={subjectItems} />
+      <FeedRow label="Subjects to start with" href="/feed/subjects" items={subjectItems} />
     ),
     exams:
       examItems.length > 0 && session ? (
-        <FeedRow label={`${session.label} schedule`} href="/exams" items={examItems} />
+        <FeedRow label={`${session.label} schedule`} href="/feed/exams" items={examItems} />
       ) : null,
     library: (
-      <FeedRow label="Notes, papers & videos" href="/library" items={resourceItems} />
+      <FeedRow label="Notes, papers & videos" href="/feed/resources" items={resourceItems} />
     ),
     programmes: (
       <FeedRow
         label="Programmes"
-        href="/courses"
+        href="/feed/programmes"
         items={programmeItems}
         variant="portrait"
       />
@@ -376,7 +428,6 @@ export default async function FeedPage() {
 
   return (
     <div id="feed-page-root" className="min-h-dvh bg-black pb-6 text-paper lg:pb-16">
-      <FeedLoader />
       <h1 className="sr-only">Your feed — everything new in one place</h1>
       <FeedMobileTabs />
       <FeedHero slides={slides} />

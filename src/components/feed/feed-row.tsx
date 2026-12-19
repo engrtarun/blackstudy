@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { Check, ChevronRight, Play, Plus, Share2 } from "lucide-react";
+import { toast } from "sonner";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { isBookmarked, subscribeToShelf, toggleBookmark } from "@/lib/shelf";
 import { FeedCard } from "./feed-card";
 import type { FeedCardItem } from "./feed-types";
 import { cn } from "@/lib/utils";
@@ -59,11 +61,25 @@ export function FeedRow({
   // auto-recorded by gsap.context(), so we track the arrow tween ourselves
   // and kill it on unmount (and before starting the next one).
   const scrollTweenRef = useRef<gsap.core.Tween | null>(null);
+  const openTimerRef = useRef<number | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
+
+  function clearPreviewTimers() {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }
 
   useEffect(() => {
     return () => {
       scrollTweenRef.current?.kill();
+      clearPreviewTimers();
     };
   }, []);
 
@@ -112,19 +128,44 @@ export function FeedRow({
 
   function showPreview(item: FeedCardItem, element: HTMLElement) {
     if (variant === "portrait") return;
-    const track = trackRef.current;
-    if (!track) return;
-    const trackRect = track.getBoundingClientRect();
-    const cardRect = element.getBoundingClientRect();
-    const width = Math.min(cardRect.width * 1.55, 560, trackRect.width - 24);
-    let left = cardRect.left - trackRect.left;
-    // Flip left when a card near the right edge would push the panel off the
-    // wall. The panel stays inside the row's width, so it never causes page
-    // horizontal overflow.
-    if (left + width > trackRect.width - 24) {
-      left = Math.max(0, trackRect.width - width - 24);
+    if (
+      typeof window !== "undefined" &&
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    ) {
+      return;
     }
-    setPreview({ item, left, width });
+    clearPreviewTimers();
+    openTimerRef.current = window.setTimeout(() => {
+      const track = trackRef.current;
+      if (!track) return;
+      const trackRect = track.getBoundingClientRect();
+      const cardRect = element.getBoundingClientRect();
+      const width = Math.min(Math.max(cardRect.width * 1.48, 340), 460, trackRect.width - 24);
+      // Center the expanded card over the hovered tile like Zee5, clamped to track bounds.
+      let left = cardRect.left - trackRect.left - (width - cardRect.width) / 2;
+      left = Math.max(12, Math.min(left, trackRect.width - width - 12));
+      setPreview({ item, left, width });
+    }, 320);
+  }
+
+  function scheduleClosePreview() {
+    if (openTimerRef.current !== null) {
+      window.clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      setPreview(null);
+    }, 120);
+  }
+
+  function keepPreviewOpen() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }
 
   if (items.length === 0) return null;
@@ -154,12 +195,15 @@ export function FeedRow({
         ) : null}
       </div>
 
-      <div className="group/row relative" onMouseLeave={() => setPreview(null)}>
+      <div className="group/row relative" onMouseLeave={scheduleClosePreview}>
         {/* Track has no `scroll-smooth`: GSAP eases scrollLeft itself, and
             CSS scroll-behavior would fight the tween frame by frame. */}
         <div
           ref={trackRef}
-          onScroll={() => setPreview(null)}
+          onScroll={() => {
+            clearPreviewTimers();
+            setPreview(null);
+          }}
           style={{
             paddingInline: GUTTER,
             scrollPaddingLeft: GUTTER,
@@ -189,6 +233,7 @@ export function FeedRow({
                 item={item}
                 variant={variant === "portrait" ? "portrait" : "standard"}
                 onPreview={variant === "portrait" ? undefined : showPreview}
+                onPreviewLeave={variant === "portrait" ? undefined : scheduleClosePreview}
               />
             </div>
           ))}
@@ -197,7 +242,7 @@ export function FeedRow({
           type="button"
           onClick={() => scrollByDirection(-1)}
           aria-label={`Scroll ${label} backwards`}
-          className="absolute left-2 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white/90 opacity-0 backdrop-blur-sm transition hover:bg-black/80 hover:text-white focus-visible:opacity-100 group-hover/row:opacity-100 lg:grid"
+          className="absolute left-2 top-1/2 z-30 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white/90 opacity-0 backdrop-blur-sm transition hover:bg-black/85 hover:text-white focus-visible:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100 lg:grid"
         >
           <ChevronRight className="size-5 rotate-180" aria-hidden />
         </button>
@@ -205,12 +250,18 @@ export function FeedRow({
           type="button"
           onClick={() => scrollByDirection(1)}
           aria-label={`Scroll ${label} forwards`}
-          className="absolute right-2 top-1/2 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white/90 opacity-0 backdrop-blur-sm transition hover:bg-black/80 hover:text-white focus-visible:opacity-100 group-hover/row:opacity-100 lg:grid"
+          className="absolute right-2 top-1/2 z-30 hidden size-11 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white/90 opacity-0 backdrop-blur-sm transition hover:bg-black/85 hover:text-white focus-visible:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100 lg:grid"
         >
           <ChevronRight className="size-5" aria-hidden />
         </button>
 
-        {preview ? <FeedPreview {...preview} /> : null}
+        {preview ? (
+          <FeedPreview
+            {...preview}
+            onEnter={keepPreviewOpen}
+            onLeave={scheduleClosePreview}
+          />
+        ) : null}
       </div>
     </section>
   );
@@ -222,16 +273,45 @@ export function FeedRow({
  * the underlying card remains the accessible control — so the panel is
  * removed from the accessibility tree and out of the tab order.
  */
-function FeedPreview({ item, left, width }: PreviewState) {
+function FeedPreview({
+  item,
+  left,
+  width,
+  onEnter,
+  onLeave,
+}: PreviewState & { onEnter: () => void; onLeave: () => void }) {
+  const saved = useSyncExternalStore(
+    subscribeToShelf,
+    () => (item.save ? isBookmarked(item.save.slug) : false),
+    () => false,
+  );
+
+  function handleSave() {
+    if (!item.save) return;
+    const nowSaved = toggleBookmark(item.save);
+    toast.success(nowSaved ? "Saved to your Saved shelf." : "Removed from Saved.");
+  }
+
+  async function handleShare() {
+    const url =
+      typeof window !== "undefined" ? new URL(item.href, window.location.origin).toString() : item.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied to clipboard.");
+    } catch {
+      toast.error("Could not copy link.");
+    }
+  }
+
   return (
-    <Link
-      href={item.href}
-      aria-hidden
-      tabIndex={-1}
+    <div
+      data-theme-lock="dark"
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
       style={{ left, width }}
-      className="absolute top-0 z-40 block overflow-hidden rounded-[6px] bg-[#101010] text-left shadow-[0_40px_120px_-30px_rgba(0,0,0,0.95)] ring-1 ring-white/20"
+      className="absolute -top-6 z-40 overflow-hidden rounded-xl border border-white/15 bg-[#121619] text-left shadow-[0_28px_80px_-20px_rgba(0,0,0,0.95)]"
     >
-      <span className="relative block aspect-video overflow-hidden bg-forest">
+      <Link href={item.href} className="relative block aspect-video overflow-hidden bg-forest">
         {item.image ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -256,42 +336,76 @@ function FeedPreview({ item, left, width }: PreviewState) {
           </>
         ) : (
           <span className="absolute inset-0 grid place-items-center bg-gradient-to-br from-[#1c2b23] via-[#0c1712] to-black px-6 text-center">
-            <span className="font-serif text-xl leading-tight text-white/80">
+            <span className="font-serif text-xl leading-tight text-white/85">
               {item.title}
             </span>
           </span>
         )}
         <span
           aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-[#121619]/75 via-transparent to-transparent"
         />
-        <span className="absolute left-3 top-3 rounded-[2px] bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-black">
-          {item.badge ?? item.kind}
-        </span>
-      </span>
+      </Link>
 
-      <span className="block p-4">
-        <span className="block text-[0.92rem] font-bold leading-snug text-white">
-          {item.title}
-        </span>
-        {item.meta ? (
-          <span className="mt-1 block text-xs text-white/55">{item.meta}</span>
-        ) : null}
-        {item.description ? (
-          <span className="mt-2 line-clamp-2 block text-[13px] leading-relaxed text-white/75">
-            {item.description}
-          </span>
-        ) : null}
-        <span className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
-            {item.kind}
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs font-bold text-white">
+      {/* Zee5-inspired crisp action + metadata drawer below art */}
+      <div className="space-y-2.5 p-4">
+        <div>
+          <Link
+            href={item.href}
+            className="line-clamp-1 text-[0.98rem] font-bold leading-snug text-white hover:text-lime"
+          >
+            {item.title}
+          </Link>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-white/60">
+            {item.meta ? <span>{item.meta}</span> : null}
+            {item.badge ? (
+              <span className="rounded-[3px] border border-white/25 px-1.5 py-px text-[10px] font-semibold uppercase tracking-[0.04em] text-white/90">
+                {item.badge}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 pt-0.5">
+          <Link
+            href={item.href}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md bg-white px-4 text-xs font-bold text-black transition hover:bg-white/90"
+          >
+            <Play className="size-3.5 fill-current" aria-hidden />
             Open
-            <ArrowUpRight className="size-3.5" aria-hidden />
-          </span>
-        </span>
-      </span>
-    </Link>
+          </Link>
+          {item.save ? (
+            <button
+              type="button"
+              onClick={handleSave}
+              aria-pressed={saved}
+              aria-label={saved ? `Remove ${item.title} from Saved` : `Save ${item.title}`}
+              className={cn(
+                "grid size-9 place-items-center rounded-md border transition",
+                saved
+                  ? "border-lime/50 bg-lime/10 text-lime"
+                  : "border-white/15 bg-white/[0.06] text-white hover:bg-white/15",
+              )}
+            >
+              {saved ? <Check className="size-4" aria-hidden /> : <Plus className="size-4" aria-hidden />}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            aria-label={`Copy link to ${item.title}`}
+            className="grid size-9 place-items-center rounded-md border border-white/15 bg-white/[0.06] text-white/85 transition hover:bg-white/15 hover:text-white"
+          >
+            <Share2 className="size-3.5" aria-hidden />
+          </button>
+        </div>
+
+        {item.description ? (
+          <p className="line-clamp-2 text-[12px] leading-relaxed text-white/65">
+            {item.description}
+          </p>
+        ) : null}
+      </div>
+    </div>
   );
 }

@@ -137,7 +137,7 @@ export function DiaryPagesManager({
               onClick={() => setMode("read")}
               className={cn(
                 "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs transition-colors",
-                mode === "read" ? "bg-lime text-ink" : "text-muted hover:text-paper",
+                mode === "read" ? "bg-[#ff5624] text-white" : "text-muted hover:text-paper",
               )}
             >
               <LayoutList className="size-3.5" aria-hidden />
@@ -150,7 +150,7 @@ export function DiaryPagesManager({
               onClick={() => setMode("arrange")}
               className={cn(
                 "inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs transition-colors",
-                mode === "arrange" ? "bg-lime text-ink" : "text-muted hover:text-paper",
+                mode === "arrange" ? "bg-[#ff5624] text-white" : "text-muted hover:text-paper",
               )}
             >
               <ListOrdered className="size-3.5" aria-hidden />
@@ -193,7 +193,7 @@ export function DiaryPagesManager({
                 ) : null}
                 <article className="py-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-mono text-xs text-lime">
+                    <p className="font-mono text-xs text-[#ff5624]">
                       Page {entry.pageNumber} · {shortDate(entry.entryDate)}
                     </p>
                     <Link
@@ -206,7 +206,7 @@ export function DiaryPagesManager({
                   <h3 className="mt-2 font-serif text-2xl text-paper">
                     {entry.title || "Untitled page"}
                     {entry.visibility === "friends" ? (
-                      <span className="ml-2 align-middle font-sans text-[11px] font-medium text-lime">
+                      <span className="ml-2 align-middle font-sans text-[11px] font-medium text-[#ff5624]">
                         Friends
                       </span>
                     ) : null}
@@ -240,7 +240,7 @@ export function DiaryPagesManager({
                   <Link
                     key={entry.id}
                     href={`/diary/${entry.id}`}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line bg-forest/40 px-3 py-2.5 transition-colors hover:border-lime/50"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line bg-forest/40 px-3 py-2.5 transition-colors hover:border-[#ff5624]/50"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-sm text-paper">
@@ -324,7 +324,7 @@ export function DiaryPagesManager({
                   }}
                   className={cn(
                     "flex flex-wrap items-center gap-3 px-3 py-3 transition-colors md:flex-nowrap",
-                    dragging === id ? "bg-lime/5" : "hover:bg-paper/[0.02]",
+                    dragging === id ? "bg-[#ff5624]/10" : "hover:bg-paper/[0.02]",
                   )}
                 >
                   <button
@@ -334,7 +334,7 @@ export function DiaryPagesManager({
                     aria-label={`Select page ${entry.pageNumber}`}
                     className={cn(
                       "grid size-6 shrink-0 place-items-center rounded border",
-                      checked ? "border-lime bg-lime text-ink" : "border-line text-transparent",
+                      checked ? "border-[#ff5624] bg-[#ff5624] text-white" : "border-line text-transparent",
                     )}
                   >
                     <Check className="size-3.5" aria-hidden />
@@ -342,7 +342,7 @@ export function DiaryPagesManager({
                   <span className="cursor-grab text-muted active:cursor-grabbing" aria-hidden="true">
                     <GripVertical className="size-4" />
                   </span>
-                  <span className="w-14 shrink-0 font-mono text-[11px] text-lime">
+                  <span className="w-14 shrink-0 font-mono text-[11px] text-[#ff5624]">
                     Page {entry.pageNumber}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm text-paper">
@@ -380,7 +380,7 @@ export function DiaryPagesManager({
             <p className="text-[11px] leading-5 text-muted">
               Saving renumbers sealed pages in this order. Torn pages keep their reserved numbers.
             </p>
-            <button className="inline-flex min-h-10 items-center gap-2 rounded-sm bg-lime px-4 text-sm font-semibold text-ink">
+            <button className="inline-flex min-h-10 items-center gap-2 rounded-sm bg-[#ff5624] px-4 text-sm font-semibold text-ink">
               <Save className="size-4" aria-hidden />
               Save arrangement
             </button>

@@ -10,7 +10,6 @@ export const catalogNav: NavItem[] = [
   { href: "/feed", label: "Feed" },
   { href: "/exams", label: "Exam dates" },
   { href: "/calendar", label: "Calendar" },
-  { href: "/library", label: "Library" },
   { href: "/articles", label: "Articles" },
   { href: "/notes", label: "Notes" },
   { href: "/papers", label: "Papers" },
@@ -22,7 +21,6 @@ export const communityNav: NavItem[] = [
   { href: "/courses", label: "Courses" },
   { href: "/subjects", label: "Subjects" },
   { href: "/reviews", label: "Reviews" },
-  { href: "/bookmarks", label: "Saved" },
   { href: "/contribute", label: "Share a link" },
 ];
 

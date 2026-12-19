@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock3, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
+import gsap from "gsap";
+import { ArrowLeft, Clock3, KeyRound, LockKeyhole } from "lucide-react";
 import { DiaryBook } from "@/components/diary/diary-book";
 import { PinPad } from "@/components/diary/pin-pad";
 import { SolidFaceUnlock } from "@/components/diary/solid-face-unlock";
@@ -12,31 +12,26 @@ import { SubmitButton } from "@/components/forms/submit-button";
 import { Wordmark } from "@/components/wordmark";
 import { idleState, type ActionState } from "@/lib/validation";
 import { lockClock } from "@/lib/diary-pin";
-import { diaryAutoLockSentence } from "@/lib/diary-auto-lock";
 import { unlockDiary, unlockDiaryWithPassword } from "@/lib/actions/diary-lock";
 
 /** Long enough for the cover to swing open, short enough to feel instant. */
-const OPENING_MS = 760;
+const OPENING_MS = 740;
 
 const quietLink =
-  "inline-flex items-center gap-1.5 text-muted underline underline-offset-4 transition-colors hover:text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime/70 focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+  "inline-flex items-center gap-1.5 text-[var(--dt-muted)] underline underline-offset-4 transition-colors hover:text-[var(--dt-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dt-accent)]/60";
 
-/**
- * The lock stage. The heading and the book set the scene; the plate is the
- * only place that takes input. A correct PIN opens the cover first, then the
- * route changes, so the diary never appears while the book is still shut.
- */
 export function DiaryUnlockStage({
   title,
+  coverUrl,
   pageCount,
   changedLabel,
   nextPath,
   lockedForSeconds,
-  autoLockSeconds,
   hasPassword,
   biometricAvailable,
 }: {
   title: string;
+  coverUrl?: string | null;
   pageCount: number;
   changedLabel: string | null;
   nextPath: string;
@@ -54,12 +49,52 @@ export function DiaryUnlockStage({
   const [shakeKey, setShakeKey] = useState(0);
   const [joltKey, setJoltKey] = useState(0);
   const [opening, setOpening] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const openTimer = useRef<number | null>(null);
-  const router = useRouter();
 
   const blocked = cooldown > 0;
   const busy = pending !== null || opening;
+
+  // GSAP entrance choreography matching the inside diary aesthetic.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+      tl.from(".diary-unlock-head", { y: -12, opacity: 0, duration: 0.45 })
+        .from(
+          ".diary-unlock-book-wrap",
+          { y: 24, scale: 0.96, opacity: 0, duration: 0.72, ease: "expo.out" },
+          "-=0.28",
+        )
+        .from(
+          ".diary-unlock-meta",
+          { y: 12, opacity: 0, duration: 0.45, stagger: 0.06 },
+          "-=0.4",
+        )
+        .from(
+          ".diary-unlock-plate",
+          { y: 20, scale: 0.985, opacity: 0, duration: 0.62, ease: "expo.out" },
+          "-=0.52",
+        );
+
+      // Subtle living breath on the ember radial glow behind the cover.
+      gsap.to(".diary-timeline-glow", {
+        opacity: 0.72,
+        scale: 1.04,
+        duration: 4.5,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+      });
+    }, stage);
+
+    return () => ctx.revert();
+  }, []);
 
   useEffect(() => {
     if (!blocked) return;
@@ -79,10 +114,18 @@ export function DiaryUnlockStage({
   function finishOpening(next: string) {
     setOpening(true);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduced && stageRef.current) {
+      gsap.to(".diary-unlock-plate", {
+        opacity: 0,
+        y: 10,
+        scale: 0.98,
+        duration: 0.36,
+        ease: "power2.in",
+      });
+    }
     openTimer.current = window.setTimeout(
       () => {
-        router.replace(next);
-        router.refresh();
+        window.location.replace(next);
       },
       reduced ? 90 : OPENING_MS,
     );
@@ -108,7 +151,7 @@ export function DiaryUnlockStage({
     } catch {
       setState({
         status: "error",
-        message: "The lock did not answer. Check your connection and try again.",
+        message: "Could not reach the lock. Try again.",
       });
     } finally {
       setPending(null);
@@ -128,7 +171,7 @@ export function DiaryUnlockStage({
     } catch {
       setState({
         status: "error",
-        message: "The lock did not answer. Check your connection and try again.",
+        message: "Could not reach the lock. Try again.",
       });
     } finally {
       setPending(null);
@@ -136,88 +179,78 @@ export function DiaryUnlockStage({
   }
 
   const hint = blocked
-    ? "Too many tries. Use your password, or wait for the timer below."
+    ? "Too many tries. Wait or use your password."
     : pending === "biometric"
       ? "Waiting for your device…"
-      : biometricAvailable
-        ? "Type your PIN, or use face unlock above."
-        : "Five free tries. After that the wait grows; your pages are never deleted.";
+      : undefined;
 
   return (
-    <div className="diary-stage" data-diary-stage="" data-opening={opening ? "" : undefined}>
-      <div aria-hidden="true" className="diary-stage-light" />
-      <div aria-hidden="true" className="diary-stage-vignette" />
-      <div aria-hidden="true" className="diary-stage-grain" />
+    <div
+      ref={stageRef}
+      className="diary-timeline-shell diary-unlock-shell relative min-h-dvh overflow-x-clip"
+      data-opening={opening ? "" : undefined}
+    >
+      <div aria-hidden="true" className="diary-timeline-glow" />
 
-      <div className="diary-stage-in relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pb-8 pt-5 md:px-8">
-        <header className="diary-stage-head flex items-center justify-between gap-4">
+      <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-5xl flex-col px-5 pb-10 pt-5 md:px-8">
+        <header className="diary-unlock-head flex items-center justify-between gap-4">
           <Link
             href="/"
             aria-label="BlackStudy home"
-            className="rounded-sm text-paper/85 transition-colors hover:text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime/70 focus-visible:ring-offset-4 focus-visible:ring-offset-ink"
+            className="rounded-sm text-[var(--dt-text)]/85 transition-colors hover:text-[var(--dt-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dt-accent)]/60"
           >
             <Wordmark decorative className="h-4 w-auto md:h-[1.15rem]" />
           </Link>
           <Link
-            href="/diary"
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-line px-3 text-xs text-muted transition-colors hover:border-lime/40 hover:text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime/70 focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
+            href="/"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--dt-line)] bg-[var(--dt-surface)] px-3.5 text-xs text-[var(--dt-muted)] transition-colors hover:border-[var(--dt-accent)]/50 hover:text-[var(--dt-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dt-accent)]/60"
           >
             <ArrowLeft className="size-3.5" aria-hidden />
-            Diary
+            Back
           </Link>
         </header>
 
-        <div className="grid flex-1 items-center gap-6 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-16 lg:py-12">
-          <section data-stage-copy="" className="flex flex-col items-center text-center lg:items-start lg:text-left">
-            <div className="flex w-full items-center gap-4 lg:block">
+        <div className="grid flex-1 items-center gap-10 py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,390px)] lg:gap-16 lg:py-10">
+          {/* Closed cover showcase — generous clearance so the ribbon never touches text */}
+          <section className="flex flex-col items-center text-center">
+            <div className="diary-unlock-book-wrap pb-8 sm:pb-10 lg:pb-12">
               <DiaryBook
                 title={title}
+                coverUrl={coverUrl}
                 state={opening ? "opening" : "closed"}
                 joltKey={joltKey}
-                className="shrink-0 lg:mb-10"
+                className="diary-book--ember shrink-0"
               />
-              <div className="min-w-0 flex-1 text-left">
-                <p className="eyebrow text-lime">Private diary</p>
-                <h1 className="mt-2 max-w-[15ch] font-serif text-[2rem] leading-[1.04] text-paper text-balance sm:text-4xl lg:mt-3 lg:text-6xl">
-                  The book is closed.
-                </h1>
-              </div>
             </div>
-            <p className="mt-4 max-w-[36ch] text-sm leading-7 text-muted">
-              Only your four digits open it. Signing in is not enough, and nobody here can read
-              your PIN.
-            </p>
 
-            <dl className="mt-7 hidden w-full max-w-sm grid-cols-2 gap-px overflow-hidden rounded-[10px] border border-line bg-line lg:grid">
-              <div className="bg-ink px-4 py-3">
-                <dt className="label">Pages waiting</dt>
-                <dd className="mt-1 font-serif text-2xl leading-none text-paper">{pageCount}</dd>
-              </div>
-              <div className="bg-ink px-4 py-3">
-                <dt className="label">PIN changed</dt>
-                <dd className="mt-1 font-mono text-sm leading-none text-paper">
-                  {changedLabel ?? "Recently"}
-                </dd>
-              </div>
-            </dl>
+            <h1 className="diary-unlock-meta font-serif text-3xl tracking-[-0.02em] text-[var(--dt-text)] sm:text-4xl">
+              {title}
+            </h1>
+            <p className="diary-unlock-meta mt-2 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--dt-muted)]">
+              <LockKeyhole className="size-3 text-[var(--dt-accent)]" aria-hidden />
+              <span>{biometricAvailable ? "PIN · Password · Biometric" : "Locked"}</span>
+            </p>
+            <span className="sr-only">
+              {pageCount} pages locked{changedLabel ? `, PIN updated ${changedLabel}` : ""}.
+            </span>
           </section>
 
+          {/* Compact unlock card matched to the inside diary palette */}
           <section
-            data-stage-plate=""
             aria-labelledby="unlock-title"
-            className="mx-auto w-full max-w-[420px] rounded-[10px] border border-line bg-card p-5 shadow-[0_50px_90px_-70px_rgba(0,0,0,1)] md:p-6"
+            className="diary-unlock-plate mx-auto w-full max-w-[390px] rounded-[24px] border border-[var(--dt-line-strong)] bg-[var(--dt-card)] p-5 shadow-2xl sm:p-6"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--dt-line)] pb-4">
               <h2
                 id="unlock-title"
-                className="flex min-w-0 items-center gap-2 text-sm font-medium text-paper"
+                className="flex min-w-0 items-center gap-2 text-sm font-medium text-[var(--dt-text)]"
               >
-                <LockKeyhole className="size-4 shrink-0 text-lime" aria-hidden />
+                <LockKeyhole className="size-4 shrink-0 text-[var(--dt-accent)]" aria-hidden />
                 <span className="truncate">
-                  {mode === "pin" ? "Enter your PIN" : "Enter your password"}
+                  {mode === "pin" ? "Enter PIN" : "Enter password"}
                 </span>
               </h2>
-              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted">
+              <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--dt-muted)]">
                 {mode === "pin" ? "4 digits" : "account"}
               </span>
             </div>
@@ -225,12 +258,15 @@ export function DiaryUnlockStage({
             {mode === "pin" ? (
               <>
                 {biometricAvailable ? (
-                  <SolidFaceUnlock
-                    disabled={busy || blocked}
-                    onBusyChange={(active) => setPending(active ? "biometric" : null)}
-                    onSuccess={() => finishOpening(nextPath)}
-                  />
+                  <div className="mt-4">
+                    <SolidFaceUnlock
+                      disabled={busy || blocked}
+                      onBusyChange={(active) => setPending(active ? "biometric" : null)}
+                      onSuccess={() => finishOpening(nextPath)}
+                    />
+                  </div>
                 ) : null}
+
                 <form ref={formRef} action={submitPin} className="mt-5">
                   <input type="hidden" name="pin" value={pin} />
                   <input type="hidden" name="next" value={nextPath} />
@@ -244,45 +280,39 @@ export function DiaryUnlockStage({
                     shakeKey={shakeKey}
                     hint={hint}
                     footer={
-                      <SubmitButton
-                        className="w-full"
-                        pendingLabel="Opening…"
-                        variant="primary"
-                        disabled={blocked || opening}
+                      <button
+                        type="submit"
+                        disabled={blocked || opening || busy}
+                        className="min-h-11 w-full rounded-full bg-[var(--dt-accent)] px-5 text-sm font-semibold text-white transition-transform active:scale-[0.985] disabled:opacity-45"
                       >
-                        Open diary
-                      </SubmitButton>
+                        {pending === "pin" || opening ? "Opening…" : "Open diary"}
+                      </button>
                     }
                   />
                 </form>
 
                 {blocked ? (
                   <div className="mt-4">
-                    <p role="alert" className="sr-only">
-                      Too many tries. Use your account password, or wait for the timer.
-                    </p>
-                    <div className="h-px overflow-hidden bg-line">
+                    <div className="h-px overflow-hidden bg-[var(--dt-line)]">
                       <div
-                        className="h-px origin-left bg-lime transition-transform duration-1000 ease-linear"
+                        className="h-px origin-left bg-[var(--dt-accent)] transition-transform duration-1000 ease-linear"
                         style={{
                           transform: `scaleX(${Math.min(1, cooldown / cooldownTotal)})`,
                         }}
                       />
                     </div>
-                    <p className="mt-2 flex items-center justify-center gap-1.5 font-mono text-[11px] tabular-nums text-muted">
+                    <p className="mt-2 flex items-center justify-center gap-1.5 font-mono text-[11px] tabular-nums text-[var(--dt-muted)]">
                       <Clock3 className="size-3" aria-hidden />
-                      Try again in {lockClock(cooldown)}
+                      {lockClock(cooldown)}
                     </p>
                   </div>
                 ) : null}
               </>
             ) : (
-              <>
-                <form action={submitPassword} className="mt-5 space-y-4">
-                  <input type="hidden" name="next" value={nextPath} />
-                  <label className="block text-xs text-muted" htmlFor="diary-password">
-                    Account password
-                  </label>
+              <form action={submitPassword} className="mt-5 space-y-4">
+                <input type="hidden" name="next" value={nextPath} />
+                <label className="block text-xs text-[var(--dt-muted)]" htmlFor="diary-password">
+                  Account password
                   <input
                     id="diary-password"
                     name="password"
@@ -290,31 +320,24 @@ export function DiaryUnlockStage({
                     required
                     autoComplete="current-password"
                     spellCheck={false}
-                    className="min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper outline-none transition-colors focus:border-lime focus-visible:ring-2 focus-visible:ring-lime/30"
+                    className="mt-2 min-h-11 w-full rounded-xl border border-[var(--dt-line)] bg-[var(--dt-surface)] px-3.5 text-sm text-[var(--dt-text)] outline-none transition-colors focus:border-[var(--dt-accent)]"
                   />
-                  <p className="text-[11px] leading-5 text-muted">
-                    The password opens the diary. It never reveals or changes your PIN.
-                  </p>
-                  <SubmitButton className="w-full" pendingLabel="Opening…" variant="primary">
-                    Open with password
-                  </SubmitButton>
-                </form>
-              </>
+                </label>
+                <SubmitButton
+                  className="w-full !rounded-full !bg-[var(--dt-accent)] !text-white"
+                  pendingLabel="Opening…"
+                  variant="primary"
+                >
+                  Open diary
+                </SubmitButton>
+              </form>
             )}
-
-            {mode === "pin" ? (
-              <p className="mt-3 text-center text-[11px] tabular-nums text-muted lg:hidden">
-                {pageCount === 0
-                  ? "The first page is still blank."
-                  : `${pageCount} ${pageCount === 1 ? "page" : "pages"} waiting behind this lock.`}
-              </p>
-            ) : null}
 
             <div className="mt-4 space-y-2">
               {state.retryAfterSeconds ? null : <FormMessage state={state} />}
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dt-line)] pt-4 text-xs">
               {mode === "pin" ? (
                 <>
                   <button
@@ -327,10 +350,10 @@ export function DiaryUnlockStage({
                     className={quietLink}
                   >
                     <KeyRound className="size-3.5" aria-hidden />
-                    Use account password
+                    Password
                   </button>
                   <Link href="/diary/lock/recover" className={quietLink}>
-                    Forgot your PIN?
+                    Forgot PIN?
                   </Link>
                 </>
               ) : (
@@ -343,7 +366,7 @@ export function DiaryUnlockStage({
                     }}
                     className={quietLink}
                   >
-                    Back to PIN
+                    Use PIN
                   </button>
                   {hasPassword ? (
                     <Link href="/forgot-password?next=/diary" className={quietLink}>
@@ -355,14 +378,6 @@ export function DiaryUnlockStage({
             </div>
           </section>
         </div>
-
-        <p className="flex items-start justify-center gap-2 border-t border-line pt-4 text-[11px] leading-5 text-muted lg:justify-start">
-          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-lime" aria-hidden />
-          <span className="max-w-[62ch]">
-            Five wrong tries start a short wait. Nothing is ever deleted, and the account password
-            always works. {diaryAutoLockSentence(autoLockSeconds)}
-          </span>
-        </p>
       </div>
     </div>
   );

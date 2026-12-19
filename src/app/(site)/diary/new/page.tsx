@@ -1,30 +1,116 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { requireDiaryUnlocked } from "@/lib/diary-access";
 import { saveDiaryEntry } from "@/lib/actions/diary";
-import { DiaryVisibilityField } from "@/components/diary/diary-visibility-field";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "New diary page", robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "New diary page",
+  robots: { index: false, follow: false },
+};
 
 export default async function NewDiaryEntryPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/diary/new");
   if (!user.hasPassword) redirect("/start?next=/diary/new");
   await requireDiaryUnlocked(user.id, "/diary/new");
-  return <main className="mx-auto max-w-3xl px-5 py-10 md:px-10 md:py-14">
-    <Link href="/diary" className="text-sm text-muted underline underline-offset-4">← Back to diary</Link>
-    <p className="eyebrow mt-8">New diary page</p><h1 className="mt-3 font-serif text-4xl text-paper">What’s on your mind?</h1>
-    <p className="mt-3 text-sm text-muted">Saved privately to your account. This page won’t be published or sent to an AI.</p>
-    <form action={saveDiaryEntry} className="mt-8 space-y-5">
-      <label className="block text-sm text-muted">Title <input name="title" maxLength={160} placeholder="Optional" className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper outline-none focus:border-lime"/></label>
-      <label className="block text-sm text-muted">Page <textarea name="body" required maxLength={20000} rows={14} autoFocus className="mt-2 w-full resize-y rounded-sm border border-line bg-forest p-4 leading-7 text-paper outline-none focus:border-lime" placeholder="Start writing…"/></label>
-      <label className="block text-sm text-muted">Images, video or audio links<textarea name="mediaLinks" maxLength={16000} rows={3} className="mt-2 w-full resize-y rounded-sm border border-line bg-forest p-3 text-sm text-paper outline-none focus:border-lime" placeholder="Paste up to 8 HTTPS links, one per line"/><span className="mt-1 block text-xs leading-5 text-muted">Direct image/audio/video files and YouTube, Vimeo or Spotify links embed in the page. Their hosts receive a request when loaded.</span></label>
-      <div className="grid gap-4 sm:grid-cols-2"><label className="block text-sm text-muted">Mood <select name="mood" defaultValue="" className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper"><option value="">Skip for now</option><option value="great">Great</option><option value="good">Good</option><option value="okay">Okay</option><option value="low">Low</option><option value="tough">Tough day</option></select></label><label className="block text-sm text-muted">Tags <input name="tags" maxLength={300} placeholder="study, ideas" className="mt-2 min-h-11 w-full rounded-sm border border-line bg-forest px-3 text-paper"/></label></div>
-      <DiaryVisibilityField />
-      <div className="flex flex-wrap gap-3"><button name="status" value="sealed" className="min-h-11 rounded-sm bg-lime px-5 text-sm font-semibold text-ink">Seal page</button><button name="status" value="draft" className="min-h-11 rounded-sm border border-line px-4 text-sm text-paper">Keep as draft</button><Link href="/diary" className="inline-flex min-h-11 items-center px-4 text-sm text-muted">Cancel</Link></div>
-    </form>
-  </main>;
+
+  return (
+    <div className="diary-timeline-shell min-h-[calc(100dvh-4rem)]">
+      <div aria-hidden="true" className="diary-timeline-glow" />
+      <main className="relative z-10 mx-auto max-w-2xl px-4 pb-24 pt-6 sm:px-6 md:pt-10">
+        <Link
+          href="/diary"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--dt-line)] bg-[var(--dt-surface)] px-3.5 text-xs text-[var(--dt-muted)] transition-colors hover:border-[var(--dt-accent)]/50 hover:text-[var(--dt-text)]"
+        >
+          <ArrowLeft className="size-3.5" aria-hidden />
+          Diary
+        </Link>
+
+        <form
+          action={saveDiaryEntry}
+          className="mt-6 rounded-3xl border border-[var(--dt-line)] bg-[var(--dt-card)] p-5 sm:p-7"
+        >
+          <input type="hidden" name="visibility" value="private" />
+          <input
+            name="title"
+            maxLength={160}
+            placeholder="Untitled page"
+            aria-label="Page title"
+            className="w-full bg-transparent font-serif text-3xl text-[var(--dt-text)] outline-none placeholder:text-[var(--dt-muted)]/55"
+          />
+
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-y border-[var(--dt-line)] py-2.5">
+            <select
+              name="mood"
+              defaultValue=""
+              aria-label="Mood"
+              className="min-h-8 rounded-full border border-[var(--dt-line)] bg-[var(--dt-surface)] px-3 text-xs text-[var(--dt-text)]"
+            >
+              <option value="">No mood</option>
+              <option value="great">Great</option>
+              <option value="good">Good</option>
+              <option value="okay">Okay</option>
+              <option value="low">Low</option>
+              <option value="tough">Tough</option>
+            </select>
+            <input
+              name="tags"
+              maxLength={300}
+              placeholder="tags, comma separated"
+              aria-label="Tags"
+              className="min-h-8 flex-1 rounded-full border border-[var(--dt-line)] bg-[var(--dt-surface)] px-3 text-xs text-[var(--dt-text)] outline-none focus:border-[var(--dt-accent)]"
+            />
+          </div>
+
+          <textarea
+            name="body"
+            required
+            maxLength={20000}
+            rows={13}
+            autoFocus
+            placeholder="Start writing…"
+            aria-label="Page content"
+            className="mt-4 w-full resize-y bg-transparent text-[15px] leading-[1.75] text-[var(--dt-text)] outline-none placeholder:text-[var(--dt-muted)]/55"
+          />
+
+          <input
+            name="mediaLinks"
+            maxLength={16000}
+            placeholder="Optional link (YouTube, image, Spotify…)"
+            aria-label="Media links"
+            className="mt-3 min-h-9 w-full rounded-xl border border-[var(--dt-line)] bg-[var(--dt-surface)] px-3 text-xs text-[var(--dt-text)] outline-none focus:border-[var(--dt-accent)]"
+          />
+
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--dt-line)] pt-4">
+            <Link
+              href="/diary"
+              className="inline-flex min-h-10 items-center px-3 text-xs text-[var(--dt-muted)] hover:text-[var(--dt-text)]"
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              name="status"
+              value="draft"
+              className="min-h-10 rounded-full border border-[var(--dt-line-strong)] px-4 text-xs font-medium text-[var(--dt-text)]"
+            >
+              Draft
+            </button>
+            <button
+              type="submit"
+              name="status"
+              value="sealed"
+              className="min-h-10 rounded-full bg-[var(--dt-accent)] px-5 text-xs font-semibold text-white"
+            >
+              Save page
+            </button>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
 }

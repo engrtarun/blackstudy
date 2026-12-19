@@ -1,10 +1,13 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import gsap from "gsap";
 import {
   AlertCircle,
+  ArrowLeft,
   Bold,
+  CalendarClock,
   CheckCircle2,
   ChevronsUpDown,
   Code2,
@@ -17,6 +20,7 @@ import {
   ImagePlus,
   Info,
   Italic,
+  Layers,
   Link2,
   List,
   ListChecks,
@@ -24,16 +28,19 @@ import {
   ListTree,
   Loader2,
   Minus,
+  Palette,
   PenLine,
   Quote,
   Redo2,
   Search,
+  SlidersHorizontal,
   Strikethrough,
   Table2,
   Trash2,
   Undo2,
   Users,
   Video,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteUserArticle, saveArticle } from "@/lib/actions/articles";
@@ -58,7 +65,7 @@ import { markdownToTiptapDoc } from "@/lib/tiptap-doc";
 import { classifyMediaUrl, sanitizeImageSrc } from "@/lib/article-markdown";
 import type { MediaSearchItem } from "@/lib/media-search";
 import { clearQueuedPostChime, primePostAudio, queuePostChime } from "@/lib/sound-effects";
-import { initials } from "@/lib/utils";
+import { initials, readingTime } from "@/lib/utils";
 import { idleState } from "@/lib/validation";
 import {
   MAX_ARTICLE_COAUTHORS,
@@ -147,6 +154,12 @@ function countDistinctTagTokens(raw: string): number {
   return seen.size;
 }
 
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
 type DraftPhase = "idle" | "unsaved" | "saving" | "saved" | "error";
 
 const ERROR_FIELD_MAP: Record<
@@ -186,10 +199,10 @@ function DraftStatusPill({
         data-draft-pill
         role="status"
         aria-live="polite"
-        className="inline-flex items-center gap-1.5 rounded-full border border-lime/40 bg-lime/10 px-2.5 py-0.5 text-xs font-medium text-lime"
+        className="inline-flex items-center gap-1.5 rounded-full bg-lime/10 px-2.5 py-1 text-[11px] font-medium text-lime"
       >
         <Loader2 className="size-3 animate-spin" aria-hidden />
-        <span>Saving draft…</span>
+        <span>Saving…</span>
       </span>
     );
   }
@@ -199,10 +212,10 @@ function DraftStatusPill({
         data-draft-pill
         role="status"
         aria-live="polite"
-        className="inline-flex items-center gap-1.5 rounded-full border border-lime/50 bg-lime/12 px-2.5 py-0.5 text-xs font-medium text-lime"
+        className="inline-flex items-center gap-1.5 rounded-full bg-lime/10 px-2.5 py-1 text-[11px] font-medium text-lime"
       >
-        <CheckCircle2 data-draft-check className="size-3.5 shrink-0" aria-hidden />
-        <span>Draft saved{timeLabel ? ` · ${timeLabel}` : ""}</span>
+        <CheckCircle2 data-draft-check className="size-3 shrink-0" aria-hidden />
+        <span>Saved{timeLabel ? ` · ${timeLabel}` : ""}</span>
       </span>
     );
   }
@@ -212,10 +225,10 @@ function DraftStatusPill({
         data-draft-pill
         role="status"
         aria-live="polite"
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#e07a68]/50 bg-[#2a1714] px-2.5 py-0.5 text-xs font-medium text-[#f0c5ba]"
+        className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a68]/15 px-2.5 py-1 text-[11px] font-medium text-[#f0c5ba]"
       >
-        <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-        <span>Auto-save failed · click Save draft</span>
+        <AlertCircle className="size-3 shrink-0" aria-hidden />
+        <span>Save failed</span>
       </span>
     );
   }
@@ -223,14 +236,19 @@ function DraftStatusPill({
     return (
       <span
         data-draft-pill
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#E86A28]/45 bg-[#E86A28]/10 px-2.5 py-0.5 text-xs text-[#f6b189]"
+        className="inline-flex items-center gap-1.5 rounded-full bg-[#E86A28]/12 px-2.5 py-1 text-[11px] text-[#f6b189]"
       >
         <span className="size-1.5 rounded-full bg-[#E86A28]" aria-hidden />
-        <span>{needsMoreText ? "Unsaved · write title + 20 chars" : "Unsaved changes"}</span>
+        <span>{needsMoreText ? "Drafting" : "Unsaved"}</span>
       </span>
     );
   }
-  return <span className="label text-muted">Ready</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-card/70 px-2.5 py-1 text-[11px] text-muted">
+      <span className="size-1.5 rounded-full bg-muted/60" aria-hidden />
+      <span>Ready</span>
+    </span>
+  );
 }
 
 async function compressImageIfNeeded(file: File): Promise<File> {
@@ -270,6 +288,7 @@ export function ArticleEditor({
   siteKey,
   initial,
   needsFirstApproval = false,
+  authorUsername,
 }: {
   subjects: SubjectOption[];
   existingSeries?: SeriesOption[];
@@ -278,10 +297,12 @@ export function ArticleEditor({
   siteKey: string | null;
   initial?: InitialArticle | null;
   needsFirstApproval?: boolean;
+  authorUsername?: string;
 }) {
   const [state, action, pending] = useActionState(saveArticle, idleState);
   const turnstileResetKey = useTurnstileResetKey(state);
   const [mode, setMode] = useState<"write" | "preview">("write");
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [articleId, setArticleId] = useState(initial?.id ?? "");
   const [title, setTitle] = useState(initial?.title ?? "");
   const [summary, setSummary] = useState(initial?.summary ?? "");
@@ -298,9 +319,6 @@ export function ArticleEditor({
     initial?.seriesOrder ? String(initial.seriesOrder) : "",
   );
   const [content, setContent] = useState(initial?.content ?? "");
-  // Image uploads finish asynchronously, after the writer may have typed more.
-  // Keep the latest text in a ref so the upload appends to it instead of the
-  // stale `content` captured when the upload started.
   const contentRef = useRef(content);
   const [covers, setCovers] = useState<ArticleCoverItem[]>(() =>
     parseCoverGalleryJson(
@@ -325,13 +343,6 @@ export function ArticleEditor({
   const scheduledIso = fromIstInputValue(scheduledAt) ?? "";
   const scheduledLabel = formatIstDateTime(scheduledIso);
   const isLive = initial?.status === "published";
-
-  // Reading skin and publish time are power features. They stay collapsed so
-  // the editor opens on the fields a first-time writer needs, and the
-  // disclosure is opened by hand when the Schedule button (or a rejected
-  // schedule) has to reveal the time field.
-  const optionsDetailsRef = useRef<HTMLDetailsElement>(null);
-  const advancedDetailsRef = useRef<HTMLDetailsElement>(null);
 
   const [history, setHistory] = useState<string[]>([initial?.content ?? ""]);
   const [historyIndex, setHistoryIndex] = useState(0);
@@ -362,11 +373,8 @@ export function ArticleEditor({
         targetId: "article-form-message",
         focusId: "article-title",
       };
-      if (meta.group === "options" && optionsDetailsRef.current) {
-        optionsDetailsRef.current.open = true;
-      }
-      if (meta.group === "advanced" && advancedDetailsRef.current) {
-        advancedDetailsRef.current.open = true;
+      if (meta.group === "options" || meta.group === "advanced") {
+        setInspectorOpen(true);
       }
       if (toastCopy) {
         toast.error(toastCopy);
@@ -382,26 +390,27 @@ export function ArticleEditor({
     [shakeTarget],
   );
 
-  // Surface server-side validation failures directly to the exact failing control.
   useEffect(() => {
     if (state.status !== "error") return;
-    // A failed submit leaves the queued chime stranded; drop it so a later
-    // unrelated navigation cannot play a success tone. `dirty` is intentionally
-    // left untouched: the submit no longer clears it optimistically, so autosave
-    // re-arms on its own and the last edits survive a rejected submit.
     clearQueuedPostChime();
-    const errorEntries = state.errors ? Object.entries(state.errors) : [];
-    const firstValid = errorEntries.find(([, messages]) => messages && messages.length > 0);
-    if (firstValid) {
-      revealErrorLocation(firstValid[0], firstValid[1][0]);
-      return;
-    }
-    if (state.message) {
-      toast.error(state.message);
-      const msgEl = document.getElementById("article-form-message");
-      msgEl?.scrollIntoView({ behavior: "smooth", block: "center" });
-      shakeTarget(msgEl);
-    }
+    // Reveal after paint: opening the inspector and focusing a field are UI
+    // side effects, and doing them synchronously in the effect body causes a
+    // cascading render (flagged by react-hooks/set-state-in-effect).
+    const frame = window.requestAnimationFrame(() => {
+      const errorEntries = state.errors ? Object.entries(state.errors) : [];
+      const firstValid = errorEntries.find(([, messages]) => messages && messages.length > 0);
+      if (firstValid) {
+        revealErrorLocation(firstValid[0], firstValid[1][0]);
+        return;
+      }
+      if (state.message) {
+        toast.error(state.message);
+        const msgEl = document.getElementById("article-form-message");
+        msgEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+        shakeTarget(msgEl);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [state, revealErrorLocation, shakeTarget]);
 
   const [panel, setPanel] = useState<"none" | "link" | "mediaUrl" | "video">("none");
@@ -415,8 +424,6 @@ export function ArticleEditor({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const bodyFileRef = useRef<HTMLInputElement>(null);
-  // Tracks which URL the stored colour belongs to. A new cover must not inherit
-  // the previous cover's tint if the new one cannot be read.
   const coverColorSourceRef = useRef(initial?.coverImageUrl ?? "");
   const coverColorTimerRef = useRef<number | null>(null);
   const coverColorRequestRef = useRef(0);
@@ -424,6 +431,9 @@ export function ArticleEditor({
   const contentJson = useMemo(() => {
     return JSON.stringify(markdownToTiptapDoc(content));
   }, [content]);
+
+  const wordCount = useMemo(() => countWords(content), [content]);
+  const estMinutes = useMemo(() => (content.trim() ? readingTime(content) : 0), [content]);
 
   const markDirty = (clearedField?: string) => {
     setDirty(true);
@@ -469,7 +479,6 @@ export function ArticleEditor({
     markDirty("content");
   };
 
-  // Warn before leaving when edits have not yet been saved.
   useEffect(() => {
     if (!dirty || pending) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -479,9 +488,15 @@ export function ArticleEditor({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty, pending]);
 
-  // Read the cover's dominant colour with a canvas. YouTube does the same thing
-  // server-side for its description panel; a browser canvas keeps this free and
-  // avoids a Worker decoding an image on every article view.
+  useEffect(() => {
+    if (!inspectorOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setInspectorOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [inspectorOpen]);
+
   const readCoverColor = (url: string) => {
     const trimmed = url.trim();
     if (!trimmed) return;
@@ -541,8 +556,6 @@ export function ArticleEditor({
     };
   }, []);
 
-  // The 1-3 cover manager reuses this upload path so WebP compression and the
-  // media API stay in one place.
   const uploadCoverFile = useCallback(async (file: File): Promise<string | null> => {
     setUploadingCover(true);
     try {
@@ -726,7 +739,6 @@ export function ArticleEditor({
 
   const performBodyUpload = async (file: File) => {
     setUploadingBody(true);
-
     try {
       const prepared = await compressImageIfNeeded(file);
       const formData = new FormData();
@@ -744,7 +756,7 @@ export function ArticleEditor({
 
       const cleanAlt = file.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "") || "Visual";
       insertAtCursor(`\n![${cleanAlt}](${data.url})\n`);
-      toast.success("Image or GIF added to your article.");
+      toast.success("Image or GIF added.");
     } finally {
       setUploadingBody(false);
     }
@@ -779,8 +791,6 @@ export function ArticleEditor({
       return;
     }
 
-    // A pasted media URL or iframe embed becomes a block embed, the same way a
-    // standalone URL line does — even when the cursor sits mid-paragraph.
     const text = e.clipboardData.getData("text/plain").trim();
     if (!text) return;
     if (!/^<iframe\b/i.test(text) && text.includes("\n")) return;
@@ -829,19 +839,18 @@ export function ArticleEditor({
       );
       return;
     }
-    // A standalone URL line becomes the matching embed; iframe snippets are
-    // normalized to their privacy-enhanced URL.
     insertAtCursor(`\n${media.src}\n`);
     setVideoUrlInput("");
     setPanel("none");
   };
 
   const handleInsertSearchResult = (item: MediaSearchItem) => {
-    const alt = (item.alt || item.title || "Visual")
-      .replace(/[[\]()]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 120) || "Visual";
+    const alt =
+      (item.alt || item.title || "Visual")
+        .replace(/[[\]()]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120) || "Visual";
     const caption = (item.credit || `${item.title} · ${item.license}`)
       .replace(/"/g, "'")
       .trim()
@@ -850,15 +859,15 @@ export function ArticleEditor({
     toast.success(item.kind === "gif" ? "GIF added with credit." : "Image added with credit.");
   };
 
-  const publishLabel = pending
+  const publishLabel = pending && activeIntent === "publish"
     ? "Saving…"
     : initial?.status === "published"
-      ? "Update article"
+      ? "Update"
       : initial?.status === "scheduled"
         ? "Publish now"
         : needsFirstApproval
-          ? "Submit for review"
-          : "Publish article";
+          ? "Submit"
+          : "Publish";
 
   const setTomorrowMorning = () => {
     const next = new Date(Date.now() + 86_400_000);
@@ -877,6 +886,19 @@ export function ArticleEditor({
   const mentionHandles = useMemo(() => extractMentionUsernames(content), [content]);
   const tagCount = useMemo(() => countDistinctTagTokens(tags), [tags]);
   const selectedCollabs = useMemo(() => parseRawCollaboratorList(collaborators), [collaborators]);
+  const selectedSubject = subjects.find((s) => s.id === subjectId) ?? null;
+
+  const hasInspectorDetails = Boolean(
+    subjectId ||
+      tags.trim() ||
+      seriesTitle.trim() ||
+      collaborators.trim() ||
+      scheduledIso ||
+      seoTitle.trim() ||
+      metaDescription.trim() ||
+      canonicalUrl.trim() ||
+      summary.trim(),
+  );
 
   const toggleCollaboratorHandle = (handle: string) => {
     const clean = handle.toLowerCase();
@@ -904,16 +926,13 @@ export function ArticleEditor({
 
     if (title.trim().length < 4) {
       event.preventDefault();
-      guideClientError("title", "Title needed: write at least 4 characters for your article title.");
+      guideClientError("title", "Write at least 4 characters for the title.");
       return;
     }
 
     if (content.trim().length < 20) {
       event.preventDefault();
-      guideClientError(
-        "content",
-        "Article body is too short — write at least 20 characters before saving.",
-      );
+      guideClientError("content", "Write at least 20 characters in the article body.");
       return;
     }
 
@@ -921,7 +940,7 @@ export function ArticleEditor({
       event.preventDefault();
       guideClientError(
         "content",
-        `Use at most ${MAX_ARTICLE_MENTIONS} @mentions in one article (${mentionHandles.length} found).`,
+        `Use at most ${MAX_ARTICLE_MENTIONS} @mentions (${mentionHandles.length} found).`,
       );
       return;
     }
@@ -930,7 +949,7 @@ export function ArticleEditor({
       event.preventDefault();
       guideClientError(
         "tags",
-        `Use at most ${MAX_ARTICLE_TAGS} hashtags per article (${tagCount} entered).`,
+        `Use at most ${MAX_ARTICLE_TAGS} hashtags (${tagCount} entered).`,
       );
       return;
     }
@@ -939,17 +958,14 @@ export function ArticleEditor({
       event.preventDefault();
       guideClientError(
         "collaborators",
-        `Choose up to ${MAX_ARTICLE_COAUTHORS} co-authors (${MAX_ARTICLE_COAUTHORS + 1} contributors total including you).`,
+        `Choose up to ${MAX_ARTICLE_COAUTHORS} co-authors.`,
       );
       return;
     }
 
     if ((intent === "schedule" || intent === "publish") && !coverUrl.trim()) {
       event.preventDefault();
-      guideClientError(
-        "coverImageUrl",
-        "Cover required: upload a cover image/GIF or paste an image link first.",
-      );
+      guideClientError("coverImageUrl", "Add a cover image or GIF before publishing.");
       return;
     }
 
@@ -969,735 +985,651 @@ export function ArticleEditor({
 
     setGuidedIssue(null);
     setActiveIntent(intent);
-    // Queue the success chime only after every client-side check has passed,
-    // so a blocked submit never leaves a stranded tone behind.
     if (intent !== "draft") queuePostChime(intent);
-    // `dirty` stays true on purpose: a success redirects away (component
-    // unmounts), and a failure keeps autosave armed so the edits are not lost.
-    // The pending flag already silences the beforeunload guard during submit.
   };
 
-  // What the Schedule button still needs before it can submit.
-  const scheduleNeeds = isLive
-    ? []
-    : [
-        ...(!coverUrl.trim() ? ["a cover image"] : []),
-        ...(!scheduledIso ? ["a go-live time"] : []),
-      ];
-
-  return (
-    <div className="space-y-6">
-      {initial && articleStatusMessage({
+  const statusNotice = initial
+    ? articleStatusMessage({
         status: initial.status,
         scheduledFor: initial.scheduledFor ?? null,
         rejectionReason: initial.rejectionReason,
-      }) ? (
-        <div
-          className={`rounded-sm border px-4 py-3 text-sm ${
-            initial.status === "scheduled"
-              ? "border-lime/40 bg-lime/10 text-paper"
-              : "border-[#6d3a30] bg-[#2a1714] text-[#f0c5ba]"
-          }`}
-        >
-          {articleStatusMessage({
-            status: initial.status,
-            scheduledFor: initial.scheduledFor ?? null,
-            rejectionReason: initial.rejectionReason,
-          })}
-        </div>
-      ) : null}
+      })
+    : null;
 
+  const toolBtn =
+    "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-card hover:text-paper disabled:opacity-35";
+
+  return (
+    <div>
       <form
         noValidate
         action={action}
         onSubmit={handleFormSubmit}
-        className="relative space-y-6"
         aria-busy={pending}
+        className="relative"
       >
         <Honeypot />
         <input type="hidden" name="startedAt" value={startedAt} />
         <input type="hidden" name="contentJson" value={contentJson} />
         {articleId ? <input type="hidden" name="articleId" value={articleId} /> : null}
+        <input type="hidden" name="coverImageUrl" value={coverUrl} />
+        <input type="hidden" name="coverImageCredit" value={coverCredit} />
+        <input type="hidden" name="coverGalleryJson" value={coverGalleryJson} />
+        <input type="hidden" name="theme" value={theme} />
+        <input type="hidden" name="accent" value={accent} />
+        <input type="hidden" name="coverColor" value={coverColor} />
+        <input type="hidden" name="scheduledFor" value={isLive ? "" : scheduledIso} />
 
-        <div id="article-form-message" className="scroll-mt-24">
-          <FormMessage state={state} />
-        </div>
+        {/* Sticky Minimal Studio Header */}
+        <header className="sticky top-0 z-30 border-b border-line/80 bg-ink/90 backdrop-blur-md">
+          <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Link
+                href={authorUsername ? `/u/${authorUsername}` : "/articles"}
+                aria-label="Back to profile"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line/80 bg-forest/40 text-muted transition-colors hover:border-paper/30 hover:text-paper"
+              >
+                <ArrowLeft className="size-4" aria-hidden />
+              </Link>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-sm font-medium text-paper">
+                  {initial ? "Edit" : "New article"}
+                </span>
+                <DraftStatusPill
+                  phase={pending && activeIntent === "draft" ? "saving" : draftPhase}
+                  timeLabel={draftTimeLabel}
+                  needsMoreText={dirty && (title.trim().length < 4 || content.trim().length < 20)}
+                />
+              </div>
+            </div>
 
-        <div
-          id="article-title-section"
-          className={`scroll-mt-24 rounded-lg transition-colors ${
-            hasFieldError("title")
-              ? "border border-[#e07a68]/80 bg-[#2a1714]/40 p-3.5 ring-2 ring-[#e07a68]/25"
-              : ""
-          }`}
-        >
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="article-title" className="field-label">
-              Article title
-            </label>
-            <DraftStatusPill
-              phase={pending && activeIntent === "draft" ? "saving" : draftPhase}
-              timeLabel={draftTimeLabel}
-              needsMoreText={dirty && (title.trim().length < 4 || content.trim().length < 20)}
-            />
-          </div>
-          <input
-            id="article-title"
-            name="title"
-            type="text"
-            minLength={4}
-            maxLength={140}
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              markDirty("title");
-            }}
-            placeholder="Write your article title — e.g. Visual guide to DBMS Normalization (1NF to BCNF)"
-            className="field font-serif text-xl"
-            aria-invalid={hasFieldError("title") || undefined}
-          />
-          {guidedIssue?.field === "title" ? (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
-              <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
-              {guidedIssue.message}
-            </p>
-          ) : (
-            <FieldError errors={state.errors} name="title" id="article-title-error" />
-          )}
-        </div>
-
-        <div
-          id="article-cover-section"
-          className={`scroll-mt-24 rounded-lg border p-4 transition-colors ${
-            hasFieldError("coverImageUrl")
-              ? "border-[#e07a68] bg-[#2a1714]/45 ring-2 ring-[#e07a68]/25"
-              : "border-line bg-forest/50"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="field-label">Cover images or GIFs</p>
-          </div>
-
-          <ArticleCoverManager
-            covers={covers}
-            onChange={handleCoversChange}
-            onUpload={uploadCoverFile}
-            uploading={uploadingCover}
-            onDirty={() => markDirty("coverImageUrl")}
-            invalid={hasFieldError("coverImageUrl")}
-          />
-
-          <input type="hidden" name="coverImageUrl" value={coverUrl} />
-          <input type="hidden" name="coverImageCredit" value={coverCredit} />
-          <input type="hidden" name="coverGalleryJson" value={coverGalleryJson} />
-
-          <p className="mt-2 text-xs text-muted">
-            Drafts can be saved without one, but publishing and scheduling stay blocked until you
-            add at least one image, GIF, or image link.
-          </p>
-          {guidedIssue?.field === "coverImageUrl" ? (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
-              <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
-              {guidedIssue.message}
-            </p>
-          ) : (
-            <FieldError errors={state.errors} name="coverImageUrl" id="article-cover-error" />
-          )}
-        </div>
-
-        <div
-          id="article-content-section"
-          className={`scroll-mt-24 rounded-lg border transition-colors ${
-            hasFieldError("content")
-              ? "border-[#e07a68] bg-[#2a1714]/40 ring-2 ring-[#e07a68]/25"
-              : "border-line bg-forest/40"
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5">
-            <div className="flex flex-wrap items-center gap-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
-                title="Undo"
-                aria-label="Undo"
-                disabled={!canUndo}
-                onClick={handleUndo}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper disabled:opacity-40"
+                onClick={() => setInspectorOpen((prev) => !prev)}
+                aria-expanded={inspectorOpen}
+                aria-controls="article-inspector-panel"
+                className={`relative inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors lg:hidden ${
+                  inspectorOpen
+                    ? "border-lime/50 bg-lime/10 text-lime"
+                    : "border-line bg-forest/40 text-muted hover:text-paper"
+                }`}
               >
-                <Undo2 className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Redo"
-                aria-label="Redo"
-                disabled={!canRedo}
-                onClick={handleRedo}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper disabled:opacity-40"
-              >
-                <Redo2 className="size-4" aria-hidden />
+                <SlidersHorizontal className="size-3.5" aria-hidden />
+                <span className="hidden sm:inline">Settings</span>
+                {hasInspectorDetails ? (
+                  <span className="size-1.5 rounded-full bg-lime" aria-hidden />
+                ) : null}
               </button>
 
-              <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-
-              <button
-                type="button"
-                title="Heading 1"
-                aria-label="Insert heading 1"
-                onClick={() => insertAtCursor("\n# Section Title\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
+              <Button
+                type="submit"
+                name="intent"
+                value="draft"
+                variant="outline"
+                size="sm"
+                className="h-9 px-3 text-xs"
+                disabled={pending || uploadingBody || uploadingCover}
               >
-                <Heading1 className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Heading 2"
-                aria-label="Insert heading 2"
-                onClick={() => insertAtCursor("\n## Heading\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Heading2 className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Heading 3"
-                aria-label="Insert heading 3"
-                onClick={() => insertAtCursor("\n### Subheading\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Heading3 className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Bold"
-                aria-label="Bold text"
-                onClick={() => wrapSelection("**", "**", "bold text")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Bold className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Italic"
-                aria-label="Italic text"
-                onClick={() => wrapSelection("*", "*", "italic text")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Italic className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Strikethrough"
-                aria-label="Strikethrough text"
-                onClick={() => wrapSelection("~~", "~~", "struck text")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Strikethrough className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Highlight"
-                aria-label="Highlight text"
-                onClick={() => wrapSelection("==", "==", "highlighted text")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Highlighter className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Bullet list"
-                aria-label="Insert bullet list"
-                onClick={() => insertAtCursor("\n- Point one\n- Point two\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <List className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Numbered list"
-                aria-label="Insert numbered list"
-                onClick={() => insertAtCursor("\n1. First step\n2. Second step\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <ListOrdered className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Quote"
-                aria-label="Insert quote"
-                onClick={() => insertAtCursor("\n> Key takeaway or note\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Quote className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Code block"
-                aria-label="Insert code block"
-                onClick={() => insertAtCursor("\n```sql\nSELECT * FROM students;\n```\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Code2 className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Callout (Notion-style note box)"
-                aria-label="Insert callout block"
-                onClick={() =>
-                  insertAtCursor("\n:::callout note\nKey takeaway or note\n:::\n")
-                }
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Info className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Toggle (click-to-reveal block)"
-                aria-label="Insert toggle block"
-                onClick={() =>
-                  insertAtCursor("\n:::toggle Click to reveal\nHidden detail\n:::\n")
-                }
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <ChevronsUpDown className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="To-do list"
-                aria-label="Insert to-do list"
-                onClick={() => insertAtCursor("\n- [ ] First task\n- [ ] Second task\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <ListChecks className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Insert table"
-                aria-label="Insert table"
-                onClick={() =>
-                  insertAtCursor("\n| Concept | Summary |\n| --- | --- |\n| 1NF | Atomic values |\n")
-                }
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Table2 className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Divider"
-                aria-label="Insert horizontal separator"
-                onClick={() => insertAtCursor("\n---\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <Minus className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                title="Table of contents (auto-lists your headings)"
-                aria-label="Insert table of contents"
-                onClick={() => insertAtCursor("\n:::toc\n")}
-                className="rounded-sm p-2 text-muted hover:bg-card hover:text-paper"
-              >
-                <ListTree className="size-4" aria-hidden />
-              </button>
-
-              <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-
-              <button
-                type="button"
-                onClick={() => setPanel((p) => (p === "link" ? "none" : "link"))}
-                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-muted hover:bg-card hover:text-paper"
-              >
-                <Link2 className="size-3.5" aria-hidden />
-                Link
-              </button>
-
-              <input
-                ref={bodyFileRef}
-                type="file"
-                aria-label="Upload article image or GIF"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                className="hidden"
-                onChange={(e) => {
-                  const input = e.currentTarget;
-                  const file = input.files?.[0];
-                  if (file) {
-                    void uploadBodyImage(file).finally(() => {
-                      input.value = "";
-                    });
-                  }
-                }}
-              />
-              <button
-                type="button"
-                disabled={uploadingBody}
-                onClick={() => bodyFileRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-lime hover:bg-card disabled:opacity-50"
-              >
-                {uploadingBody ? (
+                {pending && activeIntent === "draft" ? (
                   <Loader2 className="size-3.5 animate-spin" aria-hidden />
                 ) : (
-                  <ImagePlus className="size-3.5" aria-hidden />
+                  "Draft"
                 )}
-                {uploadingBody ? "Uploading…" : "Upload Image/GIF"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMediaPickerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-sm border border-lime/40 bg-lime/10 px-2.5 py-1.5 text-xs font-medium text-lime hover:bg-lime/15"
-              >
-                <Search className="size-3.5" aria-hidden />
-                Find image / GIF
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPanel((p) => (p === "mediaUrl" ? "none" : "mediaUrl"))}
-                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-muted hover:bg-card hover:text-paper"
-              >
-                <Film className="size-3.5" aria-hidden />
-                GIF / Image URL
-              </button>
-              <button
-                type="button"
-                onClick={() => setPanel((p) => (p === "video" ? "none" : "video"))}
-                className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 text-xs text-muted hover:bg-card hover:text-paper"
-              >
-                <Video className="size-3.5" aria-hidden />
-                Video / Audio
-              </button>
-            </div>
-
-            <div className="flex rounded-sm border border-line bg-ink p-0.5">
-              <button
-                type="button"
-                onClick={() => setMode("write")}
-                className={`inline-flex items-center gap-1.5 rounded-xs px-3 py-1 text-xs ${
-                  mode === "write" ? "bg-card text-lime" : "text-muted hover:text-paper"
-                }`}
-              >
-                <PenLine className="size-3" aria-hidden />
-                Write
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("preview")}
-                className={`inline-flex items-center gap-1.5 rounded-xs px-3 py-1 text-xs ${
-                  mode === "preview" ? "bg-card text-lime" : "text-muted hover:text-paper"
-                }`}
-              >
-                <Eye className="size-3" aria-hidden />
-                Preview
-              </button>
-            </div>
-          </div>
-
-          {panel === "link" ? (
-            <div className="flex flex-wrap items-end gap-3 border-b border-line bg-ink/60 p-3">
-              <div className="min-w-[160px] flex-1">
-                <label className="label mb-1 block text-muted">Link text</label>
-                <input
-                  type="text"
-                  value={linkLabel}
-                  onChange={(e) => setLinkLabel(e.target.value)}
-                  placeholder="Official DBMS syllabus"
-                  className="field min-h-9 py-1.5 text-sm"
-                />
-              </div>
-              <div className="min-w-[200px] flex-[2]">
-                <label className="label mb-1 block text-muted">URL (https://)</label>
-                <input
-                  type="url"
-                  value={linkHref}
-                  onChange={(e) => setLinkHref(e.target.value)}
-                  placeholder="https://example.edu/notes"
-                  className="field min-h-9 py-1.5 text-sm"
-                />
-              </div>
-              <Button size="sm" onClick={handleInsertLink}>
-                Insert link
               </Button>
-            </div>
-          ) : null}
 
-          {panel === "mediaUrl" ? (
-            <div className="flex flex-wrap items-end gap-3 border-b border-line bg-ink/60 p-3">
-              <div className="min-w-[200px] flex-[2]">
-                <label className="label mb-1 block text-muted">
-                  Image or GIF URL (Giphy, ImageKit, Wikimedia, etc.)
-                </label>
-                <input
-                  type="url"
-                  value={mediaUrlInput}
-                  onChange={(e) => setMediaUrlInput(e.target.value)}
-                  placeholder="https://media.giphy.com/media/.../giphy.gif"
-                  className="field min-h-9 py-1.5 text-sm"
-                />
-              </div>
-              <div className="min-w-[140px] flex-1">
-                <label className="label mb-1 block text-muted">Caption / Alt text</label>
-                <input
-                  type="text"
-                  value={mediaCaption}
-                  onChange={(e) => setMediaCaption(e.target.value)}
-                  placeholder="Recursion diagram"
-                  className="field min-h-9 py-1.5 text-sm"
-                />
-              </div>
-              <Button size="sm" onClick={handleInsertMediaUrl}>
-                Embed visual
-              </Button>
-            </div>
-          ) : null}
-
-          {panel === "video" ? (
-            <div className="flex flex-wrap items-end gap-3 border-b border-line bg-ink/60 p-3">
-              <div className="min-w-[240px] flex-[3]">
-                <label className="label mb-1 block text-muted">
-                  Video, audio or embed link (YouTube, Vimeo, MP4/WebM, MP3/WAV)
-                </label>
-                <input
-                  type="url"
-                  value={videoUrlInput}
-                  onChange={(e) => setVideoUrlInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleInsertEmbed();
-                    }
-                  }}
-                  placeholder="https://www.youtube.com/watch?v=… or https://cdn.example.com/clip.mp4"
-                  className="field min-h-9 py-1.5 text-sm"
-                />
-              </div>
-              <Button size="sm" onClick={handleInsertEmbed}>
-                Embed media
-              </Button>
-            </div>
-          ) : null}
-
-          {mode === "write" ? (
-            <div className="p-3">
-              <textarea
-                ref={textareaRef}
-                id="article-content"
-                name="content"
-                minLength={20}
-                maxLength={40000}
-                rows={16}
-                value={content}
-                onChange={(e) => commitContent(e.target.value)}
-                onDrop={handleDrop}
-                onPaste={handlePaste}
-                placeholder={`Write your article...\n\n## Why this topic matters\nExplain clearly with tables, code blocks and examples.\n\n- Drag & drop or paste screenshots / GIFs directly here\n- Add links like [NPTEL Lecture](https://nptel.ac.in)\n- Paste a YouTube/Vimeo link, an MP4/WebM or MP3/WAV URL on its own line\n- Paste an image/GIF URL on its own line to embed it`}
-                className="w-full resize-y bg-transparent font-sans text-base leading-relaxed text-paper outline-none placeholder:text-muted/70"
-                aria-invalid={hasFieldError("content") || undefined}
-              />
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs text-muted">
-                <span>Drag & drop or paste images/GIFs directly. Stored as structured document JSON.</span>
-                <div className="flex items-center gap-3 font-mono">
-                  <span className={mentionHandles.length > MAX_ARTICLE_MENTIONS ? "font-semibold text-[#e07a68]" : ""}>
-                    @mentions {mentionHandles.length}/{MAX_ARTICLE_MENTIONS}
-                  </span>
-                  <span>{content.length} / 40000</span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="min-h-[340px] p-5 md:p-7">
-              <input type="hidden" name="content" value={content} />
-              {content.trim() ? (
-                <TiptapRenderer contentJson={contentJson} fallbackMarkdown={content} />
-              ) : (
-                <p className="text-sm text-muted">Nothing written yet. Switch back to Write to add content.</p>
-              )}
-            </div>
-          )}
-        </div>
-        {guidedIssue?.field === "content" ? (
-          <p className="-mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
-            <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
-            {guidedIssue.message}
-          </p>
-        ) : (
-          <FieldError errors={state.errors} name="content" id="article-content-error" />
-        )}
-
-        <details
-          ref={optionsDetailsRef}
-          className="rounded-lg border border-line bg-forest/40 p-4"
-        >
-          <summary className="cursor-pointer select-none text-sm font-medium text-paper">
-            Advanced options (collaborators, series, subject, hashtags &amp; SEO)
-          </summary>
-          <div className="mt-4 space-y-5 border-t border-line pt-4">
-            <div
-              id="article-collaborators-section"
-              className="scroll-mt-24 space-y-3 rounded-md border border-line bg-ink/50 p-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="eyebrow inline-flex items-center gap-1.5 text-lime">
-                    <Users className="size-3.5" aria-hidden />
-                    Collaborators (optional · max {MAX_ARTICLE_COAUTHORS} co-authors)
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    Credit co-authors by username. Appears stacked like YouTube collaborations and joins their Collab tab (max {MAX_ARTICLE_COAUTHORS + 1} creators total).
-                  </p>
-                </div>
-                <span
-                  className={`font-mono text-xs ${
-                    selectedCollabs.length > MAX_ARTICLE_COAUTHORS ? "text-[#e07a68]" : "text-muted"
-                  }`}
+              {!isLive ? (
+                <Button
+                  type="submit"
+                  name="intent"
+                  value="schedule"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 px-2.5 text-xs sm:px-3"
+                  disabled={pending || uploadingBody || uploadingCover}
+                  title={
+                    !coverUrl.trim()
+                      ? "Add a cover first"
+                      : scheduledIso
+                        ? `Schedule for ${scheduledLabel ?? "selected time"}`
+                        : "Pick a publish time in Settings"
+                  }
+                  onClick={() => primePostAudio()}
                 >
-                  {selectedCollabs.length}/{MAX_ARTICLE_COAUTHORS} co-authors
-                </span>
-              </div>
-
-              <input
-                id="article-collaborators"
-                name="collaborators"
-                type="text"
-                maxLength={240}
-                value={collaborators}
-                onChange={(e) => {
-                  setCollaborators(e.target.value);
-                  markDirty("collaborators");
-                }}
-                placeholder="@engrtarundilwal, @testdemo"
-                className="field text-sm"
-                aria-invalid={hasFieldError("collaborators") || undefined}
-              />
-
-              {collaboratorCandidates.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {collaboratorCandidates.slice(0, 12).map((candidate) => {
-                    const lower = candidate.username.toLowerCase();
-                    const picked = selectedCollabs.includes(lower);
-                    const disabledAdd = !picked && selectedCollabs.length >= MAX_ARTICLE_COAUTHORS;
-                    const avatar = candidate.avatarUrl
-                      ? optimizeImageUrl(candidate.avatarUrl, { width: 48, height: 48, face: true })
-                      : null;
-                    return (
-                      <button
-                        key={candidate.id}
-                        type="button"
-                        disabled={disabledAdd}
-                        onClick={() => toggleCollaboratorHandle(candidate.username)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-1 pr-2.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                          picked
-                            ? "border-lime/60 bg-lime/12 text-lime"
-                            : "border-line bg-forest/70 text-paper/85 hover:border-paper/35 hover:text-paper"
-                        }`}
-                      >
-                        {avatar ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={avatar}
-                            alt=""
-                            className="size-4 rounded-full object-cover"
-                          />
-                        ) : (
-                          <span className="flex size-4 items-center justify-center rounded-full bg-card font-mono text-[9px] text-lime">
-                            {initials(candidate.name)}
-                          </span>
-                        )}
-                        <span>@{candidate.username}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                  <CalendarClock className="size-3.5 sm:mr-1" aria-hidden />
+                  <span className="hidden sm:inline">
+                    {initial?.status === "scheduled"
+                      ? "Reschedule"
+                      : needsFirstApproval
+                        ? "Request"
+                        : "Schedule"}
+                  </span>
+                </Button>
               ) : null}
 
-              {guidedIssue?.field === "collaborators" ? (
-                <p className="inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
-                  <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
+              <Button
+                type="submit"
+                name="intent"
+                value="publish"
+                variant="primary"
+                size="sm"
+                className="h-9 px-3.5 text-xs font-semibold"
+                disabled={pending || uploadingBody || uploadingCover}
+                title={!coverUrl.trim() ? "Add a cover first" : undefined}
+                onClick={() => primePostAudio()}
+              >
+                {publishLabel}
+              </Button>
+            </div>
+          </div>
+        </header>
+
+        {/* Main Studio Split Layout */}
+        <div className="mx-auto grid max-w-[1380px] gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10 lg:px-8 lg:pt-8">
+          {/* LEFT: Distraction-free Writing Canvas */}
+          <div className="mx-auto w-full max-w-[780px] space-y-5">
+            {statusNotice ? (
+              <div
+                className={`rounded-xl border px-4 py-3 text-xs leading-relaxed sm:text-sm ${
+                  initial?.status === "scheduled"
+                    ? "border-lime/35 bg-lime/8 text-paper"
+                    : "border-[#6d3a30] bg-[#2a1714] text-[#f0c5ba]"
+                }`}
+              >
+                {statusNotice}
+              </div>
+            ) : null}
+
+            <div id="article-form-message" className="scroll-mt-24">
+              <FormMessage state={state} />
+            </div>
+
+            {/* Cover Strip */}
+            <div id="article-cover-section" className="scroll-mt-24">
+              <ArticleCoverManager
+                covers={covers}
+                onChange={handleCoversChange}
+                onUpload={uploadCoverFile}
+                uploading={uploadingCover}
+                onDirty={() => markDirty("coverImageUrl")}
+                invalid={hasFieldError("coverImageUrl")}
+              />
+              {guidedIssue?.field === "coverImageUrl" ? (
+                <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#f0c5ba]">
+                  <AlertCircle className="size-3.5 shrink-0 text-[#e07a68]" aria-hidden />
                   {guidedIssue.message}
                 </p>
               ) : (
-                <FieldError errors={state.errors} name="collaborators" id="article-collaborators-error" />
+                <FieldError errors={state.errors} name="coverImageUrl" id="article-cover-error" />
               )}
             </div>
 
-            <div className="rounded-md border border-line bg-ink/50 p-4 space-y-4">
-              <div>
-                <p className="eyebrow text-lime">Article series (optional)</p>
-                <p className="mt-1 text-xs text-muted">
-                  Group multi-part guides under one series so readers can step from Part 1 to Part 2 cleanly.
+            {/* Seamless Title */}
+            <div
+              id="article-title-section"
+              className={`scroll-mt-24 transition-colors ${
+                hasFieldError("title")
+                  ? "rounded-xl border border-[#e07a68]/80 bg-[#2a1714]/35 p-3"
+                  : ""
+              }`}
+            >
+              <label htmlFor="article-title" className="sr-only">
+                Article title
+              </label>
+              <input
+                id="article-title"
+                name="title"
+                type="text"
+                minLength={4}
+                maxLength={140}
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  markDirty("title");
+                }}
+                placeholder="Article title…"
+                className="w-full bg-transparent font-serif text-3xl leading-[1.15] tracking-[-0.02em] text-paper outline-none placeholder:text-muted/45 sm:text-4xl"
+                aria-invalid={hasFieldError("title") || undefined}
+              />
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                {selectedSubject ? (
+                  <span className="rounded-full border border-line bg-forest/50 px-2 py-0.5 font-mono text-paper/80">
+                    {selectedSubject.code}
+                  </span>
+                ) : null}
+                {seriesTitle.trim() ? (
+                  <span className="rounded-full border border-line bg-forest/50 px-2 py-0.5 text-paper/80">
+                    {seriesTitle.trim()}
+                    {seriesOrder ? ` · Part ${seriesOrder}` : ""}
+                  </span>
+                ) : null}
+                {scheduledLabel && !isLive ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-lime/10 px-2 py-0.5 text-lime">
+                    <CalendarClock className="size-3" aria-hidden />
+                    {scheduledLabel}
+                  </span>
+                ) : null}
+                {wordCount > 0 ? (
+                  <span className="font-mono">
+                    {wordCount} words · {estMinutes} min read
+                  </span>
+                ) : null}
+                {needsFirstApproval ? (
+                  <span className="text-muted/80">First post reviewed before going live</span>
+                ) : null}
+              </div>
+              {guidedIssue?.field === "title" ? (
+                <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[#f0c5ba]">
+                  <AlertCircle className="size-3.5 shrink-0 text-[#e07a68]" aria-hidden />
+                  {guidedIssue.message}
                 </p>
+              ) : (
+                <FieldError errors={state.errors} name="title" id="article-title-error" />
+              )}
+            </div>
+
+            {/* Body Editor Shell */}
+            <div
+              id="article-content-section"
+              className={`scroll-mt-24 overflow-hidden rounded-2xl border transition-colors ${
+                hasFieldError("content")
+                  ? "border-[#e07a68] bg-[#2a1714]/30"
+                  : "border-line/75 bg-forest/25"
+              }`}
+            >
+              {/* Single-row Scrollable Toolbar */}
+              <div className="flex items-center justify-between gap-2 border-b border-line/75 bg-ink/50 px-2.5 py-2">
+                <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  <button type="button" title="Undo" aria-label="Undo" disabled={!canUndo} onClick={handleUndo} className={toolBtn}>
+                    <Undo2 className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Redo" aria-label="Redo" disabled={!canRedo} onClick={handleRedo} className={toolBtn}>
+                    <Redo2 className="size-3.5" aria-hidden />
+                  </button>
+
+                  <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
+
+                  <button type="button" title="Heading 1" aria-label="Insert heading 1" onClick={() => insertAtCursor("\n# Section Title\n")} className={toolBtn}>
+                    <Heading1 className="size-4" aria-hidden />
+                  </button>
+                  <button type="button" title="Heading 2" aria-label="Insert heading 2" onClick={() => insertAtCursor("\n## Heading\n")} className={toolBtn}>
+                    <Heading2 className="size-4" aria-hidden />
+                  </button>
+                  <button type="button" title="Heading 3" aria-label="Insert heading 3" onClick={() => insertAtCursor("\n### Subheading\n")} className={toolBtn}>
+                    <Heading3 className="size-4" aria-hidden />
+                  </button>
+                  <button type="button" title="Bold" aria-label="Bold text" onClick={() => wrapSelection("**", "**", "bold text")} className={toolBtn}>
+                    <Bold className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Italic" aria-label="Italic text" onClick={() => wrapSelection("*", "*", "italic text")} className={toolBtn}>
+                    <Italic className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Strikethrough" aria-label="Strikethrough text" onClick={() => wrapSelection("~~", "~~", "struck text")} className={toolBtn}>
+                    <Strikethrough className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Highlight" aria-label="Highlight text" onClick={() => wrapSelection("==", "==", "highlighted text")} className={toolBtn}>
+                    <Highlighter className="size-3.5" aria-hidden />
+                  </button>
+
+                  <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
+
+                  <button type="button" title="Bullet list" aria-label="Insert bullet list" onClick={() => insertAtCursor("\n- Point one\n- Point two\n")} className={toolBtn}>
+                    <List className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Numbered list" aria-label="Insert numbered list" onClick={() => insertAtCursor("\n1. First step\n2. Second step\n")} className={toolBtn}>
+                    <ListOrdered className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="To-do list" aria-label="Insert to-do list" onClick={() => insertAtCursor("\n- [ ] First task\n- [ ] Second task\n")} className={toolBtn}>
+                    <ListChecks className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Quote" aria-label="Insert quote" onClick={() => insertAtCursor("\n> Key takeaway\n")} className={toolBtn}>
+                    <Quote className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Code block" aria-label="Insert code block" onClick={() => insertAtCursor("\n```sql\nSELECT * FROM students;\n```\n")} className={toolBtn}>
+                    <Code2 className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Callout block" aria-label="Insert callout block" onClick={() => insertAtCursor("\n:::callout note\nKey takeaway\n:::\n")} className={toolBtn}>
+                    <Info className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Toggle block" aria-label="Insert toggle block" onClick={() => insertAtCursor("\n:::toggle Click to reveal\nHidden detail\n:::\n")} className={toolBtn}>
+                    <ChevronsUpDown className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Table" aria-label="Insert table" onClick={() => insertAtCursor("\n| Concept | Summary |\n| --- | --- |\n| 1NF | Atomic values |\n")} className={toolBtn}>
+                    <Table2 className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Divider" aria-label="Insert horizontal separator" onClick={() => insertAtCursor("\n---\n")} className={toolBtn}>
+                    <Minus className="size-3.5" aria-hidden />
+                  </button>
+                  <button type="button" title="Table of contents" aria-label="Insert table of contents" onClick={() => insertAtCursor("\n:::toc\n")} className={toolBtn}>
+                    <ListTree className="size-3.5" aria-hidden />
+                  </button>
+
+                  <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-line" />
+
+                  <button
+                    type="button"
+                    title="Insert link"
+                    aria-label="Insert link"
+                    onClick={() => setPanel((p) => (p === "link" ? "none" : "link"))}
+                    className={`${toolBtn} ${panel === "link" ? "bg-lime/15 text-lime" : ""}`}
+                  >
+                    <Link2 className="size-3.5" aria-hidden />
+                  </button>
+
+                  <input
+                    ref={bodyFileRef}
+                    type="file"
+                    aria-label="Upload article image or GIF"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    onChange={(e) => {
+                      const input = e.currentTarget;
+                      const file = input.files?.[0];
+                      if (file) {
+                        void uploadBodyImage(file).finally(() => {
+                          input.value = "";
+                        });
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    title="Upload image or GIF"
+                    aria-label="Upload image or GIF"
+                    disabled={uploadingBody}
+                    onClick={() => bodyFileRef.current?.click()}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-lime transition-colors hover:bg-card disabled:opacity-50"
+                  >
+                    {uploadingBody ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                    ) : (
+                      <ImagePlus className="size-3.5" aria-hidden />
+                    )}
+                    <span className="hidden sm:inline">Upload</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Find image or GIF"
+                    aria-label="Find image or GIF"
+                    onClick={() => setMediaPickerOpen(true)}
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-paper/85 transition-colors hover:bg-card hover:text-lime"
+                  >
+                    <Search className="size-3.5" aria-hidden />
+                    <span className="hidden sm:inline">Find</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Image or GIF URL"
+                    aria-label="Image or GIF URL"
+                    onClick={() => setPanel((p) => (p === "mediaUrl" ? "none" : "mediaUrl"))}
+                    className={`${toolBtn} ${panel === "mediaUrl" ? "bg-lime/15 text-lime" : ""}`}
+                  >
+                    <Film className="size-3.5" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    title="Video or audio embed"
+                    aria-label="Video or audio embed"
+                    onClick={() => setPanel((p) => (p === "video" ? "none" : "video"))}
+                    className={`${toolBtn} ${panel === "video" ? "bg-lime/15 text-lime" : ""}`}
+                  >
+                    <Video className="size-3.5" aria-hidden />
+                  </button>
+                </div>
+
+                {/* Write / Preview Switch */}
+                <div className="flex shrink-0 rounded-lg border border-line/80 bg-ink p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setMode("write")}
+                    className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                      mode === "write" ? "bg-card text-lime" : "text-muted hover:text-paper"
+                    }`}
+                  >
+                    <PenLine className="size-3" aria-hidden />
+                    <span className="hidden sm:inline">Write</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode("preview")}
+                    className={`inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-xs font-medium transition-colors ${
+                      mode === "preview" ? "bg-card text-lime" : "text-muted hover:text-paper"
+                    }`}
+                  >
+                    <Eye className="size-3" aria-hidden />
+                    <span className="hidden sm:inline">Preview</span>
+                  </button>
+                </div>
               </div>
 
-              {existingSeries.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {existingSeries.map((s) => {
-                    const active = seriesTitle.trim().toLowerCase() === s.seriesTitle.toLowerCase();
-                    return (
-                      <button
-                        key={s.seriesSlug}
-                        type="button"
-                        onClick={() => {
-                          setSeriesTitle(s.seriesTitle);
-                          setSeriesOrder(String(s.nextOrder));
-                          setDirty(true);
-                        }}
-                        className={`rounded-sm border px-2.5 py-1 text-xs transition-colors ${
-                          active
-                            ? "border-lime/50 bg-card text-lime"
-                            : "border-line bg-forest/60 text-muted hover:text-paper"
-                        }`}
-                      >
-                        {s.seriesTitle} ({s.count} {s.count === 1 ? "part" : "parts"})
-                      </button>
-                    );
-                  })}
+              {/* Inline Media/Link Pop-in Panels */}
+              {panel === "link" ? (
+                <div className="flex flex-wrap items-end gap-2.5 border-b border-line/70 bg-ink/70 p-3">
+                  <div className="min-w-[140px] flex-1">
+                    <label className="label mb-1 block text-muted">Text</label>
+                    <input
+                      type="text"
+                      value={linkLabel}
+                      onChange={(e) => setLinkLabel(e.target.value)}
+                      placeholder="Link label"
+                      className="field min-h-9 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div className="min-w-[180px] flex-[2]">
+                    <label className="label mb-1 block text-muted">URL</label>
+                    <input
+                      type="url"
+                      value={linkHref}
+                      onChange={(e) => setLinkHref(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleInsertLink();
+                        }
+                      }}
+                      placeholder="https://…"
+                      className="field min-h-9 py-1.5 text-sm"
+                    />
+                  </div>
+                  <Button type="button" size="sm" onClick={handleInsertLink}>
+                    Insert
+                  </Button>
                 </div>
               ) : null}
 
-              <div className="grid gap-4 sm:grid-cols-[1fr_140px]">
-                <div>
-                  <label htmlFor="article-series-title" className="field-label mb-1.5 block">
-                    Series title
-                  </label>
-                  <input
-                    id="article-series-title"
-                    name="seriesTitle"
-                    type="text"
-                    maxLength={80}
-                    value={seriesTitle}
-                    onChange={(e) => {
-                      setSeriesTitle(e.target.value);
-                      setDirty(true);
-                    }}
-                    placeholder="e.g. Complete DBMS Mastery"
-                    className="field text-sm"
-                  />
-                  <FieldError errors={state.errors} name="seriesTitle" id="article-series-title-error" />
+              {panel === "mediaUrl" ? (
+                <div className="flex flex-wrap items-end gap-2.5 border-b border-line/70 bg-ink/70 p-3">
+                  <div className="min-w-[180px] flex-[2]">
+                    <label className="label mb-1 block text-muted">Image / GIF URL</label>
+                    <input
+                      type="url"
+                      value={mediaUrlInput}
+                      onChange={(e) => setMediaUrlInput(e.target.value)}
+                      placeholder="https://…gif"
+                      className="field min-h-9 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div className="min-w-[130px] flex-1">
+                    <label className="label mb-1 block text-muted">Alt / caption</label>
+                    <input
+                      type="text"
+                      value={mediaCaption}
+                      onChange={(e) => setMediaCaption(e.target.value)}
+                      placeholder="Diagram"
+                      className="field min-h-9 py-1.5 text-sm"
+                    />
+                  </div>
+                  <Button type="button" size="sm" onClick={handleInsertMediaUrl}>
+                    Embed
+                  </Button>
                 </div>
-                <div>
-                  <label htmlFor="article-series-order" className="field-label mb-1.5 block">
-                    Part number
-                  </label>
-                  <input
-                    id="article-series-order"
-                    name="seriesOrder"
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={seriesOrder}
-                    onChange={(e) => {
-                      setSeriesOrder(e.target.value);
-                      setDirty(true);
-                    }}
-                    placeholder="Auto (1)"
-                    className="field text-sm"
-                  />
-                  <FieldError errors={state.errors} name="seriesOrder" id="article-series-order-error" />
+              ) : null}
+
+              {panel === "video" ? (
+                <div className="flex flex-wrap items-end gap-2.5 border-b border-line/70 bg-ink/70 p-3">
+                  <div className="min-w-[200px] flex-[3]">
+                    <label className="label mb-1 block text-muted">YouTube, Vimeo, MP4, MP3 or embed</label>
+                    <input
+                      type="url"
+                      value={videoUrlInput}
+                      onChange={(e) => setVideoUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleInsertEmbed();
+                        }
+                      }}
+                      placeholder="https://youtube.com/watch?v=…"
+                      className="field min-h-9 py-1.5 text-sm"
+                    />
+                  </div>
+                  <Button type="button" size="sm" onClick={handleInsertEmbed}>
+                    Embed
+                  </Button>
                 </div>
-              </div>
+              ) : null}
+
+              {mode === "write" ? (
+                <div className="p-4 sm:p-6">
+                  <textarea
+                    ref={textareaRef}
+                    id="article-content"
+                    name="content"
+                    minLength={20}
+                    maxLength={40000}
+                    rows={18}
+                    value={content}
+                    onChange={(e) => commitContent(e.target.value)}
+                    onDrop={handleDrop}
+                    onPaste={handlePaste}
+                    placeholder="Start writing… (Markdown supported — drop or paste images, GIFs, or video links directly)"
+                    className="min-h-[400px] w-full resize-y bg-transparent font-sans text-[15px] leading-[1.75] text-paper outline-none placeholder:text-muted/50 sm:min-h-[480px] sm:text-base"
+                    aria-invalid={hasFieldError("content") || undefined}
+                  />
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5 font-mono text-[11px] text-muted">
+                    <span>{wordCount} words{estMinutes ? ` · ${estMinutes}m` : ""}</span>
+                    <div className="flex items-center gap-3">
+                      <span className={mentionHandles.length > MAX_ARTICLE_MENTIONS ? "font-semibold text-[#e07a68]" : ""}>
+                        @{mentionHandles.length}/{MAX_ARTICLE_MENTIONS}
+                      </span>
+                      <span>{content.length}/40000</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="min-h-[420px] p-5 sm:p-8">
+                  <input type="hidden" name="content" value={content} />
+                  {content.trim() ? (
+                    <TiptapRenderer contentJson={contentJson} fallbackMarkdown={content} />
+                  ) : (
+                    <p className="text-sm text-muted">Nothing to preview yet.</p>
+                  )}
+                </div>
+              )}
+            </div>
+            {guidedIssue?.field === "content" ? (
+              <p className="-mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#f0c5ba]">
+                <AlertCircle className="size-3.5 shrink-0 text-[#e07a68]" aria-hidden />
+                {guidedIssue.message}
+              </p>
+            ) : (
+              <FieldError errors={state.errors} name="content" id="article-content-error" />
+            )}
+
+            <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
+          </div>
+
+          {/* Mobile Drawer Backdrop */}
+          {inspectorOpen ? (
+            <button
+              type="button"
+              aria-label="Close settings"
+              onClick={() => setInspectorOpen(false)}
+              className="fixed inset-0 z-40 bg-black/65 backdrop-blur-xs lg:hidden"
+            />
+          ) : null}
+
+          {/* RIGHT: Sticky Inspector Sidebar (Desktop) / Slide-up Drawer (Mobile) */}
+          <aside
+            id="article-inspector-panel"
+            aria-label="Article settings"
+            className={`${
+              inspectorOpen
+                ? "fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-line bg-[#0e110f] p-5 shadow-2xl"
+                : "hidden"
+            } space-y-5 lg:sticky lg:top-[76px] lg:block lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-line/75 lg:bg-forest/25 lg:p-4 lg:shadow-none`}
+          >
+            <div className="flex items-center justify-between border-b border-line/70 pb-3 lg:pb-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-paper/90">
+                <SlidersHorizontal className="size-3.5 text-lime" aria-hidden />
+                Post settings
+              </span>
+              <button
+                type="button"
+                onClick={() => setInspectorOpen(false)}
+                aria-label="Close settings"
+                className="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-card hover:text-paper lg:hidden"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2">
+            {/* Publish Schedule */}
+            <section id="article-scheduled-section" className="scroll-mt-24 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="article-scheduled-at" className="inline-flex items-center gap-1.5 text-xs font-medium text-paper">
+                  <CalendarClock className="size-3.5 text-lime" aria-hidden />
+                  Publish time (IST)
+                </label>
+                {!isLive ? (
+                  <button
+                    type="button"
+                    onClick={setTomorrowMorning}
+                    className="text-[11px] font-medium text-lime hover:underline"
+                  >
+                    Tomorrow 7 AM
+                  </button>
+                ) : null}
+              </div>
+              <input
+                id="article-scheduled-at"
+                type="datetime-local"
+                value={scheduledAt}
+                disabled={isLive}
+                onChange={(e) => {
+                  setScheduledAt(e.target.value);
+                  markDirty("scheduledFor");
+                }}
+                aria-invalid={hasFieldError("scheduledFor") || undefined}
+                className={`field min-h-9 text-xs disabled:opacity-50 ${
+                  hasFieldError("scheduledFor") ? "border-[#e07a68]" : ""
+                }`}
+              />
+              {scheduledLabel && !isLive ? (
+                <p className="text-[11px] text-lime">{scheduledLabel}</p>
+              ) : isLive ? (
+                <p className="text-[11px] text-muted">Live — updates apply immediately.</p>
+              ) : null}
+              {guidedIssue?.field === "scheduledFor" ? (
+                <p className="inline-flex items-center gap-1.5 text-xs text-[#f0c5ba]">
+                  <AlertCircle className="size-3.5 shrink-0 text-[#e07a68]" aria-hidden />
+                  {guidedIssue.message}
+                </p>
+              ) : (
+                <FieldError errors={state.errors} name="scheduledFor" id="article-scheduled-error" />
+              )}
+            </section>
+
+            {/* Organization: Subject, Tags, Series, Summary */}
+            <section className="space-y-3 border-t border-line/60 pt-4">
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-paper">
+                <Layers className="size-3.5 text-lime" aria-hidden />
+                Details
+              </p>
+
               <div>
-                <label htmlFor="article-subject" className="field-label mb-2 block">
-                  Subject (optional)
+                <label htmlFor="article-subject" className="mb-1 block text-[11px] text-muted">
+                  Subject
                 </label>
                 <select
                   id="article-subject"
@@ -1707,9 +1639,9 @@ export function ArticleEditor({
                     setSubjectId(e.target.value);
                     setDirty(true);
                   }}
-                  className="field text-sm"
+                  className="field min-h-9 text-xs"
                 >
-                  <option value="">General study / All subjects</option>
+                  <option value="">General study</option>
                   {subjects.map((subject) => (
                     <option key={subject.id} value={subject.id}>
                       Sem {subject.semester} · {subject.code} · {subject.name}
@@ -1720,15 +1652,11 @@ export function ArticleEditor({
               </div>
 
               <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <label htmlFor="article-tags" className="field-label">
-                    Hashtags (comma separated · max {MAX_ARTICLE_TAGS})
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="article-tags" className="text-[11px] text-muted">
+                    Hashtags
                   </label>
-                  <span
-                    className={`font-mono text-xs ${
-                      tagCount > MAX_ARTICLE_TAGS ? "font-semibold text-[#e07a68]" : "text-muted"
-                    }`}
-                  >
+                  <span className={`font-mono text-[10px] ${tagCount > MAX_ARTICLE_TAGS ? "text-[#e07a68]" : "text-muted"}`}>
                     {tagCount}/{MAX_ARTICLE_TAGS}
                   </span>
                 </div>
@@ -1743,151 +1671,197 @@ export function ArticleEditor({
                     markDirty("tags");
                   }}
                   placeholder="dbms, sql, exam-prep"
-                  className="field text-sm"
+                  className="field min-h-9 text-xs"
                   aria-invalid={hasFieldError("tags") || undefined}
                 />
                 {guidedIssue?.field === "tags" ? (
-                  <p className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
-                    <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
-                    {guidedIssue.message}
-                  </p>
+                  <p className="mt-1 text-xs text-[#f0c5ba]">{guidedIssue.message}</p>
                 ) : (
                   <FieldError errors={state.errors} name="tags" id="article-tags-error" />
                 )}
               </div>
-            </div>
 
-            <div>
-              <label htmlFor="article-summary" className="field-label mb-2 block">
-                Short description (optional — auto-filled if blank)
-              </label>
-              <input
-                id="article-summary"
-                name="summary"
-                type="text"
-                maxLength={300}
-                value={summary}
-                onChange={(e) => {
-                  setSummary(e.target.value);
-                  setDirty(true);
-                }}
-                placeholder="Step-by-step explanation with diagrams and solved university questions."
-                className="field text-sm"
-              />
-              <FieldError errors={state.errors} name="summary" id="article-summary-error" />
-            </div>
+              <div className="space-y-2">
+                <div className="grid grid-cols-[1fr_72px] gap-2">
+                  <div>
+                    <label htmlFor="article-series-title" className="mb-1 block text-[11px] text-muted">
+                      Series
+                    </label>
+                    <input
+                      id="article-series-title"
+                      name="seriesTitle"
+                      type="text"
+                      maxLength={80}
+                      value={seriesTitle}
+                      onChange={(e) => {
+                        setSeriesTitle(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder="Optional series"
+                      className="field min-h-9 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="article-series-order" className="mb-1 block text-[11px] text-muted">
+                      Part
+                    </label>
+                    <input
+                      id="article-series-order"
+                      name="seriesOrder"
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={seriesOrder}
+                      onChange={(e) => {
+                        setSeriesOrder(e.target.value);
+                        setDirty(true);
+                      }}
+                      placeholder="1"
+                      className="field min-h-9 text-xs"
+                    />
+                  </div>
+                </div>
+                <FieldError errors={state.errors} name="seriesTitle" id="article-series-title-error" />
+                <FieldError errors={state.errors} name="seriesOrder" id="article-series-order-error" />
 
-            <div>
-              <label htmlFor="article-seo-title" className="field-label mb-1.5 block">
-                SEO title (optional)
-              </label>
-              <input
-                id="article-seo-title"
-                name="seoTitle"
-                type="text"
-                maxLength={120}
-                value={seoTitle}
-                onChange={(e) => {
-                  setSeoTitle(e.target.value);
-                  setDirty(true);
-                }}
-                placeholder="Leave blank to use article title"
-                className="field text-sm"
-              />
-              <FieldError errors={state.errors} name="seoTitle" id="article-seo-title-error" />
-            </div>
-
-            <div>
-              <label htmlFor="article-meta-desc" className="field-label mb-1.5 block">
-                Meta description (optional)
-              </label>
-              <textarea
-                id="article-meta-desc"
-                name="metaDescription"
-                rows={2}
-                maxLength={240}
-                value={metaDescription}
-                onChange={(e) => {
-                  setMetaDescription(e.target.value);
-                  setDirty(true);
-                }}
-                placeholder="Leave blank to use your article summary"
-                className="field resize-y text-sm"
-              />
-              <FieldError
-                errors={state.errors}
-                name="metaDescription"
-                id="article-meta-desc-error"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="article-canonical" className="field-label mb-1.5 block">
-                Canonical URL (optional — if originally published elsewhere)
-              </label>
-              <input
-                id="article-canonical"
-                name="canonicalUrl"
-                type="text"
-                maxLength={2000}
-                value={canonicalUrl}
-                onChange={(e) => {
-                  setCanonicalUrl(e.target.value);
-                  setDirty(true);
-                }}
-                placeholder="https://yourblog.com/original-post"
-                className="field text-sm"
-              />
-              <FieldError
-                errors={state.errors}
-                name="canonicalUrl"
-                id="article-canonical-error"
-              />
-            </div>
-          </div>
-        </details>
-
-        <details
-          ref={advancedDetailsRef}
-          className="rounded-lg border border-line bg-forest/40 p-4"
-        >
-          <summary className="cursor-pointer select-none text-sm font-medium text-paper">
-            Advanced settings (reading skin &amp; publish time)
-          </summary>
-          <div className="mt-4 grid gap-6 border-t border-line pt-4 md:grid-cols-2">
-            <div className="space-y-3">
-              <div>
-                <p className="eyebrow text-lime">Reading skin</p>
-                <p className="mt-1 text-xs text-muted">
-                  Auto takes the cover&rsquo;s dominant colour, the same trick YouTube uses for the
-                  description panel. Pick a preset or enter a hex only when you want to override it.
-                </p>
+                {existingSeries.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {existingSeries.map((s) => {
+                      const active = seriesTitle.trim().toLowerCase() === s.seriesTitle.toLowerCase();
+                      return (
+                        <button
+                          key={s.seriesSlug}
+                          type="button"
+                          onClick={() => {
+                            setSeriesTitle(s.seriesTitle);
+                            setSeriesOrder(String(s.nextOrder));
+                            setDirty(true);
+                          }}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                            active
+                              ? "border-lime/50 bg-lime/10 text-lime"
+                              : "border-line bg-ink/50 text-muted hover:text-paper"
+                          }`}
+                        >
+                          {s.seriesTitle} #{s.nextOrder}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
               </div>
 
-              <div className="flex items-center gap-3 rounded-md border border-line bg-ink px-3 py-2">
+              <div>
+                <label htmlFor="article-summary" className="mb-1 block text-[11px] text-muted">
+                  Summary
+                </label>
+                <textarea
+                  id="article-summary"
+                  name="summary"
+                  rows={2}
+                  maxLength={300}
+                  value={summary}
+                  onChange={(e) => {
+                    setSummary(e.target.value);
+                    setDirty(true);
+                  }}
+                  placeholder="Auto-filled if left blank"
+                  className="field resize-y text-xs"
+                />
+                <FieldError errors={state.errors} name="summary" id="article-summary-error" />
+              </div>
+            </section>
+
+            {/* Collaborators */}
+            <section id="article-collaborators-section" className="scroll-mt-24 space-y-2.5 border-t border-line/60 pt-4">
+              <div className="flex items-center justify-between">
+                <label htmlFor="article-collaborators" className="inline-flex items-center gap-1.5 text-xs font-medium text-paper">
+                  <Users className="size-3.5 text-lime" aria-hidden />
+                  Co-authors
+                </label>
+                <span className={`font-mono text-[10px] ${selectedCollabs.length > MAX_ARTICLE_COAUTHORS ? "text-[#e07a68]" : "text-muted"}`}>
+                  {selectedCollabs.length}/{MAX_ARTICLE_COAUTHORS}
+                </span>
+              </div>
+              <input
+                id="article-collaborators"
+                name="collaborators"
+                type="text"
+                maxLength={240}
+                value={collaborators}
+                onChange={(e) => {
+                  setCollaborators(e.target.value);
+                  markDirty("collaborators");
+                }}
+                placeholder="@username, @username"
+                className="field min-h-9 text-xs"
+                aria-invalid={hasFieldError("collaborators") || undefined}
+              />
+              {collaboratorCandidates.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {collaboratorCandidates.slice(0, 12).map((candidate) => {
+                    const lower = candidate.username.toLowerCase();
+                    const picked = selectedCollabs.includes(lower);
+                    const disabledAdd = !picked && selectedCollabs.length >= MAX_ARTICLE_COAUTHORS;
+                    const avatar = candidate.avatarUrl
+                      ? optimizeImageUrl(candidate.avatarUrl, { width: 48, height: 48, face: true })
+                      : null;
+                    return (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        disabled={disabledAdd}
+                        onClick={() => toggleCollaboratorHandle(candidate.username)}
+                        className={`inline-flex items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 text-[11px] transition-colors disabled:opacity-40 ${
+                          picked
+                            ? "border-lime/60 bg-lime/12 text-lime"
+                            : "border-line bg-ink/50 text-paper/80 hover:border-paper/30"
+                        }`}
+                      >
+                        {avatar ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={avatar} alt="" className="size-4 rounded-full object-cover" />
+                        ) : (
+                          <span className="flex size-4 items-center justify-center rounded-full bg-card font-mono text-[8px] text-lime">
+                            {initials(candidate.name)}
+                          </span>
+                        )}
+                        <span>@{candidate.username}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {guidedIssue?.field === "collaborators" ? (
+                <p className="text-xs text-[#f0c5ba]">{guidedIssue.message}</p>
+              ) : (
+                <FieldError errors={state.errors} name="collaborators" id="article-collaborators-error" />
+              )}
+            </section>
+
+            {/* Reading Skin */}
+            <section className="space-y-3 border-t border-line/60 pt-4">
+              <div className="flex items-center justify-between">
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-paper">
+                  <Palette className="size-3.5 text-lime" aria-hidden />
+                  Reading skin
+                </p>
                 <span
-                  aria-hidden
-                  className="size-8 shrink-0 rounded-full border border-line"
+                  aria-label={coverColor ? `Cover colour ${coverColor}` : "No cover colour"}
+                  title={
+                    coverColorState === "reading"
+                      ? "Reading cover colour…"
+                      : coverColorState === "blocked"
+                        ? "Host blocks colour reading"
+                        : coverColor || "Auto"
+                  }
+                  className="size-4 rounded-full border border-line"
                   style={{ backgroundColor: coverColor || "#2a2f28" }}
                 />
-                <div className="min-w-0">
-                  <p className="text-xs text-paper">
-                    {coverColor ? `Cover colour ${coverColor}` : "Cover colour not read yet"}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-muted">
-                    {coverColorState === "reading"
-                      ? "Reading the image…"
-                      : coverColorState === "blocked"
-                        ? "This host blocks colour reading. Auto falls back to the URL skin; presets and hex still work."
-                        : coverColor
-                          ? "Background and links are derived from this colour."
-                          : "Add a cover image or GIF and the page will match it."}
-                  </p>
-                </div>
               </div>
 
               <div>
-                <label htmlFor="article-theme" className="field-label mb-1.5 block">
+                <label htmlFor="article-theme" className="mb-1 block text-[11px] text-muted">
                   Background
                 </label>
                 <select
@@ -1901,7 +1875,7 @@ export function ArticleEditor({
                     }
                     setDirty(true);
                   }}
-                  className="field text-sm"
+                  className="field min-h-9 text-xs"
                 >
                   {ARTICLE_THEME_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -1919,7 +1893,7 @@ export function ArticleEditor({
                         setThemeHex(e.target.value);
                         setDirty(true);
                       }}
-                      className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
+                      className="h-8 w-10 shrink-0 cursor-pointer rounded border border-line bg-ink p-0.5"
                     />
                     <input
                       id="article-theme-hex"
@@ -1933,7 +1907,7 @@ export function ArticleEditor({
                         if (normalised) setThemeHex(normalised);
                       }}
                       placeholder="#101512"
-                      className="field text-sm font-mono"
+                      className="field min-h-8 font-mono text-xs"
                     />
                   </div>
                 ) : null}
@@ -1941,8 +1915,8 @@ export function ArticleEditor({
               </div>
 
               <fieldset>
-                <legend className="field-label">Link colour</legend>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <legend className="mb-1.5 text-[11px] text-muted">Accent</legend>
+                <div className="flex flex-wrap gap-1.5">
                   {ARTICLE_ACCENT_OPTIONS.map((option) => {
                     const swatch =
                       option.value === "auto"
@@ -1962,17 +1936,15 @@ export function ArticleEditor({
                           }
                           setDirty(true);
                         }}
-                        className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs transition-colors ${
+                        className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] transition-colors ${
                           accent === option.value
                             ? "border-lime/50 bg-lime/10 text-paper"
-                            : "border-line bg-ink text-muted hover:text-paper"
+                            : "border-line bg-ink/50 text-muted hover:text-paper"
                         }`}
                       >
                         <span
                           aria-hidden
-                          className={`size-3 rounded-full border border-line ${
-                            option.value === "custom" ? "ring-1 ring-lime/50" : ""
-                          }`}
+                          className="size-2.5 rounded-full border border-line"
                           style={{ backgroundColor: swatch }}
                         />
                         {option.label}
@@ -1990,7 +1962,7 @@ export function ArticleEditor({
                         setAccentHex(e.target.value);
                         setDirty(true);
                       }}
-                      className="h-9 w-11 shrink-0 cursor-pointer rounded border border-line bg-ink p-1"
+                      className="h-8 w-10 shrink-0 cursor-pointer rounded border border-line bg-ink p-0.5"
                     />
                     <input
                       id="article-accent-hex"
@@ -2004,7 +1976,7 @@ export function ArticleEditor({
                         if (normalised) setAccentHex(normalised);
                       }}
                       placeholder="#c8f169"
-                      className="field text-sm font-mono"
+                      className="field min-h-8 font-mono text-xs"
                     />
                   </div>
                 ) : null}
@@ -2012,178 +1984,102 @@ export function ArticleEditor({
               </fieldset>
 
               <div
-                className="rounded-md border border-line px-3 py-2.5"
-                style={{ backgroundColor: skinPreview.background }}
+                className="rounded-lg border border-line/70 px-3 py-2 text-[11px]"
+                style={{ backgroundColor: skinPreview.background, color: "#e6e8e1" }}
               >
-                <p className="text-xs" style={{ color: "#e6e8e1" }}>
-                  Page preview.{" "}
-                  <span style={{ color: skinPreview.accentColor }}>This is how a link looks.</span>
-                </p>
+                Preview · <span style={{ color: skinPreview.accentColor }}>Accent link</span>
               </div>
+            </section>
 
-              <input type="hidden" name="theme" value={theme} />
-              <input type="hidden" name="accent" value={accent} />
-              <input type="hidden" name="coverColor" value={coverColor} />
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <p className="eyebrow text-lime">Publish time</p>
-                <p className="mt-1 text-xs text-muted">
-                  {isLive
-                    ? "This article is live. Scheduled publishing is for drafts and submissions, so an update publishes immediately."
-                    : needsFirstApproval
-                      ? "Your first article needs admin approval. We keep your requested slot: if approval arrives before it, the article goes live at that time; if approval comes later, it publishes immediately."
-                      : "Pick a time in IST. The scheduler checks every five minutes, so the post can go live up to five minutes after the minute you choose."}
-                </p>
-              </div>
-
-              <div
-                id="article-scheduled-section"
-                className={`scroll-mt-24 rounded-md p-2.5 transition-colors ${
-                  hasFieldError("scheduledFor")
-                    ? "border border-[#e07a68] bg-[#2a1714]/45 ring-2 ring-[#e07a68]/25"
-                    : ""
-                }`}
-              >
-                <label htmlFor="article-scheduled-at" className="field-label mb-1.5 block">
-                  Go live at (IST)
-                </label>
-                <input
-                  id="article-scheduled-at"
-                  type="datetime-local"
-                  value={scheduledAt}
-                  disabled={isLive}
-                  onChange={(e) => {
-                    setScheduledAt(e.target.value);
-                    markDirty("scheduledFor");
-                  }}
-                  aria-invalid={hasFieldError("scheduledFor") || undefined}
-                  className="field text-sm disabled:opacity-50"
-                />
-                {guidedIssue?.field === "scheduledFor" ? (
-                  <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-[#f0c5ba]">
-                    <AlertCircle className="size-4 shrink-0 text-[#e07a68]" aria-hidden />
-                    {guidedIssue.message}
-                  </p>
-                ) : (
-                  <FieldError
-                    errors={state.errors}
-                    name="scheduledFor"
-                    id="article-scheduled-error"
+            {/* SEO */}
+            <details className="border-t border-line/60 pt-4" open={Boolean(seoTitle || metaDescription || canonicalUrl)}>
+              <summary className="cursor-pointer select-none text-xs font-medium text-paper">
+                SEO &amp; canonical
+              </summary>
+              <div className="mt-3 space-y-2.5">
+                <div>
+                  <label htmlFor="article-seo-title" className="mb-1 block text-[11px] text-muted">
+                    SEO title
+                  </label>
+                  <input
+                    id="article-seo-title"
+                    name="seoTitle"
+                    type="text"
+                    maxLength={120}
+                    value={seoTitle}
+                    onChange={(e) => {
+                      setSeoTitle(e.target.value);
+                      setDirty(true);
+                    }}
+                    placeholder="Defaults to article title"
+                    className="field min-h-9 text-xs"
                   />
-                )}
+                  <FieldError errors={state.errors} name="seoTitle" id="article-seo-title-error" />
+                </div>
+                <div>
+                  <label htmlFor="article-meta-desc" className="mb-1 block text-[11px] text-muted">
+                    Meta description
+                  </label>
+                  <textarea
+                    id="article-meta-desc"
+                    name="metaDescription"
+                    rows={2}
+                    maxLength={240}
+                    value={metaDescription}
+                    onChange={(e) => {
+                      setMetaDescription(e.target.value);
+                      setDirty(true);
+                    }}
+                    placeholder="Defaults to summary"
+                    className="field resize-y text-xs"
+                  />
+                  <FieldError errors={state.errors} name="metaDescription" id="article-meta-desc-error" />
+                </div>
+                <div>
+                  <label htmlFor="article-canonical" className="mb-1 block text-[11px] text-muted">
+                    Canonical URL
+                  </label>
+                  <input
+                    id="article-canonical"
+                    name="canonicalUrl"
+                    type="text"
+                    maxLength={2000}
+                    value={canonicalUrl}
+                    onChange={(e) => {
+                      setCanonicalUrl(e.target.value);
+                      setDirty(true);
+                    }}
+                    placeholder="https://…"
+                    className="field min-h-9 text-xs"
+                  />
+                  <FieldError errors={state.errors} name="canonicalUrl" id="article-canonical-error" />
+                </div>
               </div>
+            </details>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isLive}
-                  onClick={setTomorrowMorning}
-                >
-                  Tomorrow, 7 AM IST
-                </Button>
-                <span className="label text-muted">
-                  {scheduledLabel ?? "No time picked"}
-                </span>
-              </div>
-
-              <input type="hidden" name="scheduledFor" value={isLive ? "" : scheduledIso} />
-            </div>
-          </div>
-        </details>
-
-        <TurnstileField siteKey={siteKey} resetKey={turnstileResetKey} />
-
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
-          <div className="space-y-1.5">
-            <p className="text-sm text-muted">
-              {needsFirstApproval
-                ? "New author safeguard: your first submission goes live after quick admin review."
-                : "Published articles appear under your public /u/ profile and in the library index."}
-            </p>
-            <div className="flex items-center gap-2">
-              <DraftStatusPill
-                phase={pending && activeIntent === "draft" ? "saving" : draftPhase}
-                timeLabel={draftTimeLabel}
-                needsMoreText={dirty && (title.trim().length < 4 || content.trim().length < 20)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              type="submit"
-              name="intent"
-              value="draft"
-              variant="outline"
-              disabled={pending || uploadingBody || uploadingCover}
-            >
-              {pending && activeIntent === "draft" ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  Saving draft…
-                </>
-              ) : (
-                "Save draft"
-              )}
-            </Button>
-            {!isLive ? (
-              <Button
-                type="submit"
-                name="intent"
-                value="schedule"
-                variant="outline"
-                disabled={pending || uploadingBody || uploadingCover}
-                title={
-                  !coverUrl.trim()
-                    ? "Add a cover image or GIF first"
-                    : scheduledIso
-                      ? `Publish at ${scheduledLabel ?? "the chosen time"}`
-                      : "Pick a date and time first"
-                }
-                onClick={() => {
-                  primePostAudio();
-                }}
+            <div className="border-t border-line/60 pt-4 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setInspectorOpen(false)}
+                className="w-full rounded-lg border border-line bg-card py-2 text-xs font-medium text-paper"
               >
-                {initial?.status === "scheduled"
-                  ? "Update schedule"
-                  : needsFirstApproval
-                    ? "Request schedule"
-                    : "Schedule article"}
-              </Button>
-            ) : null}
-            <Button
-              type="submit"
-              name="intent"
-              value="publish"
-              variant="primary"
-              disabled={pending || uploadingBody || uploadingCover}
-              title={!coverUrl.trim() ? "Add a cover image or GIF first" : undefined}
-              onClick={() => {
-                primePostAudio();
-              }}
-            >
-              {publishLabel}
-            </Button>
-            {scheduleNeeds.length > 0 ? (
-              <p className="basis-full text-xs text-muted">
-                Schedule needs {scheduleNeeds.join(" and ")}. Click Schedule and we&apos;ll highlight it directly.
-              </p>
-            ) : null}
-          </div>
+                Done
+              </button>
+            </div>
+          </aside>
         </div>
       </form>
 
       {articleId ? (
-        <form action={deleteUserArticle} className="flex justify-end border-t border-line pt-4">
-          <input type="hidden" name="id" value={articleId} />
-          <Button type="submit" variant="danger" size="sm">
-            <Trash2 className="size-3.5" aria-hidden />
-            Delete article
-          </Button>
-        </form>
+        <div className="mx-auto mt-8 flex max-w-[1380px] justify-end px-4 sm:px-6 lg:px-8">
+          <form action={deleteUserArticle}>
+            <input type="hidden" name="id" value={articleId} />
+            <Button type="submit" variant="danger" size="sm">
+              <Trash2 className="size-3.5" aria-hidden />
+              Delete article
+            </Button>
+          </form>
+        </div>
       ) : null}
 
       <ArticleMediaPicker

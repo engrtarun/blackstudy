@@ -4,7 +4,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { creatorMcpAudit, diaryAiSharing, diaryBookSettings, diaryEntries, sharedDiaryBooks, sharedDiaryEntries, users } from "@/db/schema";
+import { creatorMcpAudit, diaryAiSharing, diaryBookSettings, diaryEntries, sharedDiaryBooks, sharedDiaryEntries, sharedDiaryMembers, users } from "@/db/schema";
 import { parseDiaryMediaLinks } from "@/lib/diary-media";
 import { normalizeDiaryVisibility } from "@/lib/diary-visibility";
 import { getCurrentUser } from "@/lib/auth";
@@ -344,36 +344,251 @@ export async function inviteToSharedDiary(formData: FormData) {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/diary");
   if (!user.hasPassword) redirect("/start?next=/diary");
-  if (!user.verifiedBadge && !user.yellowBadge) redirect("/diary?share=badge");
+  await requireDiaryUnlocked(user.id, "/diary");
 
+  // Only Blue-verified accounts may create Collaborative or 1-on-1 Partner diaries.
+  if (!user.verifiedBadge) redirect("/diary?share=blueOnly");
+
+  const bookType = String(formData.get("bookType") ?? "partner") === "collab" ? "collab" : "partner";
   const username = String(formData.get("username") ?? "").trim().replace(/^@/, "").toLowerCase();
-  const title = String(formData.get("title") ?? "Our Diary").trim().slice(0, 80) || "Our Diary";
+  const title =
+    String(formData.get("title") ?? (bookType === "collab" ? "Collab Diary" : "Our Diary"))
+      .trim()
+      .slice(0, 80) || (bookType === "collab" ? "Collab Diary" : "Our Diary");
   if (!/^[a-z0-9_-]{3,30}$/.test(username)) redirect("/diary?share=user");
+
   const db = await getDb();
-  const [invitee] = await db.select({ id: users.id }).from(users).where(eq(users.username, username)).limit(1);
+  const [invitee] = await db
+    .select({
+      id: users.id,
+      verifiedBadge: users.verifiedBadge,
+      yellowBadge: users.yellowBadge,
+    })
+    .from(users)
+    .where(eq(users.username, username))
+    .limit(1);
   if (!invitee || invitee.id === user.id) redirect("/diary?share=user");
-  const [existing] = await db.select({ id: sharedDiaryBooks.id }).from(sharedDiaryBooks).where(and(
-    eq(sharedDiaryBooks.ownerUserId, user.id), eq(sharedDiaryBooks.invitedUserId, invitee.id),
-    or(eq(sharedDiaryBooks.status, "pending"), eq(sharedDiaryBooks.status, "accepted"))!,
-  )).limit(1);
-  if (existing) redirect("/diary?share=exists");
+
+  // Collaborative diaries only allow Blue or Yellow verified collaborators.
+  if (bookType === "collab" && !invitee.verifiedBadge && !invitee.yellowBadge) {
+    redirect("/diary?share=collabBadge");
+  }
+
   const now = new Date().toISOString();
-  await db.insert(sharedDiaryBooks).values({ id: crypto.randomUUID(), ownerUserId: user.id, invitedUserId: invitee.id, title, status: "pending", createdAt: now, updatedAt: now });
+  const bookId = crypto.randomUUID();
+  await db.batch([
+    db.insert(sharedDiaryBooks).values({
+      id: bookId,
+      ownerUserId: user.id,
+      invitedUserId: invitee.id,
+      title,
+      bookType,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    }),
+    db.insert(sharedDiaryMembers).values({
+      id: crypto.randomUUID(),
+      bookId,
+      userId: invitee.id,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    }),
+  ]);
   revalidatePath("/diary");
   redirect("/diary?share=sent");
+}
+
+export async function addSharedDiaryMember(formData: FormData) {
+  if (!(await assertSameOrigin())) redirect("/diary?share=origin");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/diary");
+  if (!user.hasPassword) redirect("/start?next=/diary");
+  if (!user.verifiedBadge) redirect("/diary?share=blueOnly");
+
+  const bookId = String(formData.get("bookId") ?? "").trim();
+  const username = String(formData.get("username") ?? "").trim().replace(/^@/, "").toLowerCase();
+  if (!bookId || !/^[a-z0-9_-]{3,30}$/.test(username)) {
+    redirect(bookId ? `/diary/shared/${bookId}?memberError=user` : "/diary?share=user");
+  }
+  await requireDiaryUnlocked(user.id, `/diary/shared/${bookId}`);
+
+  const db = await getDb();
+  const [book] = await db
+    .select({
+      id: sharedDiaryBooks.id,
+      ownerUserId: sharedDiaryBooks.ownerUserId,
+      bookType: sharedDiaryBooks.bookType,
+    })
+    .from(sharedDiaryBooks)
+    .where(and(eq(sharedDiaryBooks.id, bookId), eq(sharedDiaryBooks.ownerUserId, user.id)))
+    .limit(1);
+  if (!book) redirect("/diary?share=unavailable");
+
+  const [invitee] = await db
+    .select({
+      id: users.id,
+      verifiedBadge: users.verifiedBadge,
+      yellowBadge: users.yellowBadge,
+    })
+    .from(users)
+    .where(eq(users.username, username))
+    .limit(1);
+  if (!invitee || invitee.id === user.id) redirect(`/diary/shared/${bookId}?memberError=user`);
+
+  if (book.bookType === "collab" && !invitee.verifiedBadge && !invitee.yellowBadge) {
+    redirect(`/diary/shared/${bookId}?memberError=collabBadge`);
+  }
+
+  const activeMembers = await db
+    .select({ id: sharedDiaryMembers.id, userId: sharedDiaryMembers.userId })
+    .from(sharedDiaryMembers)
+    .where(
+      and(
+        eq(sharedDiaryMembers.bookId, bookId),
+        or(
+          eq(sharedDiaryMembers.status, "pending"),
+          eq(sharedDiaryMembers.status, "accepted"),
+        )!,
+      ),
+    );
+
+  if (activeMembers.some((m) => m.userId === invitee.id)) {
+    redirect(`/diary/shared/${bookId}?memberError=exists`);
+  }
+  if (book.bookType === "partner" && activeMembers.length >= 1) {
+    redirect(`/diary/shared/${bookId}?memberError=partnerFull`);
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .insert(sharedDiaryMembers)
+    .values({
+      id: crypto.randomUUID(),
+      bookId,
+      userId: invitee.id,
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [sharedDiaryMembers.bookId, sharedDiaryMembers.userId],
+      set: { status: "pending", acceptedAt: null, updatedAt: now },
+    });
+
+  revalidatePath("/diary");
+  revalidatePath(`/diary/shared/${bookId}`);
+  redirect(`/diary/shared/${bookId}?memberSaved=1`);
+}
+
+export async function removeSharedDiaryMember(formData: FormData) {
+  if (!(await assertSameOrigin())) redirect("/diary?share=origin");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/diary");
+  const bookId = String(formData.get("bookId") ?? "").trim();
+  const memberUserId = String(formData.get("memberUserId") ?? "").trim();
+  if (!bookId || !memberUserId) redirect("/diary");
+  await requireDiaryUnlocked(user.id, `/diary/shared/${bookId}`);
+
+  const db = await getDb();
+  const [book] = await db
+    .select({ id: sharedDiaryBooks.id })
+    .from(sharedDiaryBooks)
+    .where(and(eq(sharedDiaryBooks.id, bookId), eq(sharedDiaryBooks.ownerUserId, user.id)))
+    .limit(1);
+  if (!book) redirect("/diary?share=unavailable");
+
+  const now = new Date().toISOString();
+  await db
+    .update(sharedDiaryMembers)
+    .set({ status: "revoked", updatedAt: now })
+    .where(and(eq(sharedDiaryMembers.bookId, bookId), eq(sharedDiaryMembers.userId, memberUserId)));
+
+  revalidatePath("/diary");
+  revalidatePath(`/diary/shared/${bookId}`);
+  redirect(`/diary/shared/${bookId}?memberRemoved=1`);
+}
+
+export async function updateSharedDiaryBook(formData: FormData) {
+  if (!(await assertSameOrigin())) redirect("/diary?share=origin");
+  const user = await getCurrentUser();
+  if (!user) redirect("/login?next=/diary");
+  if (!user.verifiedBadge) redirect("/diary?share=blueOnly");
+
+  const bookId = String(formData.get("bookId") ?? "").trim();
+  if (!bookId) redirect("/diary");
+  await requireDiaryUnlocked(user.id, `/diary/shared/${bookId}`);
+
+  const db = await getDb();
+  const [book] = await db
+    .select({ id: sharedDiaryBooks.id })
+    .from(sharedDiaryBooks)
+    .where(and(eq(sharedDiaryBooks.id, bookId), eq(sharedDiaryBooks.ownerUserId, user.id)))
+    .limit(1);
+  if (!book) redirect("/diary?share=unavailable");
+
+  const title = String(formData.get("bookTitle") ?? "Our Diary").trim().slice(0, 80) || "Our Diary";
+  const file = formData.get("cover");
+  let coverMimeType: string | null = null;
+  let coverDataBase64: string | null = null;
+  if (file instanceof File && file.size > 0) {
+    if (file.size > MAX_DIARY_COVER_BYTES) redirect(`/diary/shared/${bookId}?coverError=size`);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    coverMimeType = detectImageMime(bytes);
+    if (!coverMimeType) redirect(`/diary/shared/${bookId}?coverError=type`);
+    coverDataBase64 = bytesToBase64(bytes);
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .update(sharedDiaryBooks)
+    .set({
+      title,
+      updatedAt: now,
+      ...(formData.get("removeCover") === "1" ? { coverMimeType: null, coverDataBase64: null } : {}),
+      ...(coverDataBase64 ? { coverMimeType, coverDataBase64 } : {}),
+    })
+    .where(and(eq(sharedDiaryBooks.id, bookId), eq(sharedDiaryBooks.ownerUserId, user.id)));
+
+  revalidatePath("/diary");
+  revalidatePath(`/diary/shared/${bookId}`);
+  redirect(`/diary/shared/${bookId}?bookSaved=1`);
 }
 
 export async function respondToSharedDiaryInvite(formData: FormData) {
   if (!(await assertSameOrigin())) redirect("/diary?share=origin");
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/diary");
+  await requireDiaryUnlocked(user.id, "/diary");
+
   const id = String(formData.get("id") ?? "").trim();
   const response = String(formData.get("response") ?? "");
   if (!id || !["accept", "decline"].includes(response)) redirect("/diary");
+
   const db = await getDb();
   const now = new Date().toISOString();
-  await db.update(sharedDiaryBooks).set({ status: response === "accept" ? "accepted" : "declined", acceptedAt: response === "accept" ? now : null, updatedAt: now })
-    .where(and(eq(sharedDiaryBooks.id, id), eq(sharedDiaryBooks.invitedUserId, user.id), eq(sharedDiaryBooks.status, "pending")));
+  const nextStatus = response === "accept" ? "accepted" : "declined";
+  await db.batch([
+    db
+      .update(sharedDiaryMembers)
+      .set({ status: nextStatus, acceptedAt: response === "accept" ? now : null, updatedAt: now })
+      .where(
+        and(
+          eq(sharedDiaryMembers.bookId, id),
+          eq(sharedDiaryMembers.userId, user.id),
+          eq(sharedDiaryMembers.status, "pending"),
+        ),
+      ),
+    db
+      .update(sharedDiaryBooks)
+      .set({
+        ...(response === "accept" ? { status: "accepted", acceptedAt: now } : {}),
+        updatedAt: now,
+      })
+      .where(eq(sharedDiaryBooks.id, id)),
+  ]);
+
   revalidatePath("/diary");
   redirect(response === "accept" ? `/diary/shared/${id}` : "/diary?share=declined");
 }
@@ -382,10 +597,27 @@ export async function revokeSharedDiary(formData: FormData) {
   if (!(await assertSameOrigin())) redirect("/diary?share=origin");
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/diary");
+  await requireDiaryUnlocked(user.id, "/diary");
+
   const id = String(formData.get("id") ?? "").trim();
   const db = await getDb();
-  await db.update(sharedDiaryBooks).set({ status: "revoked", updatedAt: new Date().toISOString() })
-    .where(and(eq(sharedDiaryBooks.id, id), eq(sharedDiaryBooks.ownerUserId, user.id), or(eq(sharedDiaryBooks.status, "pending"), eq(sharedDiaryBooks.status, "accepted"))!));
+  const now = new Date().toISOString();
+  await db.batch([
+    db
+      .update(sharedDiaryBooks)
+      .set({ status: "revoked", updatedAt: now })
+      .where(
+        and(
+          eq(sharedDiaryBooks.id, id),
+          eq(sharedDiaryBooks.ownerUserId, user.id),
+          or(eq(sharedDiaryBooks.status, "pending"), eq(sharedDiaryBooks.status, "accepted"))!,
+        ),
+      ),
+    db
+      .update(sharedDiaryMembers)
+      .set({ status: "revoked", updatedAt: now })
+      .where(eq(sharedDiaryMembers.bookId, id)),
+  ]);
   revalidatePath("/diary");
   revalidatePath(`/diary/shared/${id}`);
   redirect("/diary?share=revoked");
@@ -396,6 +628,9 @@ export async function saveSharedDiaryPage(formData: FormData) {
   const user = await getCurrentUser();
   if (!user) redirect("/login?next=/diary");
   const bookId = String(formData.get("bookId") ?? "").trim();
+  if (!bookId) redirect("/diary?share=unavailable");
+  await requireDiaryUnlocked(user.id, `/diary/shared/${bookId}`);
+
   const id = String(formData.get("id") ?? "").trim();
   const title = String(formData.get("title") ?? "").trim().slice(0, 160);
   const body = String(formData.get("body") ?? "").trim();
@@ -403,19 +638,53 @@ export async function saveSharedDiaryPage(formData: FormData) {
   const mood = ["great", "good", "okay", "low", "tough"].includes(moodValue) ? moodValue : null;
   const tags = String(formData.get("tags") ?? "").split(",").map((tag) => tag.trim().slice(0, 32)).filter(Boolean).slice(0, 8);
   const mediaLinks = parseDiaryMediaLinks(String(formData.get("mediaLinks") ?? ""));
-  if (!bookId || !body || body.length > 20_000) redirect(`/diary/shared/${bookId}?error=body`);
+  if (!body || body.length > 20_000) redirect(`/diary/shared/${bookId}?error=body`);
+
   const db = await getDb();
-  const [book] = await db.select({ id: sharedDiaryBooks.id }).from(sharedDiaryBooks).where(and(
-    eq(sharedDiaryBooks.id, bookId), eq(sharedDiaryBooks.status, "accepted"),
-    or(eq(sharedDiaryBooks.ownerUserId, user.id), eq(sharedDiaryBooks.invitedUserId, user.id))!,
-  )).limit(1);
+  const [book] = await db
+    .select({ id: sharedDiaryBooks.id, ownerUserId: sharedDiaryBooks.ownerUserId, status: sharedDiaryBooks.status })
+    .from(sharedDiaryBooks)
+    .where(and(eq(sharedDiaryBooks.id, bookId), eq(sharedDiaryBooks.status, "accepted")))
+    .limit(1);
   if (!book) redirect("/diary?share=unavailable");
+
+  let allowed = book.ownerUserId === user.id;
+  if (!allowed) {
+    const [member] = await db
+      .select({ id: sharedDiaryMembers.id })
+      .from(sharedDiaryMembers)
+      .where(
+        and(
+          eq(sharedDiaryMembers.bookId, bookId),
+          eq(sharedDiaryMembers.userId, user.id),
+          eq(sharedDiaryMembers.status, "accepted"),
+        ),
+      )
+      .limit(1);
+    allowed = Boolean(member);
+  }
+  if (!allowed) redirect("/diary?share=unavailable");
+
   const now = new Date().toISOString();
   if (id) {
-    await db.update(sharedDiaryEntries).set({ title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks), updatedAt: now })
+    await db
+      .update(sharedDiaryEntries)
+      .set({ title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks), updatedAt: now })
       .where(and(eq(sharedDiaryEntries.id, id), eq(sharedDiaryEntries.bookId, bookId), eq(sharedDiaryEntries.authorUserId, user.id)));
   } else {
-    await db.insert(sharedDiaryEntries).values({ id: crypto.randomUUID(), bookId, authorUserId: user.id, title, body, mood, tags: JSON.stringify(tags), mediaLinks: JSON.stringify(mediaLinks), entryDate: now, createdAt: now, updatedAt: now });
+    await db.insert(sharedDiaryEntries).values({
+      id: crypto.randomUUID(),
+      bookId,
+      authorUserId: user.id,
+      title,
+      body,
+      mood,
+      tags: JSON.stringify(tags),
+      mediaLinks: JSON.stringify(mediaLinks),
+      entryDate: now,
+      createdAt: now,
+      updatedAt: now,
+    });
   }
   revalidatePath("/diary");
   revalidatePath(`/diary/shared/${bookId}`);
@@ -428,8 +697,13 @@ export async function deleteSharedDiaryPage(formData: FormData) {
   if (!user) redirect("/login?next=/diary");
   const id = String(formData.get("id") ?? "").trim();
   const bookId = String(formData.get("bookId") ?? "").trim();
+  if (!bookId || !id) redirect("/diary");
+  await requireDiaryUnlocked(user.id, `/diary/shared/${bookId}`);
+
   const db = await getDb();
-  await db.delete(sharedDiaryEntries).where(and(eq(sharedDiaryEntries.id, id), eq(sharedDiaryEntries.bookId, bookId), eq(sharedDiaryEntries.authorUserId, user.id)));
+  await db
+    .delete(sharedDiaryEntries)
+    .where(and(eq(sharedDiaryEntries.id, id), eq(sharedDiaryEntries.bookId, bookId), eq(sharedDiaryEntries.authorUserId, user.id)));
   revalidatePath(`/diary/shared/${bookId}`);
   redirect(`/diary/shared/${bookId}?deleted=1`);
 }

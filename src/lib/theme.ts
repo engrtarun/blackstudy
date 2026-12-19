@@ -13,23 +13,36 @@
 
 export type SiteTheme = "dark" | "light";
 
+export type ThemeOrigin = {
+  x: number;
+  y: number;
+};
+
 export const THEME_STORAGE_KEY = "blackstudy:pc-theme";
 
 const THEME_CHANGE_EVENT = "blackstudy:theme-change";
+
+const INK_DURATION_MS = 720;
+const INK_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+type ViewTransitionLike = {
+  ready: Promise<void>;
+  finished: Promise<void>;
+  skipTransition?: () => void;
+};
+
+type DocumentWithViewTransition = Document & {
+  startViewTransition?: (updateCallback: () => void) => ViewTransitionLike;
+};
 
 let currentTheme: SiteTheme = "dark";
 let initialized = false;
 let transitionTimer: number | null = null;
 let pageFlipTimer: number | null = null;
-
-/**
- * The switch owns the first ~0.5s: it flips its own skin from React state and
- * animates the knob. Repainting the whole page at the same instant costs
- * 150-400ms of style recalc on a long homepage, which froze the GSAP travel
- * and made the switch look like it teleported. The page surface crosses over
- * one beat later, while the lens is settling.
- */
-const PAGE_FLIP_DELAY_MS = 400;
+let inkFrameId: number | null = null;
+let inkToken = 0;
+let activeViewTransition: ViewTransitionLike | null = null;
+let activeRippleEl: HTMLElement | null = null;
 
 export function isSiteTheme(value: unknown): value is SiteTheme {
   return value === "dark" || value === "light";
@@ -58,9 +71,166 @@ export function getServerThemeSnapshot(): SiteTheme {
 }
 
 function cancelPendingFlip() {
-  if (pageFlipTimer === null) return;
-  window.clearTimeout(pageFlipTimer);
-  pageFlipTimer = null;
+  if (pageFlipTimer !== null) {
+    window.clearTimeout(pageFlipTimer);
+    pageFlipTimer = null;
+  }
+  if (inkFrameId !== null) {
+    window.cancelAnimationFrame(inkFrameId);
+    inkFrameId = null;
+  }
+}
+
+function resolveOrigin(origin?: ThemeOrigin): ThemeOrigin {
+  if (
+    origin &&
+    Number.isFinite(origin.x) &&
+    Number.isFinite(origin.y)
+  ) {
+    return origin;
+  }
+  const switchEl = document.querySelector<HTMLElement>(".liquid-switch");
+  if (switchEl) {
+    const lensEl = switchEl.querySelector<HTMLElement>(".liquid-switch__lens");
+    const rect = (lensEl ?? switchEl).getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      };
+    }
+  }
+  return {
+    x: window.innerWidth / 2,
+    y: window.innerHeight / 2,
+  };
+}
+
+function removeActiveRipple() {
+  if (!activeRippleEl) return;
+  activeRippleEl.remove();
+  activeRippleEl = null;
+}
+
+function spawnInkRipple(x: number, y: number, endRadius: number, theme: SiteTheme) {
+  removeActiveRipple();
+  const diameter = endRadius * 2;
+  const ripple = document.createElement("div");
+  ripple.setAttribute("aria-hidden", "true");
+  ripple.className = `theme-ink-ripple theme-ink-ripple--${theme}`;
+  ripple.style.left = `${x}px`;
+  ripple.style.top = `${y}px`;
+  ripple.style.width = `${diameter}px`;
+  ripple.style.height = `${diameter}px`;
+  document.body.appendChild(ripple);
+  activeRippleEl = ripple;
+
+  const anim = ripple.animate(
+    [
+      { transform: "translate(-50%, -50%) scale(0.015)", opacity: 0.72 },
+      { transform: "translate(-50%, -50%) scale(0.55)", opacity: 0.36, offset: 0.55 },
+      { transform: "translate(-50%, -50%) scale(1.04)", opacity: 0 },
+    ],
+    {
+      duration: INK_DURATION_MS + 80,
+      easing: INK_EASING,
+      fill: "forwards",
+    },
+  );
+
+  const cleanup = () => {
+    if (activeRippleEl === ripple) {
+      ripple.remove();
+      activeRippleEl = null;
+    }
+  };
+  anim.finished.then(cleanup).catch(cleanup);
+}
+
+export function applyThemeWithInk(theme: SiteTheme, origin?: ThemeOrigin) {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const doc = document as DocumentWithViewTransition;
+
+  if (reduced) {
+    applyThemeToDocument(theme, { animate: false });
+    return;
+  }
+
+  if (typeof doc.startViewTransition !== "function") {
+    applyThemeToDocument(theme, { animate: true });
+    return;
+  }
+
+  const root = document.documentElement;
+  const { x, y } = resolveOrigin(origin);
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y),
+  );
+
+  if (transitionTimer !== null) {
+    window.clearTimeout(transitionTimer);
+    transitionTimer = null;
+  }
+  root.classList.remove("theme-flipping");
+
+  // Cleanly cancel any in-flight ink transition before starting the new one.
+  if (activeViewTransition?.skipTransition) {
+    try {
+      activeViewTransition.skipTransition();
+    } catch {
+      // Ignore if already finished/aborted.
+    }
+  }
+  removeActiveRipple();
+
+  const token = ++inkToken;
+  root.style.setProperty("--ink-x", `${x}px`);
+  root.style.setProperty("--ink-y", `${y}px`);
+  root.style.setProperty("--ink-r", `${endRadius}px`);
+  root.classList.add("theme-ink-transition");
+
+  const transition = doc.startViewTransition(() => {
+    root.dataset.theme = theme;
+  });
+  activeViewTransition = transition;
+
+  const startClip = `circle(0px at ${x}px ${y}px)`;
+  const endClip = `circle(${endRadius}px at ${x}px ${y}px)`;
+
+  transition.ready
+    .then(() => {
+      if (token !== inkToken) return;
+      root.animate(
+        {
+          clipPath: [startClip, endClip],
+        },
+        {
+          duration: INK_DURATION_MS,
+          easing: INK_EASING,
+          pseudoElement: "::view-transition-new(root)",
+        },
+      );
+      spawnInkRipple(x, y, endRadius, theme);
+    })
+    .catch(() => {
+      // Transition aborted or unsupported pseudo-element; dataset.theme is already updated.
+    });
+
+  transition.finished
+    .catch(() => {
+      // Swallow AbortError from rapid re-clicks.
+    })
+    .finally(() => {
+      if (token !== inkToken) return;
+      activeViewTransition = null;
+      root.classList.remove("theme-ink-transition");
+      root.style.removeProperty("--ink-x");
+      root.style.removeProperty("--ink-y");
+      root.style.removeProperty("--ink-r");
+    });
 }
 
 export function subscribeToTheme(onStoreChange: () => void): () => void {
@@ -121,7 +291,7 @@ function persistTheme(theme: SiteTheme) {
   }
 }
 
-export function setTheme(next: SiteTheme) {
+export function setTheme(next: SiteTheme, origin?: ThemeOrigin) {
   if (typeof window === "undefined" || !isSiteTheme(next)) return;
 
   const changed = currentTheme !== next;
@@ -130,17 +300,20 @@ export function setTheme(next: SiteTheme) {
 
   if (!changed) return;
 
-  // 1. Notify the UI now. The switch reads this render and flips its own
-  //    skin + starts the GSAP travel without waiting for a page repaint.
+  // 1. Notify the switch so its skin flips and GSAP knob travel begins.
   window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
 
-  // Reduced motion has no travel to protect, so paint the page immediately.
-  // A 60ms beat still lets the switch paint its end state first instead of
-  // flipping under a knob that has not jumped yet.
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 2. Spread the new theme across the viewport from the clicked button via
+  //    an ink-drop view transition on the very next paint frame.
   cancelPendingFlip();
-  pageFlipTimer = window.setTimeout(() => {
-    pageFlipTimer = null;
-    applyThemeToDocument(next, { animate: !reduced });
-  }, reduced ? 60 : PAGE_FLIP_DELAY_MS);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    applyThemeToDocument(next, { animate: false });
+    return;
+  }
+
+  inkFrameId = window.requestAnimationFrame(() => {
+    inkFrameId = null;
+    applyThemeWithInk(next, origin);
+  });
 }

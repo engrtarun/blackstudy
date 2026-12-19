@@ -111,7 +111,7 @@ export default async function DiaryLockSettingsPage({
         <span
           className={
             lock.enabled
-              ? "inline-flex items-center gap-2 rounded-full border border-lime/30 bg-lime/10 px-3 py-1.5 text-xs font-medium text-lime"
+              ? "inline-flex items-center gap-2 rounded-full border border-[#ff5624]/35 bg-[#ff5624]/10 px-3 py-1.5 text-xs font-medium text-[#ff5624]"
               : "inline-flex items-center gap-2 rounded-full border border-line bg-card px-3 py-1.5 text-xs text-muted"
           }
         >
@@ -121,8 +121,8 @@ export default async function DiaryLockSettingsPage({
       </div>
 
       {recovery && recoveryGrant ? (
-        <section className="diary-pop mt-8 rounded-[10px] border border-lime/35 bg-lime/5 p-5 md:p-7">
-          <p className="flex items-center gap-2 text-sm font-medium text-lime">
+        <section className="diary-pop mt-8 rounded-[10px] border border-[#ff5624]/35 bg-[#ff5624]/10 p-5 md:p-7">
+          <p className="flex items-center gap-2 text-sm font-medium text-[#ff5624]">
             <MailCheck className="size-4" aria-hidden />
             Email verified
           </p>
@@ -132,7 +132,7 @@ export default async function DiaryLockSettingsPage({
       ) : null}
 
       {device === "removed" ? (
-        <p role="status" className="mt-6 rounded-md border border-lime/30 bg-lime/5 px-4 py-3 text-sm text-paper">
+        <p role="status" className="mt-6 rounded-md border border-[#ff5624]/30 bg-[#ff5624]/10 px-4 py-3 text-sm text-paper">
           That device can no longer open the diary. Your PIN still works.
         </p>
       ) : null}
@@ -145,7 +145,7 @@ export default async function DiaryLockSettingsPage({
       {!lock.enabled ? (
         <section className="mt-8 rounded-[10px] border border-line bg-card p-5 md:p-7">
           <div className="flex gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-lime/25 bg-lime/10 text-lime">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-[#ff5624]/25 bg-[#ff5624]/10 text-[#ff5624]">
               <LockKeyhole className="size-5" aria-hidden />
             </span>
             <div>
@@ -163,7 +163,7 @@ export default async function DiaryLockSettingsPage({
           <section className="mt-8 grid gap-4 sm:grid-cols-3">
             <div className="rounded-[10px] border border-line bg-card p-4">
               <p className="eyebrow">Status</p>
-              <p className="mt-2 flex items-center gap-2 text-sm font-medium text-lime">
+              <p className="mt-2 flex items-center gap-2 text-sm font-medium text-[#ff5624]">
                 <ShieldCheck className="size-4" aria-hidden />
                 Locked
               </p>
@@ -176,7 +176,7 @@ export default async function DiaryLockSettingsPage({
             <div className="rounded-[10px] border border-line bg-card p-4">
               <p className="eyebrow">Auto-lock</p>
               <p className="mt-2 flex items-center gap-2 text-sm font-medium text-paper">
-                <Clock3 className="size-4 text-lime" aria-hidden />
+                <Clock3 className="size-4 text-[#ff5624]" aria-hidden />
                 {autoLock.status}
               </p>
               <p className="mt-1 text-xs text-muted">{diaryAutoLockSentence(lock.autoLockSeconds)}</p>
@@ -184,7 +184,7 @@ export default async function DiaryLockSettingsPage({
             <div className="rounded-[10px] border border-line bg-card p-4">
               <p className="eyebrow">Wrong tries</p>
               <p className="mt-2 flex items-center gap-2 text-sm font-medium text-paper">
-                <KeyRound className="size-4 text-lime" aria-hidden />
+                <KeyRound className="size-4 text-[#ff5624]" aria-hidden />
                 {lock.lockedForSeconds > 0
                   ? `Wait ${lockClock(lock.lockedForSeconds)}`
                   : `${lock.failedAttempts} since the last unlock`}
@@ -229,9 +229,9 @@ export default async function DiaryLockSettingsPage({
             </p>
             <Link
               href="/diary/lock/recover"
-              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-sm border border-line px-4 text-sm text-paper hover:border-lime"
+              className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-sm border border-line px-4 text-sm text-paper hover:border-[#ff5624]/60"
             >
-              <MailCheck className="size-4 text-lime" aria-hidden />
+              <MailCheck className="size-4 text-[#ff5624]" aria-hidden />
               Recover with email
             </Link>
           </section>

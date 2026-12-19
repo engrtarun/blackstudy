@@ -6,26 +6,23 @@ import {
   startBiometricUnlock,
 } from "@/lib/actions/diary-biometric";
 
-/**
- * A small SolidJS island inside the React unlock stage. The frame is an
- * illustration of the device prompt, not a camera view: WebAuthn keeps the
- * face or fingerprint on the device and never sends biometric data here.
- */
-function FaceFrame(props) {
+function BiometricIcon(props) {
   return (
-    <div class="face-unlock-frame" data-scanning={props.scanning ? "true" : "false"} aria-hidden="true">
-      <span class="face-unlock-corner face-unlock-corner-tl" />
-      <span class="face-unlock-corner face-unlock-corner-tr" />
-      <span class="face-unlock-corner face-unlock-corner-bl" />
-      <span class="face-unlock-corner face-unlock-corner-br" />
-      <svg viewBox="0 0 80 80" role="presentation">
-        <path d="M40 10c13 0 22 10 22 24 0 18-10 32-22 32S18 52 18 34C18 20 27 10 40 10Z" />
-        <path d="M28 34l9-3 8 4 8-4M28 34l8 5 9-3 8 4M31 52l9 4 9-4M40 39v17" />
-        <circle cx="32" cy="31" r="1.4" />
-        <circle cx="48" cy="31" r="1.4" />
-        <circle cx="40" cy="45" r="1.4" />
-        <circle cx="34" cy="56" r="1.4" />
-        <circle cx="46" cy="56" r="1.4" />
+    <div
+      class="grid size-11 shrink-0 place-items-center rounded-xl border border-[var(--dt-line-strong)] bg-[var(--dt-surface)] text-[var(--dt-accent)]"
+      data-scanning={props.scanning ? "true" : "false"}
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" class="size-5 fill-none stroke-current" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+        <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+        <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+        <path d="M2 12a10 10 0 0 1 18-6" />
+        <path d="M2 16h.01" />
+        <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+        <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+        <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+        <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
       </svg>
     </div>
   );
@@ -61,8 +58,8 @@ function FaceUnlock(props) {
       const name = cause instanceof Error ? cause.name : "";
       setError(
         name === "NotAllowedError" || name === "AbortError"
-          ? "The device prompt was cancelled. Use your PIN or try again."
-          : "This device could not unlock the diary. Use your PIN.",
+          ? "Device prompt cancelled. Try again or enter PIN."
+          : "Biometric unlock unavailable on this device. Enter PIN.",
       );
     } finally {
       setBusy(false);
@@ -71,34 +68,37 @@ function FaceUnlock(props) {
   }
 
   return (
-    <div class="face-unlock" data-face-unlock="">
-      <FaceFrame scanning={busy()} />
-      <div class="face-unlock-copy">
-        <p class="eyebrow text-lime">Face login</p>
-        <h3 class="face-unlock-title">Hello.</h3>
-        <Show
-          when={error()}
-          fallback={
-            <p class="face-unlock-note">
-              {busy()
-                ? "Scanning… Your device is checking it's you."
-                : "Your device checks your face. Nothing is stored here."}
+    <div
+      class="flex items-center justify-between gap-3 rounded-2xl border border-[var(--dt-line-strong)] bg-[var(--dt-surface)] p-3.5"
+      data-face-unlock=""
+    >
+      <div class="flex min-w-0 items-center gap-3">
+        <BiometricIcon scanning={busy()} />
+        <div class="min-w-0">
+          <p class="text-xs font-semibold text-[var(--dt-text)]">Face / Fingerprint</p>
+          <Show
+            when={error()}
+            fallback={
+              <p class="truncate text-[11px] text-[var(--dt-muted)]">
+                {busy() ? "Checking device…" : "One-tap unlock"}
+              </p>
+            }
+          >
+            <p role="alert" class="text-[11px] leading-snug text-red-400">
+              {error()}
             </p>
-          }
-        >
-          <p role="alert" class="face-unlock-error">
-            {error()}
-          </p>
-        </Show>
-        <button
-          type="button"
-          onClick={begin}
-          disabled={busy() || props.disabled()}
-          class="face-unlock-button"
-        >
-          {busy() ? "Scanning…" : "Unlock with face"}
-        </button>
+          </Show>
+        </div>
       </div>
+
+      <button
+        type="button"
+        onClick={begin}
+        disabled={busy() || props.disabled()}
+        class="shrink-0 rounded-full bg-[var(--dt-accent)] px-3.5 py-2 text-xs font-semibold text-white transition-transform active:scale-[0.98] disabled:opacity-45"
+      >
+        {busy() ? "Wait…" : "Unlock"}
+      </button>
     </div>
   );
 }

@@ -61,16 +61,22 @@ export function ArticleEditorialCard({
   return (
     <article
       className={cn(
-        "group flex flex-col overflow-hidden rounded-lg border border-line transition-colors duration-150 hover:border-paper/30",
+        "group relative flex flex-col overflow-hidden rounded-lg border border-line bg-forest/50 transition-colors duration-150 hover:border-paper/25 hover:bg-card/85",
         className,
       )}
       style={
         {
-          backgroundColor: skin.background,
-          "--card-skin-bg": skin.background,
+          "--card-skin-bg": "var(--color-forest)",
+          "--card-skin-accent": skin.accent,
         } as CSSProperties
       }
     >
+      {/* Subtle per-article editorial hairline instead of loud full-card tint */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] opacity-75 transition-opacity group-hover:opacity-100"
+        style={{ backgroundColor: skin.accent }}
+      />
       <Link
         href={`/articles/${article.slug}`}
         className="relative block aspect-[16/9] overflow-hidden border-b border-line bg-ink"
@@ -115,7 +121,7 @@ export function ArticleEditorialCard({
         )}
       </Link>
 
-      <div className={cn("flex flex-1 flex-col justify-between", compact ? "p-4" : "p-5")}>
+      <div className={cn("flex flex-1 flex-col justify-between", compact ? "p-3.5 sm:p-4" : "p-4 sm:p-5")}>
         <div>
           <div className="flex flex-wrap items-center gap-2">
             {article.status !== "published" ? (
@@ -137,8 +143,8 @@ export function ArticleEditorialCard({
 
           <h3
             className={cn(
-              "mt-3 font-serif leading-snug text-paper transition-colors group-hover:text-lime",
-              compact ? "line-clamp-2 text-lg" : "line-clamp-2 text-[1.35rem]",
+              "mt-2.5 font-serif leading-snug text-paper transition-colors group-hover:text-lime sm:mt-3",
+              compact ? "line-clamp-2 text-base sm:text-lg" : "line-clamp-2 text-[1.12rem] sm:text-[1.32rem]",
             )}
           >
             <Link href={`/articles/${article.slug}`} className="focus-visible:outline-none">
@@ -149,8 +155,8 @@ export function ArticleEditorialCard({
           {article.summary ? (
             <p
               className={cn(
-                "mt-2 text-sm leading-relaxed text-muted",
-                compact ? "line-clamp-2" : "line-clamp-3",
+                "mt-1.5 text-[13px] leading-relaxed text-muted sm:mt-2 sm:text-sm",
+                compact ? "line-clamp-2" : "line-clamp-2 sm:line-clamp-3",
               )}
             >
               {article.summary}

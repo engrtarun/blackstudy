@@ -11,11 +11,13 @@ import { cn } from "@/lib/utils";
  */
 export function DiaryBook({
   title,
+  coverUrl,
   state,
   joltKey,
   className,
 }: {
   title: string;
+  coverUrl?: string | null;
   state: "closed" | "opening";
   joltKey: number;
   className?: string;
@@ -33,7 +35,16 @@ export function DiaryBook({
         <div className="diary-book-pages" />
         <div className="diary-book-leaf" />
 
-        <div className="diary-book-cover">
+        <div className="diary-book-cover overflow-hidden">
+          {coverUrl ? (
+            <>
+              <span
+                className="absolute inset-0 bg-cover bg-center"
+                style={{ backgroundImage: `url(${coverUrl})` }}
+              />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/45" />
+            </>
+          ) : null}
           <span className="diary-book-spine" />
           <span className="diary-book-frame" />
           <div className="diary-book-face">

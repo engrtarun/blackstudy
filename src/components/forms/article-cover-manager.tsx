@@ -11,7 +11,9 @@ import {
   ChevronDown,
   ChevronUp,
   ImagePlus,
+  Link2,
   Loader2,
+  Plus,
   Star,
   Trash2,
   Upload,
@@ -57,10 +59,6 @@ type Props = {
 /**
  * Writer-side manager for the 1-3 article covers. Cover 1 is the hero (article
  * header, card, OG share); covers 2-3 join it as a swipeable gallery.
- *
- * Paste is first-class because most writers copy a screenshot from the OS
- * clipboard (Windows) or Gboard (Android). A clipboard image lands in the first
- * empty slot; a clipboard image URL fills it as text.
  */
 export function ArticleCoverManager({
   covers,
@@ -73,13 +71,12 @@ export function ArticleCoverManager({
   const [uploadIndex, setUploadIndex] = useState<number | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [linkDraft, setLinkDraft] = useState("");
+  const [showLinkInput, setShowLinkInput] = useState(false);
   const [editorFile, setEditorFile] = useState<File | null>(null);
   const [editorIndex, setEditorIndex] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingIndexRef = useRef(0);
 
-  // Async uploads finish after a re-render, so always apply against the latest
-  // list instead of the array captured when the upload started.
   const coversRef = useRef(covers);
   useEffect(() => {
     coversRef.current = covers;
@@ -129,6 +126,7 @@ export function ArticleCoverManager({
     if (!IMAGE_URL_RE.test(url)) return;
     assignUrl(firstEmptyIndex(), url);
     setLinkDraft("");
+    setShowLinkInput(false);
   };
 
   const makePrimary = (index: number) => {
@@ -167,7 +165,6 @@ export function ArticleCoverManager({
 
   const handleUploadedFile = async (file: File, index: number) => {
     if (!IMAGE_FILE_RE.test(file.type)) return;
-    // GIFs keep their animation, so they skip the canvas crop altogether.
     if (file.type === "image/gif") {
       await uploadCoverFile(file, index);
       return;
@@ -239,8 +236,12 @@ export function ArticleCoverManager({
       }}
       onDragLeave={() => setDropActive(false)}
       onDrop={handleDrop}
-      className={`mt-3 rounded-md border border-dashed p-3 transition-colors ${
-        dropActive ? "border-lime/70 bg-lime/5" : "border-line/80"
+      className={`rounded-xl border transition-colors ${
+        dropActive
+          ? "border-lime/70 bg-lime/5"
+          : invalid
+            ? "border-[#e07a68] bg-[#2a1714]/30"
+            : "border-line/70 bg-ink/30"
       }`}
       data-cover-manager
     >
@@ -261,41 +262,48 @@ export function ArticleCoverManager({
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="label text-muted">
-          Covers{" "}
-          <span className="text-paper">
-            {covers.filter((cover) => cover.url.trim()).length}
-          </span>
-          <span className="text-muted"> / {MAX_ARTICLE_COVERS}</span>
-        </p>
-        <p className="text-[11px] text-muted">
-          Cover 1 is the hero. Covers 2-3 open as a swipeable gallery.
-        </p>
-      </div>
-
-      <div className="mt-3 space-y-2.5">
-        {covers.length === 0 ? (
-          <div
-            className={`rounded-md border border-dashed px-4 py-5 transition-colors ${
-              invalid ? "border-[#e07a68] bg-[#2a1714]/30" : "border-line"
-            }`}
-          >
+      {covers.length === 0 ? (
+        <div className="p-2.5 sm:p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => handleFilePick(0)}
-              className="flex w-full flex-col items-center gap-1.5 rounded-md py-2 text-sm transition-colors hover:bg-lime/5"
+              className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-paper transition-colors hover:bg-card"
             >
-              <ImagePlus className="size-6 text-lime" aria-hidden />
-              <span className="font-medium text-paper">Add your first cover</span>
-              <span className="text-xs text-muted">
-                Click to upload, drop a file, or press Ctrl/Cmd+V
+              {uploading ? (
+                <Loader2 className="size-4 animate-spin text-lime" aria-hidden />
+              ) : (
+                <ImagePlus className="size-4 text-lime" aria-hidden />
+              )}
+              <span>Add cover</span>
+              <span className="hidden text-xs font-normal text-muted sm:inline">
+                Upload, drop, or paste
               </span>
             </button>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 border-t border-line/70 pt-3">
-              <span className="text-xs text-muted">or paste an image link</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLinkInput((prev) => !prev)}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                  showLinkInput
+                    ? "border-lime/50 bg-lime/10 text-lime"
+                    : "border-line bg-forest/40 text-muted hover:text-paper"
+                }`}
+              >
+                <Link2 className="size-3.5" aria-hidden />
+                <span>Paste URL</span>
+              </button>
+              <span className="hidden font-mono text-[11px] text-muted sm:inline">
+                0/{MAX_ARTICLE_COVERS}
+              </span>
+            </div>
+          </div>
+
+          {showLinkInput ? (
+            <div className="mt-2.5 flex items-center gap-2 border-t border-line/60 pt-2.5">
               <input
+                id="cover-url-0"
                 type="text"
                 inputMode="url"
                 value={linkDraft}
@@ -306,9 +314,10 @@ export function ArticleCoverManager({
                     addDraftLink();
                   }
                 }}
-                placeholder="https://example.com/image.jpg"
+                placeholder="https://example.com/cover.jpg"
                 aria-label="Cover image link"
-                className="field min-h-9 w-full max-w-72 flex-1 text-sm"
+                className="field min-h-9 flex-1 text-sm"
+                autoFocus
               />
               <Button
                 type="button"
@@ -317,170 +326,164 @@ export function ArticleCoverManager({
                 disabled={!IMAGE_URL_RE.test(linkDraft.trim())}
                 onClick={addDraftLink}
               >
-                Add link
+                Add
               </Button>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
+      ) : (
+        <div className="space-y-2.5 p-3">
+          {covers.map((cover, index) => {
+            const isPrimary = index === 0;
+            const cropped = cover.fit === "cover" || cover.zoom > 1.01;
+            const position = `${cover.focusX}% ${cover.focusY}%`;
+            const previewSrc = cover.url.trim()
+              ? optimizeImageUrl(cover.url, { width: 640 })
+              : "";
 
-        {covers.map((cover, index) => {
-          const isPrimary = index === 0;
-          const cropped = cover.fit === "cover" || cover.zoom > 1.01;
-          const position = `${cover.focusX}% ${cover.focusY}%`;
-          const previewSrc = cover.url.trim()
-            ? optimizeImageUrl(cover.url, { width: 320 })
-            : "";
-
-          return (
-            <div
-              key={`cover-slot-${index}`}
-              className={`rounded-md border bg-ink/35 p-2.5 ${
-                isPrimary ? "border-lime/35" : "border-line"
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <div className="relative h-[68px] w-[112px] shrink-0 overflow-hidden rounded border border-line bg-forest/70">
-                  {previewSrc ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={previewSrc}
-                      alt=""
-                      style={{
-                        objectPosition: position,
-                        transform: cropped ? `scale(${cover.zoom})` : undefined,
-                        transformOrigin: position,
-                      }}
-                      className={`h-full w-full ${
-                        cover.fit === "cover" ? "object-cover" : "object-contain"
-                      }`}
-                    />
-                  ) : (
-                    <ImagePlus
-                      className="absolute inset-0 m-auto size-5 text-muted"
-                      aria-hidden
-                    />
-                  )}
-                  <span className="absolute left-1 top-1 rounded bg-ink/80 px-1 font-mono text-[10px] text-paper">
-                    {isPrimary ? "1 · hero" : index + 1}
-                  </span>
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      id={`cover-url-${index}`}
-                      type="text"
-                      inputMode="url"
-                      value={cover.url}
-                      onChange={(event) => patch(index, { url: event.target.value })}
-                      onKeyDown={(event) => {
-                        // Enter must not trigger the article form's implicit submit.
-                        if (event.key === "Enter") event.preventDefault();
-                      }}
-                      onBlur={() => {
-                        if (!cover.url.trim() && covers.length > 1) removeAt(index);
-                      }}
-                      placeholder="Upload an image/GIF or paste https://... URL"
-                      className="field min-h-9 flex-1 text-sm"
-                      aria-label={`Cover ${index + 1} URL`}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`${cover.url.trim() ? "Replace" : "Upload"} cover ${index + 1}`}
-                      disabled={uploading && uploadIndex === index}
-                      onClick={() => handleFilePick(index)}
-                    >
-                      {uploading && uploadIndex === index ? (
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                      ) : (
-                        <Upload className="size-3.5" aria-hidden />
-                      )}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Remove cover ${index + 1}`}
-                      onClick={() => removeAt(index)}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                    </Button>
+            return (
+              <div
+                key={`cover-slot-${index}`}
+                className={`overflow-hidden rounded-lg border bg-ink/50 ${
+                  isPrimary ? "border-lime/35" : "border-line/80"
+                }`}
+              >
+                <div className="flex flex-col gap-3 p-2.5 sm:flex-row sm:items-start">
+                  <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden rounded-md border border-line bg-forest/70 sm:h-[82px] sm:w-[144px]">
+                    {previewSrc ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={previewSrc}
+                        alt=""
+                        style={{
+                          objectPosition: position,
+                          transform: cropped ? `scale(${cover.zoom})` : undefined,
+                          transformOrigin: position,
+                        }}
+                        className={`h-full w-full ${
+                          cover.fit === "cover" ? "object-cover" : "object-contain"
+                        }`}
+                      />
+                    ) : (
+                      <ImagePlus
+                        className="absolute inset-0 m-auto size-5 text-muted"
+                        aria-hidden
+                      />
+                    )}
+                    <span className="absolute left-1.5 top-1.5 rounded bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] text-paper backdrop-blur-xs">
+                      {isPrimary ? "Hero" : `${index + 1}`}
+                    </span>
                   </div>
 
-                  <input
-                    type="text"
-                    maxLength={200}
-                    value={cover.credit ?? ""}
-                    onChange={(event) => patch(index, { credit: event.target.value })}
-                    placeholder="Credit (optional) — CC BY-SA 4.0, Wikimedia"
-                    className="field min-h-8 text-xs"
-                    aria-label={`Credit for cover ${index + 1}`}
-                  />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id={`cover-url-${index}`}
+                        type="text"
+                        inputMode="url"
+                        value={cover.url}
+                        onChange={(event) => patch(index, { url: event.target.value })}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.preventDefault();
+                        }}
+                        onBlur={() => {
+                          if (!cover.url.trim() && covers.length > 1) removeAt(index);
+                        }}
+                        placeholder="https://... or upload image/GIF"
+                        className="field min-h-9 flex-1 text-xs sm:text-sm"
+                        aria-label={`Cover ${index + 1} URL`}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`${cover.url.trim() ? "Replace" : "Upload"} cover ${index + 1}`}
+                        title={cover.url.trim() ? "Replace cover" : "Upload cover"}
+                        disabled={uploading && uploadIndex === index}
+                        onClick={() => handleFilePick(index)}
+                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-line bg-forest/60 text-muted transition-colors hover:border-paper/40 hover:text-paper disabled:opacity-50"
+                      >
+                        {uploading && uploadIndex === index ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                        ) : (
+                          <Upload className="size-3.5" aria-hidden />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove cover ${index + 1}`}
+                        title="Remove cover"
+                        onClick={() => removeAt(index)}
+                        className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-line bg-forest/60 text-muted transition-colors hover:border-[#e07a68]/60 hover:text-[#f0c5ba]"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                      </button>
+                    </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {!isPrimary ? (
-                      <button
-                        type="button"
-                        onClick={() => makePrimary(index)}
-                        className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-[11px] text-muted hover:bg-card hover:text-paper"
-                      >
-                        <Star className="size-3" aria-hidden />
-                        Make primary
-                      </button>
-                    ) : null}
-                    {index > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => moveRelative(index, -1)}
-                        className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-[11px] text-muted hover:bg-card hover:text-paper"
-                      >
-                        <ChevronUp className="size-3" aria-hidden />
-                        Move up
-                      </button>
-                    ) : null}
-                    {index < covers.length - 1 ? (
-                      <button
-                        type="button"
-                        onClick={() => moveRelative(index, 1)}
-                        className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-[11px] text-muted hover:bg-card hover:text-paper"
-                      >
-                        <ChevronDown className="size-3" aria-hidden />
-                        Move down
-                      </button>
-                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={cover.credit ?? ""}
+                        onChange={(event) => patch(index, { credit: event.target.value })}
+                        placeholder="Credit (optional)"
+                        className="field min-h-8 min-w-[140px] flex-1 text-xs"
+                        aria-label={`Credit for cover ${index + 1}`}
+                      />
+                      <div className="flex items-center gap-1">
+                        {!isPrimary ? (
+                          <button
+                            type="button"
+                            onClick={() => makePrimary(index)}
+                            className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-[11px] text-muted transition-colors hover:bg-card hover:text-lime"
+                          >
+                            <Star className="size-3" aria-hidden />
+                            Hero
+                          </button>
+                        ) : null}
+                        {index > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => moveRelative(index, -1)}
+                            aria-label="Move cover up"
+                            className="inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-card hover:text-paper"
+                          >
+                            <ChevronUp className="size-3.5" aria-hidden />
+                          </button>
+                        ) : null}
+                        {index < covers.length - 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => moveRelative(index, 1)}
+                            aria-label="Move cover down"
+                            className="inline-flex size-8 items-center justify-center rounded-md text-muted transition-colors hover:bg-card hover:text-paper"
+                          >
+                            <ChevronDown className="size-3.5" aria-hidden />
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
+            );
+          })}
+
+          {canAdd ? (
+            <div className="flex items-center justify-between pt-0.5">
+              <button
+                type="button"
+                onClick={() => update((prev) => [...prev, { ...BLANK_COVER }])}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-card hover:text-paper"
+              >
+                <Plus className="size-3.5 text-lime" aria-hidden />
+                Add gallery cover ({covers.length}/{MAX_ARTICLE_COVERS})
+              </button>
+              <span className="font-mono text-[10px] text-muted">
+                Swipeable gallery
+              </span>
             </div>
-          );
-        })}
-      </div>
-
-      {covers.length > 0 && canAdd ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="mt-2.5"
-          onClick={() => update((prev) => [...prev, { ...BLANK_COVER }])}
-        >
-          <ImagePlus className="size-3.5" aria-hidden />
-          Add another cover
-        </Button>
-      ) : null}
-      {covers.length > 0 && !canAdd ? (
-        <p className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] text-muted">
-          <Star className="size-3" aria-hidden />
-          Three covers is the limit — the first leads the article, the rest open as a gallery.
-        </p>
-      ) : null}
-
-      <p className="mt-2 text-xs text-muted">
-        Tip: paste anywhere in this box — a screenshot or a copied link lands in the first empty
-        slot. On Android, Gboard clipboard images work the same way.
-      </p>
+          ) : null}
+        </div>
+      )}
 
       <ImageEditorDialog
         open={editorFile !== null}

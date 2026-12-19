@@ -104,7 +104,7 @@ export function BiometricPanel({
     <section className="rounded-[10px] border border-line bg-card p-5 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-line bg-forest text-lime">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-forest text-[#ff5624]">
             <Fingerprint className="size-5" aria-hidden />
           </span>
           <div>
@@ -137,13 +137,13 @@ export function BiometricPanel({
                   className="flex items-center justify-between gap-2 rounded-lg border border-line bg-forest/60 px-3 py-2.5 text-sm text-paper"
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <Check className="size-3.5 shrink-0 text-lime" aria-hidden />
+                    <Check className="size-3.5 shrink-0 text-[#ff5624]" aria-hidden />
                     <span className="truncate">{item.label}</span>
                   </span>
                   <form action={removeBiometricDeviceAction}>
                     <input type="hidden" name="deviceId" value={item.id} />
                     <button
-                      className="grid size-10 place-items-center rounded-sm border border-line text-muted transition-colors hover:border-[#f0b4a6] hover:text-[#f0b4a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime/70"
+                      className="grid size-10 place-items-center rounded-sm border border-line text-muted transition-colors hover:border-[#f0b4a6] hover:text-[#f0b4a6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5624]/60"
                       aria-label={`Remove ${item.label}`}
                       title={`Remove ${item.label}`}
                     >
@@ -161,7 +161,7 @@ export function BiometricPanel({
               the diary everywhere.
             </p>
           ) : open ? (
-            <div className="diary-rise mt-5 rounded-lg border border-lime/25 bg-lime/[0.04] p-4">
+            <div className="diary-rise mt-5 rounded-lg border border-[#ff5624]/25 bg-[#ff5624]/[0.05] p-4">
               <p className="eyebrow">Add this device</p>
               <label className="mt-3 block text-xs text-muted">
                 Name for this device
@@ -170,7 +170,7 @@ export function BiometricPanel({
                   onChange={(event) => setLabel(event.currentTarget.value)}
                   maxLength={60}
                   placeholder="Phone, work laptop…"
-                  className="mt-1.5 block min-h-10 w-full rounded-sm border border-line bg-forest px-3 text-sm text-paper outline-none focus:border-lime"
+                  className="mt-1.5 block min-h-10 w-full rounded-sm border border-line bg-forest px-3 text-sm text-paper outline-none focus:border-[#ff5624]"
                 />
               </label>
               <div className="mt-4" aria-live="polite">
@@ -194,7 +194,7 @@ export function BiometricPanel({
                   role="status"
                   className={
                     message.tone === "ok"
-                      ? "mt-3 text-xs leading-5 text-lime"
+                      ? "mt-3 text-xs leading-5 text-[#ff5624]"
                       : "mt-3 text-xs leading-5 text-[#f0c5ba]"
                   }
                 >
@@ -224,7 +224,7 @@ export function BiometricPanel({
                   setMessage(null);
                 }}
                 disabled={supported === null}
-                className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-line px-4 text-sm text-paper hover:border-lime disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-line px-4 text-sm text-paper hover:border-[#ff5624]/60 disabled:opacity-50"
               >
                 {supported === null ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -234,7 +234,7 @@ export function BiometricPanel({
                 Add this device
               </button>
               {message?.tone === "ok" ? (
-                <p role="status" className="mt-3 text-xs leading-5 text-lime">
+                <p role="status" className="mt-3 text-xs leading-5 text-[#ff5624]">
                   {message.text}
                 </p>
               ) : null}

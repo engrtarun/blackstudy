@@ -1,8 +1,7 @@
 "use client";
 
-import { useSyncExternalStore, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { formatIstDateTime } from "@/lib/article-schedule";
 import {
   ArrowUpRight,
   AtSign,
@@ -10,13 +9,14 @@ import {
   Bookmark,
   BookOpen,
   CalendarDays,
+  Clock,
   Edit3,
   Eye,
-  FileText,
-  Flame,
-  Globe,
   Grid,
-  Layers,
+  Heart,
+  Images,
+  LayoutList,
+  Lock,
   MapPin,
   MessageSquare,
   PenSquare,
@@ -35,20 +35,17 @@ import type {
 import type { FriendDiaryPage } from "@/db/diary-friend-queries";
 import { deleteUserArticle } from "@/lib/actions/articles";
 import { markNotificationsRead } from "@/lib/actions/follows";
-import { ArticleEditorialCard } from "@/components/article/article-card";
+import { formatIstDateTime } from "@/lib/article-schedule";
+import { resolveArticleSkin } from "@/lib/article-theme";
+import { parseCoverGalleryJson } from "@/lib/cover-gallery";
+import { optimizeImageUrl } from "@/lib/image-optimize";
 import { FollowingEmailToggle } from "@/components/profile/follow-button";
+import { SavedCollections } from "@/components/profile/saved-collections";
 import type { OwnerAccountDetails } from "@/components/profile/profile-editor-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/section";
-import { ShelfRow } from "@/components/shelf-view";
-import {
-  getBookmarksSnapshot,
-  getServerShelfSnapshot,
-  removeBookmark,
-  subscribeToShelf,
-} from "@/lib/shelf";
-import { cn, formatCompactCount, formatDate } from "@/lib/utils";
+import { cn, formatCompactCount, formatDate, readingTime } from "@/lib/utils";
 
 export type CreatorTopic = {
   id: string;
@@ -63,15 +60,6 @@ export type CreatorSocialItem = {
   href: string;
   host: string;
 };
-
-function parseDiaryTags(raw: string): string[] {
-  try {
-    const value = JSON.parse(raw);
-    return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === "string") : [];
-  } catch {
-    return [];
-  }
-}
 
 export type ProfileTabKey =
   | "articles"
@@ -132,135 +120,302 @@ export type OwnerStudioData = {
 
 type OwnerArticleFilter = "all" | "published" | "scheduled" | "draft" | "pending" | "rejected";
 
+const STATUS_BADGE_STYLE: Record<string, string> = {
+  draft: "bg-black/75 text-white border-white/20",
+  pending: "bg-amber-500/25 text-amber-100 border-amber-400/40",
+  scheduled: "bg-lime/20 text-lime border-lime/40",
+  rejected: "bg-red-500/25 text-red-100 border-red-400/40",
+};
+
+/**
+ * Pure Instagram-style post tile. Live cover photos stay completely clean
+ * (no text or icon clutter); hover on desktop reveals stats and quick edit.
+ */
+function InstagramPostTile({
+  article,
+  isOwner = false,
+  showStatus = false,
+}: {
+  article: PublicArticle;
+  isOwner?: boolean;
+  showStatus?: boolean;
+}) {
+  const covers = parseCoverGalleryJson(
+    article.coverGalleryJson,
+    article.coverImageUrl,
+    article.coverImageCredit,
+  );
+  const primary = covers[0] ?? null;
+  const coverSrc = primary ? optimizeImageUrl(primary.url, { width: 640 }) : null;
+  const skin = resolveArticleSkin({
+    theme: article.theme,
+    accent: article.accent,
+    themeHex: article.themeHex,
+    accentHex: article.accentHex,
+    coverColor: article.coverColor,
+    seed: article.slug,
+  });
+
+  const nonLive = article.status !== "published";
+  const href =
+    isOwner && (article.status === "draft" || article.status === "rejected")
+      ? `/write?edit=${article.id}`
+      : `/articles/${article.slug}`;
+
+  return (
+    <div className="group relative aspect-[4/5] overflow-hidden bg-[#141618] sm:rounded-[2px]">
+      <Link
+        href={href}
+        aria-label={article.title}
+        className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime"
+      >
+        {coverSrc ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={coverSrc}
+            alt={article.title}
+            loading="lazy"
+            style={
+              primary
+                ? { objectPosition: `${primary.focusX}% ${primary.focusY}%` }
+                : undefined
+            }
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div
+            className="flex h-full w-full flex-col justify-between p-3 sm:p-4"
+            style={{ backgroundColor: skin.background }}
+          >
+            <span
+              className="font-mono text-[9px] uppercase tracking-[0.12em] sm:text-[10px]"
+              style={{ color: skin.accentColor }}
+            >
+              {article.subject?.code ?? "Guide"}
+            </span>
+            <p className="line-clamp-4 font-serif text-xs leading-snug text-paper sm:text-base lg:text-lg">
+              {article.title}
+            </p>
+            <span className="truncate text-[10px] text-paper/55">
+              @{article.author.username}
+            </span>
+          </div>
+        )}
+
+        {/* Minimal Instagram hover stats */}
+        <div className="pointer-events-none absolute inset-0 hidden items-center justify-center gap-5 bg-black/55 text-xs font-semibold text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 sm:flex">
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <Clock className="size-4" aria-hidden />
+            {readingTime(article.content)}m
+          </span>
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <MessageSquare className="size-4 fill-white" aria-hidden />
+            {formatCompactCount(article.commentCount)}
+          </span>
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <Repeat2 className="size-4" aria-hidden />
+            {formatCompactCount(article.repostCount)}
+          </span>
+        </div>
+      </Link>
+
+      {showStatus && nonLive ? (
+        <span
+          className={cn(
+            "pointer-events-none absolute left-1.5 top-1.5 rounded border px-1.5 py-0.5 font-mono text-[9px] font-medium capitalize sm:left-2 sm:top-2 sm:text-[10px]",
+            STATUS_BADGE_STYLE[article.status] ?? STATUS_BADGE_STYLE.draft,
+          )}
+        >
+          {article.status}
+        </span>
+      ) : null}
+
+      {covers.length > 1 ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute right-2 top-2 text-white drop-shadow"
+        >
+          <Images className="size-4" />
+        </span>
+      ) : null}
+
+      {isOwner ? (
+        <Link
+          href={`/write?edit=${article.id}`}
+          aria-label={`Edit ${article.title}`}
+          title="Edit"
+          className={cn(
+            "absolute bottom-2 right-2 inline-flex size-7 items-center justify-center rounded-full bg-black/75 text-white transition-opacity hover:bg-lime hover:text-ink",
+            nonLive ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+          )}
+        >
+          <Edit3 className="size-3.5" aria-hidden />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
 function OwnerArticleManager({ ownerStudio }: { ownerStudio: OwnerStudioData }) {
   const [filter, setFilter] = useState<OwnerArticleFilter>("all");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  const hasNonLive =
+    ownerStudio.counts.draft > 0 ||
+    ownerStudio.counts.pending > 0 ||
+    ownerStudio.counts.scheduled > 0 ||
+    ownerStudio.counts.rejected > 0;
+
   const filtered =
     filter === "all"
       ? ownerStudio.allArticles
       : ownerStudio.allArticles.filter((article) => article.status === filter);
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="eyebrow text-lime">Your studio</p>
-          <h2 className="mt-1 font-serif text-2xl text-paper">Drafts, published &amp; pending</h2>
-        </div>
-        <Link href="/write" className={buttonStyles({ variant: "primary", size: "sm" })}>
-          <PenSquare className="size-3.5" aria-hidden />
-          Write article
-        </Link>
-      </div>
+  const filterOptions: { key: OwnerArticleFilter; label: string; count: number }[] = [
+    { key: "all", label: "All", count: ownerStudio.counts.all },
+    { key: "published", label: "Live", count: ownerStudio.counts.published },
+    ...(ownerStudio.counts.draft > 0
+      ? [{ key: "draft" as const, label: "Drafts", count: ownerStudio.counts.draft }]
+      : []),
+    ...(ownerStudio.counts.pending > 0
+      ? [{ key: "pending" as const, label: "Pending", count: ownerStudio.counts.pending }]
+      : []),
+    ...(ownerStudio.counts.scheduled > 0
+      ? [{ key: "scheduled" as const, label: "Scheduled", count: ownerStudio.counts.scheduled }]
+      : []),
+    ...(ownerStudio.counts.rejected > 0
+      ? [{ key: "rejected" as const, label: "Rejected", count: ownerStudio.counts.rejected }]
+      : []),
+  ];
 
-      <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { key: "all", label: "All", count: ownerStudio.counts.all },
-            { key: "published", label: "Published", count: ownerStudio.counts.published },
-            ...(ownerStudio.counts.scheduled > 0
-              ? [{ key: "scheduled" as const, label: "Scheduled", count: ownerStudio.counts.scheduled }]
-              : []),
-            { key: "draft", label: "Drafts", count: ownerStudio.counts.draft },
-            { key: "pending", label: "Pending", count: ownerStudio.counts.pending },
-            ...(ownerStudio.counts.rejected > 0
-              ? [{ key: "rejected" as const, label: "Rejected", count: ownerStudio.counts.rejected }]
-              : []),
-          ] as const
-        ).map((item) => (
+  return (
+    <div className="space-y-3">
+      {/* Only show filter/view bar when there are non-live posts */}
+      {hasNonLive || viewMode === "list" ? (
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-0">
+          <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {filterOptions.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setFilter(item.key)}
+                className={cn(
+                  "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                  filter === item.key
+                    ? "bg-white text-black"
+                    : "bg-[#262626] text-muted hover:text-white",
+                )}
+              >
+                {item.label} <span className="opacity-70 tabular-nums">{item.count}</span>
+              </button>
+            ))}
+          </div>
+
           <button
-            key={item.key}
             type="button"
-            onClick={() => setFilter(item.key)}
-            className={cn(
-              "label rounded-full border px-3 py-1.5 transition-colors",
-              filter === item.key
-                ? "border-lime/50 bg-lime/10 text-lime"
-                : "border-line bg-forest/40 text-muted hover:text-paper",
-            )}
+            onClick={() => setViewMode((m) => (m === "grid" ? "list" : "grid"))}
+            aria-label={viewMode === "grid" ? "Switch to list view" : "Switch to grid view"}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-[#262626] text-muted hover:text-white"
           >
-            {item.label} ({item.count})
+            {viewMode === "grid" ? (
+              <LayoutList className="size-4" aria-hidden />
+            ) : (
+              <Grid className="size-4" aria-hidden />
+            )}
           </button>
-        ))}
-      </div>
+        </div>
+      ) : null}
 
       {filtered.length > 0 ? (
-        <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
-          {filtered.map((article) => (
-            <li key={article.id} className="flex flex-wrap items-start justify-between gap-4 p-4 sm:p-5">
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    tone={
-                      article.status === "published"
-                        ? "lime"
-                        : article.status === "rejected"
-                          ? "warning"
-                          : "neutral"
-                    }
+        viewMode === "grid" ? (
+          <div className="grid grid-cols-3 gap-1">
+            {filtered.map((article) => (
+              <InstagramPostTile key={article.id} article={article} isOwner showStatus />
+            ))}
+          </div>
+        ) : (
+          <ul className="mx-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-[#141618] sm:mx-0">
+            {filtered.map((article) => (
+              <li
+                key={article.id}
+                className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      tone={
+                        article.status === "published"
+                          ? "lime"
+                          : article.status === "rejected"
+                            ? "warning"
+                            : "neutral"
+                      }
+                    >
+                      {article.status}
+                    </Badge>
+                    <span className="text-[11px] text-muted">{formatDate(article.updatedAt)}</span>
+                    {article.scheduledFor &&
+                    (article.status === "scheduled" || article.status === "pending") ? (
+                      <span className="text-[11px] text-lime">
+                        {formatIstDateTime(article.scheduledFor)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Link
+                    href={`/articles/${article.slug}`}
+                    className="block truncate font-serif text-base text-paper hover:text-lime"
                   >
-                    {article.status}
-                  </Badge>
-                  {article.subject ? <Badge>{article.subject.code}</Badge> : null}
-                  <span className="label text-muted">Updated {formatDate(article.updatedAt)}</span>
-                  {article.scheduledFor &&
-                  (article.status === "scheduled" || article.status === "pending") ? (
-                    <span className="label text-lime">
-                      Goes live {formatIstDateTime(article.scheduledFor)}
-                    </span>
+                    {article.title}
+                  </Link>
+                  {article.status === "rejected" && article.rejectionReason ? (
+                    <p className="text-xs text-[#f0c5ba]">{article.rejectionReason}</p>
                   ) : null}
                 </div>
 
-                <p className="font-serif text-xl text-paper">
-                  <Link href={`/articles/${article.slug}`} className="hover:text-lime">
-                    {article.title}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Link
+                    href={`/articles/${article.slug}`}
+                    aria-label={`View ${article.title}`}
+                    className="inline-flex size-8 items-center justify-center rounded-md bg-[#262626] text-muted hover:text-white"
+                  >
+                    <Eye className="size-3.5" aria-hidden />
                   </Link>
-                </p>
-                <p className="line-clamp-2 max-w-2xl text-sm text-muted">{article.summary}</p>
-
-                {article.status === "rejected" && article.rejectionReason ? (
-                  <p className="rounded-sm border border-[#6d3a30] bg-[#2a1714] px-3 py-2 text-xs text-[#f0c5ba]">
-                    Moderator note: {article.rejectionReason}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href={`/articles/${article.slug}`}
-                  className={buttonStyles({ variant: "ghost", size: "sm" })}
-                >
-                  <Eye className="size-3.5" aria-hidden />
-                  Preview
-                </Link>
-                <Link
-                  href={`/write?edit=${article.id}`}
-                  className={buttonStyles({ variant: "outline", size: "sm" })}
-                >
-                  <Edit3 className="size-3.5" aria-hidden />
-                  Edit
-                </Link>
-                <form action={deleteUserArticle}>
-                  <input type="hidden" name="id" value={article.id} />
-                  <Button type="submit" variant="danger" size="sm">
-                    <Trash2 className="size-3.5" aria-hidden />
-                    Delete
-                  </Button>
-                </form>
-              </div>
-            </li>
-          ))}
-        </ul>
+                  <Link
+                    href={`/write?edit=${article.id}`}
+                    className="inline-flex h-8 items-center gap-1 rounded-md bg-[#262626] px-2.5 text-xs font-medium text-white hover:bg-[#323232]"
+                  >
+                    <Edit3 className="size-3" aria-hidden />
+                    Edit
+                  </Link>
+                  <form action={deleteUserArticle}>
+                    <input type="hidden" name="id" value={article.id} />
+                    <button
+                      type="submit"
+                      aria-label={`Delete ${article.title}`}
+                      className="inline-flex size-8 items-center justify-center rounded-md bg-[#262626] text-muted hover:text-[#f0c5ba]"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )
       ) : (
-        <EmptyState
-          title="No articles in this filter"
-          description="Write a new study guide or draft and manage all versions right here."
-          action={
-            <Link href="/write" className={buttonStyles({ variant: "primary" })}>
-              <PenSquare className="size-4" aria-hidden />
-              Write article
-            </Link>
-          }
-        />
+        <div className="px-4 py-12 text-center">
+          <p className="text-base font-semibold text-paper">Share your first article</p>
+          <p className="mt-1 text-xs text-muted">
+            Posts you publish appear in your grid.
+          </p>
+          <Link
+            href="/write"
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#262626] px-4 text-xs font-semibold text-white hover:bg-[#323232]"
+          >
+            <PenSquare className="size-3.5" aria-hidden />
+            New post
+          </Link>
+        </div>
       )}
     </div>
   );
@@ -268,14 +423,11 @@ function OwnerArticleManager({ ownerStudio }: { ownerStudio: OwnerStudioData }) 
 
 export function ProfileTabs({
   profileName,
-  username,
   bio,
   location,
   joinedAt,
-  publishedCount,
-  followerCount,
+  gender,
   isOwner,
-  viewerId,
   topics,
   socialItems,
   articles,
@@ -284,7 +436,6 @@ export function ProfileTabs({
   comments = [],
   reviews = [],
   mentions = [],
-  friendDiaryPages = [],
   ownerStudio,
   activeTab,
   onTabChange,
@@ -295,8 +446,7 @@ export function ProfileTabs({
   bio: string | null;
   location: string | null;
   joinedAt: string;
-  publishedCount: number;
-  followerCount: number;
+  gender?: string | null;
   isOwner: boolean;
   viewerId?: string | null;
   topics: CreatorTopic[];
@@ -333,82 +483,40 @@ export function ProfileTabs({
       .sort((a, b) => (a.seriesOrder ?? 999) - (b.seriesOrder ?? 999));
   }, [articles, selectedSeries]);
 
-  // Shelf store: drives the owner-only Saves tab count and panel.
-  const bookmarks = useSyncExternalStore(
-    subscribeToShelf,
-    getBookmarksSnapshot,
-    getServerShelfSnapshot,
-  );
-  const shelfHydrated = useSyncExternalStore(
-    subscribeToShelf,
-    () => true,
-    () => false,
-  );
-
-  // Dynamic tab registry — Instagram logic: a tab appears only when its data
-  // exists. Saves (local bookmarks) replaces Comments on your own profile;
-  // Collab appears when the user co-authors articles led by another creator;
-  // Mentions shows only when someone else @-mentioned you; Diary and Alerts
-  // are owner-only.
   type TabDef = {
     key: ProfileTabKey;
     icon: LucideIcon;
     label: string;
-    count?: number;
-    pill?: number;
   };
 
-  const tabs: TabDef[] = [
-    {
-      key: "articles",
-      icon: Grid,
-      label: "Articles",
-      count: isOwner && ownerStudio ? ownerStudio.counts.all : publishedCount,
-    },
-  ];
+  // Pure Instagram icon-only tab strip with bottom active indicator.
+  const tabs: TabDef[] = [{ key: "articles", icon: Grid, label: "Posts" }];
 
   if (collabArticles.length > 0) {
-    tabs.push({ key: "collab", icon: Users, label: "Collab", count: collabArticles.length });
+    tabs.push({ key: "collab", icon: Users, label: "Collab" });
   }
 
-  tabs.push({ key: "reposts", icon: Repeat2, label: "Reposts", count: repostedArticles.length });
-
   if (isOwner && ownerStudio) {
-    tabs.push({ key: "saves", icon: Bookmark, label: "Saves", count: bookmarks.length });
-  } else {
-    tabs.push({
-      key: "comments",
-      icon: MessageSquare,
-      label: "Comments",
-      count: comments.length + reviews.length,
-    });
+    tabs.push({ key: "saves", icon: Bookmark, label: "Saved" });
+  }
+
+  tabs.push({ key: "reposts", icon: Repeat2, label: "Reposts" });
+
+  if (!isOwner) {
+    tabs.push({ key: "comments", icon: MessageSquare, label: "Activity" });
   }
 
   if (mentions.length > 0) {
-    tabs.push({ key: "mentions", icon: AtSign, label: "Mentions", count: mentions.length });
+    tabs.push({ key: "mentions", icon: AtSign, label: "Tagged" });
   }
-
-  // Friends diary: never owner-only and never unconditional — the tab only
-  // exists for mutual followers when the owner has shared at least one page.
-  if (!isOwner && friendDiaryPages.length > 0) {
-    tabs.push({ key: "friends", icon: Users, label: "Friends diary", count: friendDiaryPages.length });
-  }
-
-  const tabGridCols: Record<number, string> = {
-    3: "grid-cols-3",
-    4: "grid-cols-4",
-    5: "grid-cols-5",
-    6: "grid-cols-6",
-    7: "grid-cols-7",
-    8: "grid-cols-8",
-  };
 
   return (
-    <div id="profile-tabs" className="mx-auto max-w-4xl">
+    <div id="profile-tabs" className="mx-auto max-w-[935px]">
+      {/* Icon-only tab row with crisp bottom white underline */}
       <div
         role="tablist"
         aria-label="Profile sections"
-        className={cn("grid border-t border-line", tabGridCols[tabs.length] ?? "grid-cols-6")}
+        className="flex items-center justify-center border-b border-white/10"
       >
         {tabs.map((tab) => {
           const selected = activeTab === tab.key;
@@ -420,65 +528,51 @@ export function ProfileTabs({
               id={`tab-${tab.key}`}
               aria-selected={selected}
               aria-controls={`panel-${tab.key}`}
-              onClick={() => onTabChange(tab.key)}
+              aria-label={tab.label}
               title={tab.label}
+              onClick={() => onTabChange(tab.key)}
               className={cn(
-                "-mt-px flex min-h-12 flex-col items-center justify-center gap-1 border-t-2 px-1 py-2 transition-colors",
+                "flex h-12 flex-1 items-center justify-center border-b-2 transition-colors sm:max-w-[140px]",
                 selected
-                  ? "border-lime text-lime"
-                  : "border-transparent text-muted hover:text-paper",
+                  ? "border-paper text-paper"
+                  : "border-transparent text-muted/75 hover:text-paper",
               )}
             >
-              <tab.icon className="size-5" aria-hidden />
-              <span className="sr-only">
-                {tab.label}
-                {tab.count !== undefined ? ` (${tab.count})` : ""}
-                {tab.pill ? ` (${tab.pill} unread)` : ""}
-              </span>
-              {tab.pill ? (
-                <span
-                  aria-hidden
-                  className="inline-flex rounded-full bg-lime px-1.5 py-0.2 font-mono text-[0.65rem] font-semibold text-ink"
-                >
-                  {tab.pill}
-                </span>
-              ) : tab.count !== undefined ? (
-                <span className="label text-current/80 tabular-nums" aria-hidden>
-                  {tab.count}
-                </span>
-              ) : null}
+              <tab.icon
+                className={cn("size-[22px]", selected && tab.key === "saves" ? "fill-paper" : "")}
+                strokeWidth={selected ? 2 : 1.6}
+                aria-hidden
+              />
             </button>
           );
         })}
       </div>
 
-      {/* Published Articles Grid */}
+      {/* Posts Grid */}
       <div
         id="panel-articles"
         role="tabpanel"
         aria-labelledby="tab-articles"
         hidden={activeTab !== "articles"}
-        className="space-y-6 pt-6"
+        className="pt-2 sm:pt-3"
       >
         {isOwner && ownerStudio ? (
           <OwnerArticleManager ownerStudio={ownerStudio} />
         ) : (
-          <>
-        {seriesList.length > 0 || isOwner ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-3">
             {seriesList.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-0">
                 <button
                   type="button"
                   onClick={() => setSelectedSeries("all")}
                   className={cn(
-                    "label rounded-full border px-3 py-1 transition-colors",
+                    "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
                     selectedSeries === "all"
-                      ? "border-lime/50 bg-lime/10 text-lime"
-                      : "border-line bg-forest/40 text-muted hover:text-paper",
+                      ? "bg-white text-black"
+                      : "bg-[#262626] text-muted hover:text-white",
                   )}
                 >
-                  All guides ({articles.length})
+                  All
                 </button>
                 {seriesList.map((series) => (
                   <button
@@ -486,223 +580,204 @@ export function ProfileTabs({
                     type="button"
                     onClick={() => setSelectedSeries(series.slug)}
                     className={cn(
-                      "label inline-flex items-center gap-1.5 rounded-full border px-3 py-1 transition-colors",
+                      "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition-colors",
                       selectedSeries === series.slug
-                        ? "border-lime/50 bg-lime/10 text-lime"
-                        : "border-line bg-forest/40 text-muted hover:text-paper",
+                        ? "bg-white text-black"
+                        : "bg-[#262626] text-muted hover:text-white",
                     )}
                   >
-                    <Layers className="size-3" aria-hidden />
-                    {series.title} ({series.count})
+                    {series.title}
                   </button>
                 ))}
               </div>
+            ) : null}
+
+            {visibleArticles.length > 0 ? (
+              <div className="grid grid-cols-3 gap-1">
+                {visibleArticles.map((article) => (
+                  <InstagramPostTile key={article.id} article={article} />
+                ))}
+              </div>
             ) : (
-              <div />
+              <div className="px-4 py-12 text-center">
+                <p className="text-sm font-semibold text-paper">No posts yet</p>
+              </div>
             )}
           </div>
-        ) : null}
-
-        {visibleArticles.length > 0 ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleArticles.map((article) => (
-              <ArticleEditorialCard
-                key={article.id}
-                article={article}
-                viewerId={viewerId}
-                pathname={`/u/${username}`}
-                showAuthor={false}
-              />
-            ))}
-          </div>
-        ) : (
-          <EmptyState
-            title={
-              isOwner
-                ? "Your public profile is waiting for its first post"
-                : `${profileName} has not published any articles yet`
-            }
-            description={
-              isOwner
-                ? "Publish a study guide or keep drafts in your studio right from your profile."
-                : "Browse published articles from other BlackStudy contributors."
-            }
-            action={
-              isOwner ? (
-                <Link href="/write" className={buttonStyles({ variant: "primary" })}>
-                  <PenSquare className="size-4" aria-hidden />
-                  Write your first article
-                </Link>
-              ) : (
-                <Link href="/articles" className={buttonStyles({ variant: "outline" })}>
-                  <FileText className="size-4" aria-hidden />
-                  Browse all articles
-                </Link>
-              )
-            }
-          />
-        )}
-          </>
         )}
       </div>
 
-      {/* Collaborated Articles Grid */}
+      {/* Saved Collections (Exact Instagram Saved UI) */}
+      {isOwner ? (
+        <div
+          id="panel-saves"
+          role="tabpanel"
+          aria-labelledby="tab-saves"
+          hidden={activeTab !== "saves"}
+          className="px-3 pt-4 sm:px-0"
+        >
+          <SavedCollections />
+        </div>
+      ) : null}
+
+      {/* Collab Grid */}
       {collabArticles.length > 0 ? (
         <div
           id="panel-collab"
           role="tabpanel"
           aria-labelledby="tab-collab"
           hidden={activeTab !== "collab"}
-          className="space-y-6 pt-6"
+          className="pt-2 sm:pt-3"
         >
-          <div className="space-y-3">
-            <p className="eyebrow text-lime">Co-authored articles ({collabArticles.length})</p>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {collabArticles.map((article) => (
-                <ArticleEditorialCard
-                  key={article.id}
-                  article={article}
-                  viewerId={viewerId}
-                  pathname={`/u/${username}?tab=collab`}
-                  showAuthor
-                />
-              ))}
-            </div>
+          <div className="grid grid-cols-3 gap-1">
+            {collabArticles.map((article) => (
+              <InstagramPostTile key={article.id} article={article} />
+            ))}
           </div>
         </div>
       ) : null}
 
-      {/* Reposted Articles Grid */}
+      {/* Reposts Grid */}
       <div
         id="panel-reposts"
         role="tabpanel"
         aria-labelledby="tab-reposts"
         hidden={activeTab !== "reposts"}
-        className="space-y-6 pt-6"
+        className="pt-2 sm:pt-3"
       >
         {repostedArticles.length > 0 ? (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {repostedArticles.map((article) =>
-              article.repostQuoteNote ? (
-                <div
-                  key={article.id}
-                  className="flex flex-col gap-3 rounded-lg border border-line bg-forest/35 p-3.5"
-                >
-                  <div className="space-y-1.5">
-                    <p className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.04em] text-lime">
-                      <Repeat2 className="size-3.5" aria-hidden />
-                      <span>Quoted</span>
-                    </p>
-                    <p className="text-sm leading-relaxed text-paper">
-                      {article.repostQuoteNote}
-                    </p>
-                  </div>
-                  <ArticleEditorialCard
-                    article={article}
-                    viewerId={viewerId}
-                    pathname={`/u/${username}?tab=reposts`}
-                    showAuthor
-                    compact
-                  />
-                </div>
-              ) : (
-                <div key={article.id} className="flex flex-col gap-2">
-                  <p className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.04em] text-muted">
-                    <Repeat2 className="size-3.5 text-lime" aria-hidden />
-                    <span>Reposted</span>
-                  </p>
-                  <ArticleEditorialCard
-                    article={article}
-                    viewerId={viewerId}
-                    pathname={`/u/${username}?tab=reposts`}
-                    showAuthor
-                  />
-                </div>
-              ),
-            )}
+          <div className="grid grid-cols-3 gap-1">
+            {repostedArticles.map((article) => (
+              <InstagramPostTile key={article.id} article={article} />
+            ))}
           </div>
         ) : (
-          <EmptyState
-            title={isOwner ? "No reposts yet" : `${profileName} has not reposted any guides yet`}
-            description="Repost helpful study guides from Articles to share them here."
-            action={
-              <Link href="/articles" className={buttonStyles({ variant: "outline" })}>
-                <FileText className="size-4" aria-hidden />
-                Browse articles
-              </Link>
-            }
-          />
+          <div className="px-4 py-12 text-center">
+            <p className="text-sm font-semibold text-paper">No reposts yet</p>
+          </div>
         )}
       </div>
 
-      {/* Owner-only private diary */}
+      {/* Owner-only Private Diary (cover-only) */}
       {isOwner && ownerStudio ? (
         <div
           id="panel-diary"
           role="tabpanel"
           aria-labelledby="tab-diary"
           hidden={activeTab !== "diary"}
-          className="space-y-6 pt-6"
+          className="px-4 pt-6"
         >
           {!ownerStudio.account.hasPassword ? (
             <EmptyState
               title="Set a password to unlock your diary"
-              description="Your Google sign-in works already. Add a password so this account can keep private pages."
+              description="Add a password so this account can keep private pages."
               action={
                 <Link href="/start?next=/diary" className={buttonStyles({ variant: "primary" })}>
                   Set a password
                 </Link>
               }
             />
-          ) : <>
-            <section aria-labelledby="profile-diary-streak" className="overflow-hidden rounded-xl border border-line bg-card">
-              <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
-                <div className="flex items-center gap-3">
-                  <span className="grid size-11 place-items-center rounded-xl bg-orange-300/10 text-orange-200"><Flame className="size-5" aria-hidden /></span>
-                  <div><p className="eyebrow">Your writing rhythm</p><h2 id="profile-diary-streak" className="mt-1 font-serif text-2xl text-paper">{ownerStudio.diaryStreak.currentStreak} day{ownerStudio.diaryStreak.currentStreak === 1 ? "" : "s"} in a row</h2><p className="mt-1 text-xs text-muted">Personal best: {ownerStudio.diaryStreak.longestStreak} day{ownerStudio.diaryStreak.longestStreak === 1 ? "" : "s"}</p></div>
+          ) : (
+            <div className="mx-auto max-w-sm space-y-3">
+              <section
+                aria-label="Your diary book"
+                className="overflow-hidden rounded-2xl border border-line bg-card"
+              >
+                <div className="relative flex min-h-72 flex-col justify-between overflow-hidden bg-forest p-6">
+                  {ownerStudio.diaryBook?.coverMimeType ? (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-cover bg-center opacity-60"
+                      style={{
+                        backgroundImage: `url(/api/diary/cover?v=${encodeURIComponent(ownerStudio.diaryBook.updatedAt)})`,
+                      }}
+                    />
+                  ) : null}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/50"
+                  />
+                  <div className="relative flex items-center justify-between text-lime">
+                    <BookOpen className="size-5" aria-hidden />
+                    <span className="font-mono text-[10px] uppercase tracking-[0.2em]">
+                      Private diary
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <h2 className="font-serif text-3xl text-paper">
+                      {ownerStudio.diaryBook?.title || "My Diary"}
+                    </h2>
+                    <p className="mt-1.5 text-xs text-paper/75">
+                      {ownerStudio.diaryLocked
+                        ? "Locked · Unlock with PIN, password, face or fingerprint"
+                        : "Open your diary to read, write, rename or change the cover."}
+                    </p>
+                    <div className="mt-4">
+                      <Link
+                        href="/diary"
+                        className={buttonStyles({ variant: "primary", size: "sm" })}
+                      >
+                        Open diary
+                      </Link>
+                    </div>
+                  </div>
                 </div>
-                <div className="flex gap-1.5" aria-label="Diary pages written in the last seven days">
-                  {ownerStudio.diaryStreak.lastSevenDays.map((day) => <span key={day.date} title={`${day.label}: ${day.done ? "page written" : day.isToday ? "today" : "no page"}`} className={`grid size-7 place-items-center rounded-full border text-[10px] ${day.done ? "border-lime bg-lime text-ink" : day.isToday ? "border-dashed border-lime/50 text-lime" : "border-line text-muted"}`}>{day.done ? "✓" : day.label.slice(0, 1)}</span>)}
-                </div>
-              </div>
-            </section>
+              </section>
 
-            <section aria-label="Your diary book" className="overflow-hidden rounded-xl border border-line bg-card">
-              <div className="grid sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-                <div className="relative flex min-h-48 flex-col justify-between overflow-hidden bg-forest p-5 sm:min-h-56 sm:p-6">
-                  {ownerStudio.diaryBook?.coverMimeType ? <div aria-hidden="true" className="absolute inset-0 bg-cover bg-center opacity-55" style={{ backgroundImage: `url(/api/diary/cover?v=${encodeURIComponent(ownerStudio.diaryBook.updatedAt)})` }} /> : null}
-                  <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-ink/45 via-ink/20 to-ink/80" />
-                  <div className="relative flex items-center justify-between text-lime"><BookOpen className="size-5" aria-hidden /><span className="font-mono text-[10px] uppercase tracking-[0.2em]">One private book</span></div>
-                  <div className="relative"><p className="font-mono text-[10px] uppercase tracking-[0.18em] text-lime">Your diary</p><h2 className="mt-2 font-serif text-3xl text-paper">{ownerStudio.diaryBook?.title || "My Diary"}</h2><p className="mt-1 text-xs text-paper/75">{ownerStudio.diaryLocked ? "Locked with your PIN · open the diary to see pages" : `${ownerStudio.diaryPageCount} page${ownerStudio.diaryPageCount === 1 ? "" : "s"} · private to your account`}</p></div>
-                </div>
-                <div className="flex flex-col justify-between gap-4 p-5 sm:p-6">
-                  <div><p className="eyebrow">One diary · all your pages</p><p className="mt-2 max-w-md text-sm leading-6 text-muted">Your pages stay together inside this book. Open it to read or write pages, search your diary, change its cover, and export a copy.</p></div>
-                  <div className="flex flex-wrap gap-2"><Link href="/diary" className={buttonStyles({ variant: "primary", size: "sm" })}>Open your diary</Link><Link href="/diary#diary-cover" className={buttonStyles({ variant: "outline", size: "sm" })}>Edit cover &amp; name</Link></div>
-                </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link
+                  href={ownerStudio.account.verifiedBadge ? "/diary" : "/subscription"}
+                  className="group flex flex-col gap-1.5 rounded-xl border border-line bg-[#141618] p-3.5 transition-colors hover:border-paper/30"
+                >
+                  <div className="flex items-center justify-between">
+                    <Users className="size-4 text-lime" aria-hidden />
+                    {!ownerStudio.account.verifiedBadge ? (
+                      <Lock className="size-3.5 text-muted" aria-hidden />
+                    ) : null}
+                  </div>
+                  <p className="text-sm font-semibold text-paper">Collab diary</p>
+                  <p className="text-[11px] leading-snug text-muted">
+                    {ownerStudio.account.verifiedBadge
+                      ? "Group diary with Blue & Yellow members"
+                      : "Verified plan required"}
+                  </p>
+                </Link>
+
+                <Link
+                  href={ownerStudio.account.verifiedBadge ? "/diary" : "/subscription"}
+                  className="group flex flex-col gap-1.5 rounded-xl border border-line bg-[#141618] p-3.5 transition-colors hover:border-paper/30"
+                >
+                  <div className="flex items-center justify-between">
+                    <Heart className="size-4 text-lime" aria-hidden />
+                    {!ownerStudio.account.verifiedBadge ? (
+                      <Lock className="size-3.5 text-muted" aria-hidden />
+                    ) : null}
+                  </div>
+                  <p className="text-sm font-semibold text-paper">Partner diary</p>
+                  <p className="text-[11px] leading-snug text-muted">
+                    {ownerStudio.account.verifiedBadge
+                      ? "Private 1-on-1 diary with anyone"
+                      : "Verified plan required"}
+                  </p>
+                </Link>
               </div>
-            </section>
-          </>}
+            </div>
+          )}
         </div>
       ) : null}
 
-      {/* Owner-only Drop Alerts & Following */}
+      {/* Owner-only Notifications & Following */}
       {isOwner && ownerStudio ? (
         <div
           id="panel-alerts"
           role="tabpanel"
           aria-labelledby="tab-alerts"
           hidden={activeTab !== "alerts"}
-          className="space-y-8 pt-6"
+          className="space-y-6 px-4 pt-5 sm:px-0"
         >
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-2xl text-paper">Drop notifications</h2>
-                <p className="mt-1 text-sm text-muted">
-                  New article alerts from creators you follow. Gmail alerts deliver automatically when{" "}
-                  <code className="font-mono text-paper">RESEND_API_KEY</code> is configured.
-                </p>
-              </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-paper">Notifications</h2>
               {ownerStudio.unreadNotifications > 0 ? (
                 <form action={markNotificationsRead}>
                   <Button type="submit" variant="outline" size="sm">
@@ -713,25 +788,23 @@ export function ProfileTabs({
             </div>
 
             {ownerStudio.notifications.length > 0 ? (
-              <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-[#141618]">
                 {ownerStudio.notifications.map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+                  <li
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 p-4"
+                  >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {!item.readAt ? <Badge tone="lime">New</Badge> : null}
-                        <Badge tone={item.emailStatus === "sent" ? "lime" : "neutral"}>
-                          {item.emailStatus === "sent"
-                            ? "Sent to Gmail"
-                            : item.emailStatus === "queued"
-                              ? "In-app (Gmail unconfigured)"
-                              : "In-app"}
-                        </Badge>
-                        <span className="label text-muted">{formatDate(item.createdAt)}</span>
+                        <span className="text-[11px] text-muted">
+                          {formatDate(item.createdAt)}
+                        </span>
                       </div>
-                      <p className="text-sm text-muted">{item.message}</p>
+                      <p className="text-xs text-muted">{item.message}</p>
                       <Link
                         href={`/articles/${item.articleSlug}`}
-                        className="inline-block font-serif text-lg text-paper hover:text-lime"
+                        className="inline-block font-serif text-base text-paper hover:text-lime"
                       >
                         {item.title}
                       </Link>
@@ -740,44 +813,44 @@ export function ProfileTabs({
                       href={`/articles/${item.articleSlug}`}
                       className={buttonStyles({ variant: "outline", size: "sm" })}
                     >
-                      Read guide
+                      Read
                     </Link>
                   </li>
                 ))}
               </ul>
             ) : (
               <EmptyState
-                title="No drop alerts yet"
-                description="Follow contributors on /articles or their profile to get instant alerts when they publish."
+                title="All caught up"
+                description="Follow creators to get notified when they post."
                 action={
-                  <Link href="/articles" className={buttonStyles({ variant: "outline" })}>
-                    <Bell className="size-4" aria-hidden />
-                    Discover creators
+                  <Link href="/articles" className={buttonStyles({ variant: "outline", size: "sm" })}>
+                    <Bell className="size-3.5" aria-hidden />
+                    Browse creators
                   </Link>
                 }
               />
             )}
           </div>
 
-          <div className="space-y-4 border-t border-line pt-6">
-            <h2 className="font-serif text-2xl text-paper">
+          <div className="space-y-3 border-t border-line pt-5">
+            <h2 className="text-sm font-semibold text-paper">
               Following ({ownerStudio.followingCreators.length})
             </h2>
             {ownerStudio.followingCreators.length > 0 ? (
-              <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-[#141618]">
                 {ownerStudio.followingCreators.map((creator) => (
                   <li
                     key={creator.id}
-                    className="flex flex-wrap items-center justify-between gap-4 p-4"
+                    className="flex flex-wrap items-center justify-between gap-3 p-3.5"
                   >
                     <div className="min-w-0">
                       <Link
                         href={`/u/${creator.username}`}
-                        className="font-serif text-lg text-paper hover:text-lime"
+                        className="text-sm font-semibold text-paper hover:text-lime"
                       >
                         {creator.name}
                       </Link>
-                      <p className="label text-muted">@{creator.username}</p>
+                      <p className="text-xs text-muted">@{creator.username}</p>
                     </div>
                     <FollowingEmailToggle
                       targetUserId={creator.id}
@@ -788,356 +861,184 @@ export function ProfileTabs({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">You are not following any contributors yet.</p>
+              <p className="text-xs text-muted">Not following anyone yet.</p>
             )}
           </div>
         </div>
       ) : null}
 
-      {/* Owner-only Saves — Instagram's private Saved tab (local bookmarks) */}
-      {isOwner ? (
-        <div
-          id="panel-saves"
-          role="tabpanel"
-          aria-labelledby="tab-saves"
-          hidden={activeTab !== "saves"}
-          className="space-y-6 pt-6"
-        >
-          {!shelfHydrated ? (
-            <div className="space-y-3" aria-hidden>
-              <div className="h-16 animate-pulse rounded-sm bg-card" />
-              <div className="h-16 animate-pulse rounded-sm bg-card" />
-            </div>
-          ) : bookmarks.length > 0 ? (
-            <ul className="border-b border-line">
-              {bookmarks.map((item) => (
-                <ShelfRow key={item.slug} item={item} onRemove={removeBookmark} />
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              title="Nothing saved yet"
-              description="Tap Save on any article or resource to keep it here. Saves live in this browser only."
-              action={
-                <Link href="/library" className={buttonStyles({ variant: "outline" })}>
-                  Browse the library
-                </Link>
-              }
-            />
-          )}
-        </div>
-      ) : null}
-
-      {/* Mentions — approved comments by others that @-mention this profile */}
+      {/* Mentions */}
       {mentions.length > 0 ? (
         <div
           id="panel-mentions"
           role="tabpanel"
           aria-labelledby="tab-mentions"
           hidden={activeTab !== "mentions"}
-          className="space-y-6 pt-6"
+          className="px-4 pt-5 sm:px-0"
         >
-          <div className="space-y-3">
-            <p className="eyebrow text-lime">Mentions ({mentions.length})</p>
-            <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
-              {mentions.map((mention) => (
-                <li key={mention.id} className="space-y-2 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                    <span>{mention.targetTitle ?? "Discussion comment"}</span>
-                    <span className="label">{formatDate(mention.createdAt)}</span>
-                  </div>
-                  <p className="text-sm leading-relaxed text-paper/90">{mention.body}</p>
-                  {mention.targetUrl ? (
-                    <Link
-                      href={mention.targetUrl}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
-                    >
-                      Open thread
-                      <ArrowUpRight className="size-3.5" aria-hidden />
-                    </Link>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Friends-tier diary — mutual followers only, one page at a time opt-in */}
-      {!isOwner && friendDiaryPages.length > 0 ? (
-        <div
-          id="panel-friends"
-          role="tabpanel"
-          aria-labelledby="tab-friends"
-          hidden={activeTab !== "friends"}
-          className="space-y-5 pt-6"
-        >
-          <div className="space-y-1.5">
-            <p className="eyebrow inline-flex items-center gap-1.5">
-              <Users className="size-3.5 text-lime" aria-hidden />
-              Shared with friends
-            </p>
-            <h2 className="font-serif text-2xl text-paper">
-              {profileName} shared {friendDiaryPages.length} page
-              {friendDiaryPages.length === 1 ? "" : "s"}
-            </h2>
-            <p className="max-w-2xl text-sm leading-6 text-muted">
-              Pages they chose to open to people they follow who also follow them back. Every
-              other page in their diary stays private.
-            </p>
-          </div>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
-            {friendDiaryPages.map((page) => (
-              <li key={page.id} className="p-4 sm:p-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-mono text-[11px] text-lime">{formatDate(page.entryDate)}</p>
-                  {page.mood ? (
-                    <span className="rounded-full border border-line px-2 py-0.5 text-[11px] capitalize text-muted">
-                      {page.mood}
-                    </span>
-                  ) : null}
-                  {parseDiaryTags(page.tags).slice(0, 8).map((tag) => (
-                    <span
-                      key={`${page.id}-${tag}`}
-                      className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted"
-                    >
-                      #{tag}
-                    </span>
-                  ))}
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-[#141618]">
+            {mentions.map((mention) => (
+              <li key={mention.id} className="space-y-1.5 p-4">
+                <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                  <span className="truncate">{mention.targetTitle ?? "Comment"}</span>
+                  <span className="shrink-0">{formatDate(mention.createdAt)}</span>
                 </div>
-                <h3 className="mt-1.5 font-serif text-xl text-paper">
-                  {page.title || "Untitled page"}
-                </h3>
-                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-paper/90">
-                  {page.body}
-                </p>
+                <p className="text-sm leading-relaxed text-paper/90">{mention.body}</p>
+                {mention.targetUrl ? (
+                  <Link
+                    href={mention.targetUrl}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
+                  >
+                    Open
+                    <ArrowUpRight className="size-3.5" aria-hidden />
+                  </Link>
+                ) : null}
               </li>
             ))}
           </ul>
         </div>
       ) : null}
 
-      {/* Creator Public Comments & Reviews */}
+      {/* Visitor Activity */}
       <div
         id="panel-comments"
         role="tabpanel"
         aria-labelledby="tab-comments"
         hidden={activeTab !== "comments"}
-        className="space-y-6 pt-6"
+        className="space-y-4 px-4 pt-5 sm:px-0"
       >
         {comments.length > 0 || reviews.length > 0 ? (
-          <div className="space-y-6">
+          <>
             {comments.length > 0 ? (
-              <div className="space-y-3">
-                <p className="eyebrow text-lime">Discussion comments ({comments.length})</p>
-                <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
-                  {comments.map((comment) => (
-                    <li key={comment.id} className="space-y-2 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                        <span>{comment.targetTitle ?? "Discussion comment"}</span>
-                        <span className="label">{formatDate(comment.createdAt)}</span>
-                      </div>
-                      <p className="text-sm leading-relaxed text-paper/90">{comment.body}</p>
-                      {comment.targetUrl ? (
-                        <Link
-                          href={comment.targetUrl}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
-                        >
-                          Open thread
-                          <ArrowUpRight className="size-3.5" aria-hidden />
-                        </Link>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-[#141618]">
+                {comments.map((comment) => (
+                  <li key={comment.id} className="space-y-1.5 p-4">
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="truncate">{comment.targetTitle ?? "Comment"}</span>
+                      <span className="shrink-0">{formatDate(comment.createdAt)}</span>
+                    </div>
+                    <p className="text-sm leading-relaxed text-paper/90">{comment.body}</p>
+                    {comment.targetUrl ? (
+                      <Link
+                        href={comment.targetUrl}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
+                      >
+                        Open
+                        <ArrowUpRight className="size-3.5" aria-hidden />
+                      </Link>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             ) : null}
 
             {reviews.length > 0 ? (
-              <div className="space-y-3">
-                <p className="eyebrow text-lime">Study reviews ({reviews.length})</p>
-                <ul className="divide-y divide-line rounded-lg border border-line bg-forest/35">
-                  {reviews.map((review) => (
-                    <li key={review.id} className="space-y-2 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                        <span className="inline-flex items-center gap-1.5 text-lime">
-                          <Star className="size-3.5 fill-lime" aria-hidden />
-                          <span>{review.rating}/5</span>
-                          {review.course ? <span className="text-muted">· {review.course}</span> : null}
-                        </span>
-                        <span className="label">{formatDate(review.createdAt)}</span>
-                      </div>
-                      <p className="text-sm leading-relaxed text-paper/90">{review.body}</p>
-                      {review.resourceSlug ? (
-                        <Link
-                          href={`/library/${review.resourceSlug}`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
-                        >
-                          {review.resourceTitle ?? "Reviewed resource"}
-                          <ArrowUpRight className="size-3.5" aria-hidden />
-                        </Link>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-[#141618]">
+                {reviews.map((review) => (
+                  <li key={review.id} className="space-y-1.5 p-4">
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                      <span className="inline-flex items-center gap-1.5 text-lime">
+                        <Star className="size-3.5 fill-lime" aria-hidden />
+                        {review.rating}/5
+                      </span>
+                      <span>{formatDate(review.createdAt)}</span>
+                    </div>
+                    <p className="text-sm leading-relaxed text-paper/90">{review.body}</p>
+                    {review.resourceSlug ? (
+                      <Link
+                        href={`/library/${review.resourceSlug}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-lime hover:underline"
+                      >
+                        {review.resourceTitle ?? "Resource"}
+                        <ArrowUpRight className="size-3.5" aria-hidden />
+                      </Link>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             ) : null}
-          </div>
+          </>
         ) : (
-          <EmptyState
-            title="No public comments or reviews yet"
-            description={`Approved comments and reviews posted by ${profileName} appear here.`}
-          />
+          <div className="px-4 py-12 text-center">
+            <p className="text-sm font-semibold text-paper">No activity yet</p>
+          </div>
         )}
       </div>
 
-      {/* Creator About */}
+      {/* About Tab */}
       <div
         id="panel-about"
         role="tabpanel"
         aria-labelledby="tab-about"
         hidden={activeTab !== "about"}
-        className="pt-8"
+        className="px-4 pt-5 sm:px-0"
       >
-        <div className="grid gap-6 md:grid-cols-[1.3fr_1fr]">
-          <div className="space-y-6 rounded-lg border border-line bg-forest/40 p-6">
-            <div>
-              <p className="eyebrow">Creator bio</p>
-              <h2 className="mt-2 font-serif text-2xl text-paper">{profileName}</h2>
-              {bio ? (
-                <p className="mt-3 whitespace-pre-line text-base leading-relaxed text-paper/90">
-                  {bio}
-                </p>
-              ) : (
-                <p className="mt-3 text-sm leading-relaxed text-muted">
-                  Student contributor publishing study notes and exam walkthroughs on BlackStudy.
-                </p>
-              )}
-              {isOwner ? (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onOpenEditor("profile")}
-                  >
-                    <Settings className="size-3.5" aria-hidden />
-                    Edit bio &amp; links
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onOpenEditor("account")}
-                  >
-                    Account &amp; password
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-
-            <div className="grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
-              <div>
-                <p className="label text-muted">Member since</p>
-                <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-paper">
-                  <CalendarDays className="size-4 text-lime" aria-hidden />
-                  {formatDate(joinedAt, "long")}
-                </p>
-              </div>
+        <div className="grid gap-4 md:grid-cols-[1.3fr_1fr]">
+          <div className="space-y-4 rounded-xl border border-line bg-[#141618] p-5">
+            <h2 className="text-sm font-semibold text-paper">About {profileName}</h2>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-paper/85">
+              {bio || "Contributor on BlackStudy."}
+            </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-line/70 pt-3 text-xs text-muted">
+              <span className="inline-flex items-center gap-1.5 text-paper/85">
+                <CalendarDays className="size-3.5 text-lime" aria-hidden />
+                Joined {formatDate(joinedAt, "long")}
+              </span>
               {location ? (
-                <div>
-                  <p className="label text-muted">Location</p>
-                  <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-paper">
-                    <MapPin className="size-4 text-lime" aria-hidden />
-                    {location}
-                  </p>
-                </div>
+                <span className="inline-flex items-center gap-1.5 text-paper/85">
+                  <MapPin className="size-3.5 text-lime" aria-hidden />
+                  {location}
+                </span>
               ) : null}
+              {gender ? <span>{gender}</span> : null}
             </div>
-
             {topics.length > 0 ? (
-              <div className="border-t border-line pt-5">
-                <p className="eyebrow mb-3">Subjects covered</p>
-                <div className="flex flex-wrap gap-2">
-                  {topics.map((topic) => (
-                    <Link
-                      key={topic.id}
-                      href={`/subjects/${topic.slug}`}
-                      className="inline-flex items-center gap-2 rounded-sm border border-line bg-ink/60 px-3 py-1.5 text-xs text-paper transition-colors hover:border-lime/50 hover:text-lime"
-                    >
-                      <BookOpen className="size-3.5 text-lime" aria-hidden />
-                      <span>
-                        {topic.code} · {topic.name}
-                      </span>
-                      <span className="label text-muted">({topic.count})</span>
-                    </Link>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5 border-t border-line/70 pt-3">
+                {topics.map((topic) => (
+                  <Link
+                    key={topic.id}
+                    href={`/subjects/${topic.slug}`}
+                    className="rounded-full bg-[#262626] px-3 py-1 text-xs text-paper hover:text-lime"
+                  >
+                    {topic.code} · {topic.name}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+            {isOwner ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button type="button" variant="outline" size="sm" onClick={() => onOpenEditor("profile")}>
+                  <Settings className="size-3.5" aria-hidden />
+                  Edit profile
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => onOpenEditor("account")}>
+                  Account &amp; password
+                </Button>
               </div>
             ) : null}
           </div>
 
-          <div className="space-y-5 rounded-lg border border-line bg-forest/40 p-6">
-            <div>
-              <p className="eyebrow">Publishing totals</p>
-              <div className="mt-3 grid grid-cols-2 gap-2.5">
-                <div className="rounded-md border border-line bg-ink/50 p-3">
-                  <p className="label text-muted">Articles</p>
-                  <p className="mt-1 font-serif text-xl text-paper">{formatCompactCount(publishedCount)}</p>
-                </div>
-                <div className="rounded-md border border-line bg-ink/50 p-3">
-                  <p className="label text-muted">Followers</p>
-                  <p className="mt-1 font-serif text-xl text-paper">{formatCompactCount(followerCount)}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-line pt-5">
-              <p className="eyebrow mb-3">Links &amp; profiles</p>
-              {socialItems.length > 0 ? (
-                <ul className="space-y-2">
-                  {socialItems.map((item) => (
-                    <li key={`${item.label}-${item.href}`}>
-                      <a
-                        href={item.href}
-                        target="_blank"
-                        rel="noopener noreferrer nofollow"
-                        className="flex items-center justify-between gap-3 rounded-sm border border-line bg-ink/50 px-3.5 py-2.5 text-sm text-paper transition-colors hover:border-lime/50 hover:text-lime"
-                      >
-                        <span className="inline-flex min-w-0 items-center gap-2">
-                          <Globe className="size-4 shrink-0 text-lime" aria-hidden />
-                          <span className="font-medium">{item.label}</span>
-                          <span className="label truncate text-muted">{item.host}</span>
-                        </span>
-                        <ArrowUpRight className="size-4 shrink-0 text-muted" aria-hidden />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted">No external links added yet.</p>
-              )}
-            </div>
-
-            <div className="border-t border-line pt-4">
-              <Link
-                href={isOwner ? "/write" : `/articles?author=${encodeURIComponent(username)}`}
-                className={buttonStyles({
-                  variant: isOwner ? "primary" : "outline",
-                  size: "sm",
-                  className: "w-full",
-                })}
-              >
-                {isOwner ? (
-                  <>
-                    <PenSquare className="size-3.5" aria-hidden />
-                    Write another article
-                  </>
-                ) : (
-                  <>Filter @{username} in Articles</>
-                )}
-              </Link>
-            </div>
+          <div className="space-y-3 rounded-xl border border-line bg-[#141618] p-5">
+            <h2 className="text-sm font-semibold text-paper">Links</h2>
+            {socialItems.length > 0 ? (
+              <ul className="space-y-2">
+                {socialItems.map((item) => (
+                  <li key={`${item.label}-${item.href}`}>
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#202327] px-3 py-2 text-sm text-paper hover:text-lime"
+                    >
+                      <span className="truncate font-medium">{item.label}</span>
+                      <ArrowUpRight className="size-3.5 shrink-0 text-muted" aria-hidden />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">No links added.</p>
+            )}
           </div>
         </div>
       </div>

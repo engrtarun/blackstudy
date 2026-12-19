@@ -1,33 +1,23 @@
 /**
- * Per-page diary audience. Every page is private unless the owner explicitly
- * moves it to `friends`, and `friends` only ever means mutual followers —
- * never a public URL, never a feed, never the MCP surface.
- *
- * The allowlist lives here so the server action, the editor UI and the tests
- * all agree on exactly two values.
+ * Personal diary pages are strictly private. Sharing happens at the diary book
+ * level (Collaborative or 1-on-1 Partner diaries), never on individual pages.
  */
-export const DIARY_VISIBILITIES = ["private", "friends"] as const;
+export const DIARY_VISIBILITIES = ["private"] as const;
 
 export type DiaryVisibility = (typeof DIARY_VISIBILITIES)[number];
 
 export function isDiaryVisibility(value: unknown): value is DiaryVisibility {
-  return typeof value === "string" && (DIARY_VISIBILITIES as readonly string[]).includes(value);
+  return value === "private";
 }
 
-/**
- * Reads the `visibility` form field. Unknown, missing or blank input always
- * falls back to `private` — a malformed field can never widen an audience.
- */
-export function normalizeDiaryVisibility(value: unknown): DiaryVisibility {
-  return isDiaryVisibility(value) ? value : "private";
+export function normalizeDiaryVisibility(_value: unknown): DiaryVisibility {
+  return "private";
 }
 
-export function diaryVisibilityLabel(value: DiaryVisibility): string {
-  return value === "friends" ? "Friends" : "Private";
+export function diaryVisibilityLabel(_value: DiaryVisibility): string {
+  return "Private";
 }
 
-export function diaryVisibilityHint(value: DiaryVisibility): string {
-  return value === "friends"
-    ? "Shared with mutual followers only."
-    : "Only your account can read this page.";
+export function diaryVisibilityHint(_value: DiaryVisibility): string {
+  return "Only your account can read this page.";
 }

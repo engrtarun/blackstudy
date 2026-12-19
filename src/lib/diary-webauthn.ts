@@ -1,4 +1,5 @@
 import "server-only";
+import { headers } from "next/headers";
 import { and, desc, eq, lt } from "drizzle-orm";
 import {
   generateAuthenticationOptions,
@@ -26,14 +27,35 @@ const RP_NAME = "BlackStudy";
 
 type Kind = "register" | "unlock";
 
-/** The RP ID is the bare host, so a subdomain deployment cannot widen it. */
-export function webauthnEnvironment(): { rpID: string; origin: string } | null {
-  let url: URL;
+/** The RP ID is derived from the active request host (falling back to siteBase) so localhost and production both verify cleanly. */
+export async function webauthnEnvironment(): Promise<{ rpID: string; origin: string } | null> {
+  let reqHost = "";
+  let reqProto = "";
   try {
-    url = new URL(siteBase());
+    const h = await headers();
+    reqHost = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0]?.trim() ?? "";
+    reqProto = (h.get("x-forwarded-proto") ?? "").split(",")[0]?.trim().toLowerCase() ?? "";
   } catch {
-    return null;
+    reqHost = "";
   }
+
+  let url: URL;
+  if (reqHost) {
+    const isLocal = reqHost.startsWith("localhost") || reqHost.startsWith("127.0.0.1");
+    const proto = reqProto === "http" || reqProto === "https" ? reqProto : isLocal ? "http" : "https";
+    try {
+      url = new URL(`${proto}://${reqHost}`);
+    } catch {
+      return null;
+    }
+  } else {
+    try {
+      url = new URL(siteBase());
+    } catch {
+      return null;
+    }
+  }
+
   if (url.hostname === "localhost") return { rpID: "localhost", origin: url.origin };
   if (url.protocol !== "https:") return null;
   // RP IDs cannot be IP addresses other than the localhost special case.
@@ -121,7 +143,7 @@ export async function beginBiometricRegistration(input: {
   username: string;
   displayName: string;
 }) {
-  const env = webauthnEnvironment();
+  const env = await webauthnEnvironment();
   if (!env) {
     return fail("Device unlock needs the site's real https address. Open BlackStudy on its normal domain and try again.");
   }
@@ -160,7 +182,7 @@ export async function finishBiometricRegistration(input: {
   response: RegistrationResponseJSON;
   label: string;
 }) {
-  const env = webauthnEnvironment();
+  const env = await webauthnEnvironment();
   if (!env) return fail("Device unlock is not available on this address.");
 
   const challenge = await takeChallenge(input.userId, "register");
@@ -228,7 +250,7 @@ export async function removeBiometricDevice(userId: string, credentialId: string
 }
 
 export async function beginBiometricUnlock(userId: string) {
-  const env = webauthnEnvironment();
+  const env = await webauthnEnvironment();
   if (!env) return fail("Device unlock is not available on this address.");
 
   const db = await getDb();
@@ -256,7 +278,7 @@ export async function finishBiometricUnlock(input: {
   userId: string;
   response: AuthenticationResponseJSON;
 }) {
-  const env = webauthnEnvironment();
+  const env = await webauthnEnvironment();
   if (!env) return fail("Device unlock is not available on this address.");
 
   const db = await getDb();

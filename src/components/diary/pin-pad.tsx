@@ -9,9 +9,9 @@ export type PinTone = "idle" | "error" | "ok";
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
 
 const keyFocus =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime/70 focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5624]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card";
 const keyBase =
-  "min-h-12 touch-manipulation rounded-sm border border-line bg-card font-mono text-lg text-paper transition-colors hover:border-lime/50 hover:text-lime disabled:opacity-40";
+  "min-h-12 touch-manipulation rounded-sm border border-line bg-card font-mono text-lg text-paper transition-colors hover:border-[#ff5624]/60/50 hover:text-[#ff5624] disabled:opacity-40";
 
 /**
  * Four visible slots over one real input, plus a keypad that also works with a
@@ -118,17 +118,17 @@ export function PinPad({
                 key={index}
                 className={cn(
                   "grid h-14 w-12 place-items-center rounded-sm border transition-colors duration-150",
-                  filled ? "border-lime/60 bg-lime/10" : "border-line bg-forest/60",
+                  filled ? "border-[#ff5624]/60 bg-[#ff5624]/10" : "border-line bg-forest/60",
                   tone === "error" && filled && "border-[#a65a4a] bg-[#2a1714]",
-                  tone === "ok" && "border-lime bg-lime",
-                  index === value.length && !disabled && "border-lime/50 ring-1 ring-lime/20",
+                  tone === "ok" && "border-[#ff5624] bg-[#ff5624]",
+                  index === value.length && !disabled && "border-[#ff5624]/50 ring-1 ring-lime/20",
                 )}
               >
                 {filled ? (
                   <span
                     className={cn(
                       "diary-pop size-2 rounded-full",
-                      tone === "ok" ? "bg-ink" : "bg-lime",
+                      tone === "ok" ? "bg-ink" : "bg-[#ff5624]",
                     )}
                   />
                 ) : null}
@@ -180,7 +180,7 @@ export function PinPad({
           }}
           aria-label="Delete last digit"
           className={cn(
-            "grid min-h-12 touch-manipulation place-items-center rounded-sm border border-line bg-card text-muted transition-colors hover:border-lime/50 hover:text-paper disabled:opacity-30",
+            "grid min-h-12 touch-manipulation place-items-center rounded-sm border border-line bg-card text-muted transition-colors hover:border-[#ff5624]/60/50 hover:text-paper disabled:opacity-30",
             keyFocus,
           )}
         >

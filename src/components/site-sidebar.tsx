@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bookmark,
+  Activity,
   CalendarDays,
-  CalendarRange,
   Check,
+  ClipboardCheck,
   Compass,
   FileText,
   GraduationCap,
@@ -16,6 +16,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  MessageSquareWarning,
   SquarePen,
 } from "lucide-react";
 import { ProfileAccountSwitcher } from "@/components/profile/profile-account-switcher";
@@ -25,11 +26,6 @@ import { Wordmark } from "@/components/wordmark";
 import { logoutUser } from "@/lib/actions/user-auth";
 import { courses, resolveCourseLabel, type CourseId } from "@/lib/courses";
 import { setCourse, useCourseSelection } from "@/lib/course-selection";
-import {
-  getBookmarksSnapshot,
-  getServerShelfSnapshot,
-  subscribeToShelf,
-} from "@/lib/shelf";
 import { cn } from "@/lib/utils";
 
 function BlackStudyMark() {
@@ -74,12 +70,6 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
   const pathname = usePathname();
   const user = useAuthUser();
   const selectedCourse = useCourseSelection();
-  const savedItems = useSyncExternalStore(
-    subscribeToShelf,
-    getBookmarksSnapshot,
-    getServerShelfSnapshot,
-  );
-  const savedCount = savedItems.length;
 
   const [hovered, setHovered] = useState(false);
   const [focusedWithin, setFocusedWithin] = useState(false);
@@ -148,12 +138,11 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
     { href: "/", label: "Home", icon: Home, exact: true },
     { href: "/articles", label: "Articles", icon: FileText },
     { href: "/feed", label: "Feed", icon: LayoutGrid },
-    { href: "/calendar", label: "Calendar", icon: CalendarRange },
-    { href: "/exams", label: "Exams", icon: CalendarDays },
+    { href: "/calendar", label: "Calendar", icon: CalendarDays },
+    { href: "/exams", label: "Exams", icon: ClipboardCheck },
     { href: "/subjects", label: "Subjects", icon: Compass },
   ];
 
-  const savedActive = isActive("/bookmarks");
   const writeActive = isActive("/write");
   const profileActive = user ? isActive(`/u/${user.username}`) : isActive("/login");
   const unreadCount = user?.unreadNotifications ?? 0;
@@ -170,9 +159,6 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
           pointerInteractedRef.current = false;
         }}
         onMouseEnter={() => setHovered(true)}
-        onMouseMove={() => {
-          if (!hovered) setHovered(true);
-        }}
         onMouseLeave={() => {
           setHovered(false);
           if (!courseOpen && !moreOpen) setFocusedWithin(false);
@@ -354,45 +340,6 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
             ) : null}
           </div>
 
-          {/* Saved */}
-          <Link
-            href="/bookmarks"
-            onClick={closeMenus}
-            aria-current={savedActive ? "page" : undefined}
-            title={!expanded ? "Saved" : undefined}
-            className={cn(
-              "flex h-11 w-full items-center gap-3 overflow-hidden rounded-lg pl-3 pr-3 text-sm transition-colors duration-150",
-              savedActive
-                ? "bg-card font-semibold text-paper"
-                : "font-medium text-muted hover:bg-card/75 hover:text-paper",
-            )}
-          >
-            <span className="relative flex size-6 shrink-0 items-center justify-center">
-              <Bookmark
-                className={cn("size-[21px]", savedActive ? "text-lime" : "text-paper/85")}
-                strokeWidth={savedActive ? 2.2 : 1.75}
-                aria-hidden
-              />
-              {savedCount > 0 ? (
-                <span
-                  aria-hidden
-                  className="absolute -right-0.5 -top-0.5 size-2 rounded-full border border-ink bg-lime"
-                />
-              ) : null}
-            </span>
-            <span
-              className={cn(
-                "flex-1 whitespace-nowrap transition-opacity duration-150",
-                expanded ? "opacity-100" : "opacity-0",
-              )}
-            >
-              Saved
-            </span>
-            {savedCount > 0 && expanded ? (
-              <span className="label shrink-0 text-lime">{savedCount}</span>
-            ) : null}
-          </Link>
-
           {/* Write / Create */}
           <Link
             href="/write"
@@ -565,6 +512,30 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
 
                   {user ? (
                     <div className="border-t border-line pt-2 pb-1">
+                      <Link
+                        href="/activity"
+                        role="menuitem"
+                        onClick={closeMenus}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-card",
+                          isActive("/activity") ? "bg-card text-lime" : "text-paper",
+                        )}
+                      >
+                        <Activity className="size-4 text-muted" aria-hidden />
+                        <span>Your activity</span>
+                      </Link>
+                      <Link
+                        href="/report"
+                        role="menuitem"
+                        onClick={closeMenus}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-card",
+                          isActive("/report") ? "bg-card text-lime" : "text-paper",
+                        )}
+                      >
+                        <MessageSquareWarning className="size-4 text-muted" aria-hidden />
+                        <span>Report a problem</span>
+                      </Link>
                       <Link href="/diary" role="menuitem" onClick={closeMenus} className="block rounded-md px-2.5 py-2 text-sm text-paper transition-colors hover:bg-card">Private diary</Link>
                       <Link href="/settings/ai-access" role="menuitem" onClick={closeMenus} className="block rounded-md px-2.5 py-2 text-sm text-paper transition-colors hover:bg-card">AI and MCP access</Link>
                       <Link
@@ -605,6 +576,18 @@ export function SiteSidebar({ visible = true }: { visible?: boolean }) {
                     </div>
                   ) : (
                     <div className="border-t border-line pt-2 pb-1">
+                      <Link
+                        href="/report"
+                        role="menuitem"
+                        onClick={closeMenus}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-card",
+                          isActive("/report") ? "bg-card text-lime" : "text-paper",
+                        )}
+                      >
+                        <MessageSquareWarning className="size-4 text-muted" aria-hidden />
+                        <span>Report a problem</span>
+                      </Link>
                       <Link
                         href="/signup"
                         role="menuitem"

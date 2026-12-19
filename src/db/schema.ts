@@ -1185,7 +1185,7 @@ export const diaryLockEvents = sqliteTable(
   ],
 );
 
-/** A separate co-authored book. Access starts only after the invited friend accepts. */
+/** A separate co-authored book. Type `collab` allows multiple blue/yellow collaborators; `partner` allows one person without a badge requirement. Created only by a blue-verified owner. */
 export const sharedDiaryBooks = sqliteTable(
   "shared_diary_books",
   {
@@ -1193,6 +1193,9 @@ export const sharedDiaryBooks = sqliteTable(
     ownerUserId: text("owner_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     invitedUserId: text("invited_user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull().default("Our Diary"),
+    bookType: text("book_type", { enum: ["collab", "partner"] }).notNull().default("partner"),
+    coverMimeType: text("cover_mime_type"),
+    coverDataBase64: text("cover_data_base64"),
     status: text("status", { enum: ["pending", "accepted", "declined", "revoked"] }).notNull().default("pending"),
     createdAt: text("created_at").notNull(),
     acceptedAt: text("accepted_at"),
@@ -1201,6 +1204,24 @@ export const sharedDiaryBooks = sqliteTable(
   (table) => [
     index("shared_diary_owner_idx").on(table.ownerUserId, table.updatedAt),
     index("shared_diary_invited_idx").on(table.invitedUserId, table.status, table.updatedAt),
+  ],
+);
+
+/** Membership rows for multi-user collaborative and 1-on-1 partner diaries. */
+export const sharedDiaryMembers = sqliteTable(
+  "shared_diary_members",
+  {
+    id: text("id").primaryKey(),
+    bookId: text("book_id").notNull().references(() => sharedDiaryBooks.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["pending", "accepted", "declined", "revoked"] }).notNull().default("pending"),
+    createdAt: text("created_at").notNull(),
+    acceptedAt: text("accepted_at"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("shared_diary_members_book_user_idx").on(table.bookId, table.userId),
+    index("shared_diary_members_user_status_idx").on(table.userId, table.status, table.updatedAt),
   ],
 );
 

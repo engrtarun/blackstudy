@@ -6,11 +6,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Info,
   Pause,
   Play,
   Plus,
-  ShieldCheck,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -258,7 +256,7 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
       <div
         aria-atomic="false"
         aria-live={userPaused ? "polite" : "off"}
-        className="relative h-[clamp(360px,54vh,470px)] overflow-hidden lg:h-[72vh] lg:min-h-[560px] lg:max-h-[860px]"
+        className="relative h-[clamp(440px,64svh,560px)] w-full overflow-hidden bg-[#0a0c0b] lg:h-[clamp(560px,80vh,860px)]"
       >
         {slides.map((entry, i) => {
           const active = i === index;
@@ -276,34 +274,27 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                 active ? "opacity-100" : "pointer-events-none opacity-0",
               )}
             >
-              {/* Covers and trailers carry baked-in type (banners, view
-                  counts), so they sit fully inside the billboard instead of
-                  being sliced by cover-fit. A dark plate fills the letterbox
-                  and the gradients below keep the copy readable over it. */}
+              {/* Full-bleed edge-to-edge TOTT / Netflix canvas: zero blur, zero
+                  letterbox bars, zero split cut. */}
               {entry.image ? (
-                <>
-                  <div aria-hidden className="absolute inset-0 bg-[#0a0e0c]" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    data-hero-media
-                    src={entry.image}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                    loading={active ? "eager" : "lazy"}
-                    fetchPriority={active ? "high" : "low"}
-                    decoding="async"
-                    className="absolute inset-0 size-full object-contain"
-                  />
-                </>
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  data-hero-media
+                  src={entry.image}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  loading={active ? "eager" : "lazy"}
+                  fetchPriority={active ? "high" : "low"}
+                  decoding="async"
+                  className="absolute inset-0 size-full object-cover object-center"
+                />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-forest via-ink to-black" />
+                <div className="absolute inset-0 bg-gradient-to-br from-[#16221b] via-[#0d120f] to-[#050706]" />
               )}
+
               {entry.video &&
               !failedVideos.includes(entry.id) &&
               (videoCacheReady || !isVideoAssetPath(entry.video)) ? (
-                // Locally hosted mp4 trailer over the poster; a broken file
-                // drops back to the image via onError. No loop: the slide is
-                // held until the trailer finishes, then the carousel moves on.
                 <video
                   data-hero-media
                   src={cachedVideoSources[entry.video] ?? entry.video}
@@ -318,8 +309,6 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                     if (count > 1) {
                       goTo(index + 1);
                     } else {
-                      // Single-slide wall: replay the only trailer instead of
-                      // freezing on its last frame.
                       const video = event.currentTarget;
                       video.currentTime = 0;
                       void video.play().catch(() => {});
@@ -330,71 +319,93 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
                       list.includes(entry.id) ? list : [...list, entry.id],
                     )
                   }
-                  className="absolute inset-0 size-full object-contain"
+                  className="absolute inset-0 size-full object-cover object-center"
                 />
               ) : null}
+
+              {/* Subtle cinematic scrims only for text legibility — no heavy black slab */}
               <div
                 aria-hidden
-                className="absolute inset-0 bg-gradient-to-r from-black via-black/80 to-black/15"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/30"
               />
               <div
                 aria-hidden
-                className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-black/80 via-black/25 to-transparent"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/25 to-transparent"
               />
-              <div
-                aria-hidden
-                className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black via-black/70 to-transparent"
-              />
+
+              {/* Top-left TOTT-style compact badge */}
+              {entry.chip ? (
+                <div
+                  style={{ left: GUTTER }}
+                  className="absolute top-5 z-10 lg:top-8"
+                >
+                  <span className="inline-flex items-center rounded-[4px] border border-amber-400/50 bg-black/55 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-300 backdrop-blur-sm">
+                    {entry.chip}
+                  </span>
+                </div>
+              ) : null}
+
+              {/* Bottom-left bold Netflix / TOTT editorial stack */}
               <div
                 data-hero-content
                 style={{ paddingInline: GUTTER }}
                 className="relative flex h-full flex-col justify-end pb-12 lg:pb-16"
               >
-                <div className="max-w-3xl">
-                  <p data-hero-anim className="label text-lime">
-                    {entry.eyebrow}
-                  </p>
+                <div className="max-w-2xl">
+                  <div data-hero-anim className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center rounded-[4px] bg-lime px-2.5 py-0.5 font-sans text-[10px] font-bold uppercase tracking-[0.1em] text-black">
+                      {entry.eyebrow}
+                    </span>
+                    <span className="text-[11px] font-semibold tracking-[0.04em] text-white/90 [text-shadow:0_1px_6px_rgba(0,0,0,0.8)]">
+                      BlackStudy Original
+                    </span>
+                  </div>
+
                   <h2
                     data-hero-anim
-                    className="mt-2 font-serif text-[1.3rem] leading-[1.1] tracking-[-0.02em] text-white md:mt-3 md:text-[2rem] md:leading-[1.06] md:tracking-[-0.025em] xl:text-[2.5rem]"
+                    className="mt-3 font-[family-name:var(--font-portal-display)] text-[2rem] font-extrabold uppercase leading-[0.98] tracking-[-0.03em] text-white [text-shadow:0_4px_24px_rgba(0,0,0,0.65)] sm:text-[3rem] lg:text-[4rem]"
                   >
                     {entry.title}
                   </h2>
-                  <p
-                    data-hero-anim
-                    className="mt-3 hidden max-w-2xl text-[13px] leading-relaxed text-white/75 md:line-clamp-2 md:text-sm"
-                  >
-                    {entry.dek}
-                  </p>
+
                   {entry.meta ? (
-                    <p data-hero-anim className="mt-2.5 hidden text-xs text-white/55 md:block">
+                    <p
+                      data-hero-anim
+                      className="mt-2.5 text-xs font-medium tracking-[0.02em] text-white/85 [text-shadow:0_1px_6px_rgba(0,0,0,0.8)] sm:text-sm"
+                    >
                       {entry.meta}
                     </p>
                   ) : null}
-                  <div data-hero-anim className="mt-4 flex flex-wrap items-center gap-2.5 lg:mt-6 lg:gap-4">
-                    <Link
-                      href={entry.href}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-md bg-white px-4 text-[0.85rem] font-bold text-black shadow-[0_10px_30px_-14px_rgba(0,0,0,0.9)] transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white lg:min-h-14 lg:gap-3 lg:px-6 lg:text-sm xl:min-h-[64px] xl:px-7 xl:text-base"
-                    >
-                      <Play className="size-4 fill-current lg:size-5 xl:size-6" aria-hidden />
-                      {entry.cta}
-                    </Link>
-                    <SlideSave entry={entry} />
-                    <Link
-                      href={entry.href}
-                      aria-label={`Open ${entry.title}`}
-                      className="hidden size-12 place-items-center rounded-full bg-[#2e2e2e] text-white transition hover:bg-[#3d3d3d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white md:grid lg:size-14 xl:size-16"
-                    >
-                      <Info className="size-5 lg:size-6 xl:size-7" aria-hidden />
-                    </Link>
-                  </div>
+
                   <p
                     data-hero-anim
-                    className="mt-3 flex items-center gap-2 text-[11px] text-white/80 lg:mt-4 lg:text-xs"
+                    className="mt-1.5 line-clamp-2 max-w-xl text-[12px] font-medium uppercase tracking-[0.08em] text-white/65 sm:text-xs"
                   >
-                    <ShieldCheck className="size-3.5 shrink-0 text-lime lg:size-4" aria-hidden />
-                    Watch for free · no login needed
+                    {entry.dek}
                   </p>
+
+                  {/* TOTT 3-action bar: Primary solid + More Info + Add to My List */}
+                  <div
+                    data-hero-anim
+                    className="mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3"
+                  >
+                    <Link
+                      href={entry.href}
+                      className="inline-flex h-10 items-center gap-2 rounded-md bg-lime px-5 text-xs font-bold text-black shadow-[0_8px_24px_-10px_rgba(200,241,105,0.6)] transition hover:bg-lime/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-11 sm:px-6 sm:text-sm"
+                    >
+                      <Play className="size-4 fill-current" aria-hidden />
+                      {entry.cta}
+                    </Link>
+
+                    <Link
+                      href={entry.href}
+                      className="inline-flex h-10 items-center rounded-md border border-white/20 bg-white/15 px-4 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-white/25 sm:h-11 sm:px-5 sm:text-sm"
+                    >
+                      More Info
+                    </Link>
+
+                    <SlideSave entry={entry} />
+                  </div>
                 </div>
               </div>
             </div>
@@ -409,7 +420,7 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
           aria-label={muted ? "Unmute featured video" : "Mute featured video"}
           aria-pressed={!muted}
           style={{ right: GUTTER }}
-          className="absolute top-[74px] z-20 grid size-10 place-items-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-md transition hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:top-28 lg:size-11 motion-reduce:hidden"
+          className="absolute top-[74px] z-20 grid size-10 place-items-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-md transition hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:top-24 lg:size-11 motion-reduce:hidden"
         >
           {muted ? (
             <VolumeX className="size-4 lg:size-5" aria-hidden />
@@ -417,15 +428,6 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
             <Volume2 className="size-4 lg:size-5" aria-hidden />
           )}
         </button>
-      ) : null}
-
-      {slide.chip ? (
-        <span
-          style={{ right: GUTTER }}
-          className="absolute bottom-4 z-10 rounded-[3px] border border-white/35 bg-black/30 px-1.5 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-white/90 backdrop-blur-sm lg:bottom-6 lg:rounded-[4px] lg:px-2 lg:py-1 lg:text-[11px]"
-        >
-          {slide.chip}
-        </span>
       ) : null}
 
       {count > 1 ? (
@@ -452,8 +454,7 @@ export function FeedHero({ slides }: { slides: FeedHeroSlide[] }) {
   );
 }
 
-/** Round Save toggle for one hero slide; kept out of the slide map so the
- *  shelf hook runs at a stable call site. */
+/** Minimal TOTT-style Save toggle: `+ Add to My List` / `✓ In My List`. */
 function SlideSave({ entry }: { entry: FeedHeroSlide }) {
   const saved = useSyncExternalStore(
     subscribeToShelf,
@@ -470,16 +471,24 @@ function SlideSave({ entry }: { entry: FeedHeroSlide }) {
         toast.success(nowSaved ? "Saved to your Saved shelf." : "Removed from Saved.");
       }}
       aria-pressed={saved}
-      aria-label={saved ? `Remove ${entry.title} from Saved` : `Save ${entry.title} for later`}
+      aria-label={saved ? `Remove ${entry.title} from My List` : `Add ${entry.title} to My List`}
       className={cn(
-        "grid size-10 place-items-center rounded-full bg-[#2e2e2e] transition hover:bg-[#3d3d3d] lg:size-14 xl:size-16",
-        saved ? "text-lime" : "text-white",
+        "inline-flex h-10 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition sm:h-11 sm:px-4 sm:text-sm",
+        saved
+          ? "text-lime hover:bg-white/10"
+          : "text-white/95 hover:bg-white/10 hover:text-white",
       )}
     >
       {saved ? (
-        <Check className="size-4 lg:size-6 xl:size-7" aria-hidden />
+        <>
+          <Check className="size-4" aria-hidden />
+          In My List
+        </>
       ) : (
-        <Plus className="size-4 lg:size-6 xl:size-7" aria-hidden />
+        <>
+          <Plus className="size-4" aria-hidden />
+          Add to My List
+        </>
       )}
     </button>
   );

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, FileText, Home, LayoutGrid, User } from "lucide-react";
+import { ClipboardCheck, FileText, Home, LayoutGrid, User } from "lucide-react";
 import { useAuthUser } from "@/components/user-account-menu";
 import { AvatarCycle } from "@/components/ui/avatar-cycle";
 import { cn, initials } from "@/lib/utils";
@@ -47,7 +47,7 @@ let lastDockIndex: number | null = null;
 
 /**
  * Phone-only floating pill navigation bar using the exact Lucide SVG set from
- * desktop SiteSidebar (Home, LayoutGrid, FileText, CalendarDays + circular
+ * desktop SiteSidebar (Home, LayoutGrid, FileText, ClipboardCheck + circular
  * Profile DP). Uses optimistic tap targeting + 260ms ease-out translate3d inside
  * the 5-column list so the spotlight cone glides immediately on tap.
  */
@@ -161,7 +161,7 @@ export function BottomTabBar() {
                   {item.id === "home" ? <Home {...iconProps} /> : null}
                   {item.id === "feed" ? <LayoutGrid {...iconProps} /> : null}
                   {item.id === "articles" ? <FileText {...iconProps} /> : null}
-                  {item.id === "exams" ? <CalendarDays {...iconProps} /> : null}
+                  {item.id === "exams" ? <ClipboardCheck {...iconProps} /> : null}
 
                   {item.id === "profile" ? (
                     user ? (

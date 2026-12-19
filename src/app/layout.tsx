@@ -12,6 +12,7 @@ import { Suspense } from "react";
 import Script from "next/script";
 import { Toaster } from "sonner";
 import { AgentationDev } from "@/components/agentation-dev";
+import { GlobalShortcuts } from "@/components/global-shortcuts";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { TopProgress } from "@/components/top-progress";
 import "./globals.css";
@@ -136,6 +137,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
       className={`${plexSans.variable} ${plexMono.variable} ${sourceSerif.variable} ${portalDisplay.variable} ${portalSans.variable} ${portalMono.variable} ${tagSans.variable} h-full`}
     >
@@ -153,6 +155,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <TopProgress />
         </Suspense>
         {children}
+        <GlobalShortcuts />
         <Toaster
           theme="dark"
           /* Top-center: bottom corners belong to the tab bar on phones. */

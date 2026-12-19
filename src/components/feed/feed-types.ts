@@ -1,5 +1,7 @@
 export type FeedCardKind = "article" | "subject" | "resource" | "programme" | "exam";
 
+export type FeedResourceSubtype = "note" | "paper" | "video" | "resource";
+
 /** Mirrors SavedResource minus savedAt — what shelf.toggleBookmark stores. */
 export type FeedSavePayload = {
   slug: string;
@@ -13,6 +15,8 @@ export type FeedSavePayload = {
 export type FeedCardItem = {
   id: string;
   kind: FeedCardKind;
+  /** Optional subtype for resource cards so shared subject covers look distinct. */
+  resourceKind?: FeedResourceSubtype;
   title: string;
   href: string;
   /** 16:9 cover. Absence renders a typographic cover, never a broken image. */
@@ -23,6 +27,12 @@ export type FeedCardItem = {
   description?: string;
   /** Chip drawn on the media, e.g. "NOTES", "SEM 3". */
   badge?: string;
+  /** Searchable code (e.g. subject code / paper code). */
+  code?: string;
+  /** ISO date string for sorting by newest. */
+  sortDate?: string;
+  /** Material count for sorting by most material. */
+  materialCount?: number;
   /** Present only for items the Saved shelf can actually hold. */
   save?: FeedSavePayload;
 };

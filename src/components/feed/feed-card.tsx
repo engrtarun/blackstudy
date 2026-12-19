@@ -1,28 +1,73 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   BookOpen,
-  CalendarDays,
   Check,
+  ClipboardCheck,
+  FileCode2,
+  FileSpreadsheet,
   FileText,
   GraduationCap,
+  Info,
   Layers,
+  Play,
   Plus,
   type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { isBookmarked, subscribeToShelf, toggleBookmark } from "@/lib/shelf";
 import { cn } from "@/lib/utils";
-import type { FeedCardItem, FeedCardKind } from "./feed-types";
+import { FeedQuickPreview } from "./feed-quick-preview";
+import type { FeedCardItem, FeedCardKind, FeedResourceSubtype } from "./feed-types";
 
 const kindIcon: Record<FeedCardKind, LucideIcon> = {
   article: FileText,
   subject: BookOpen,
   resource: Layers,
   programme: GraduationCap,
-  exam: CalendarDays,
+  exam: ClipboardCheck,
+};
+
+const resourceSubtypeMeta: Record<
+  FeedResourceSubtype,
+  {
+    label: string;
+    icon: LucideIcon;
+    badgeClass: string;
+    accentBar: string;
+    tintClass: string;
+  }
+> = {
+  note: {
+    label: "Note",
+    icon: FileText,
+    badgeClass: "bg-emerald-400 text-black",
+    accentBar: "bg-emerald-400",
+    tintClass: "from-emerald-950/55 via-black/30 to-transparent",
+  },
+  paper: {
+    label: "Paper",
+    icon: FileSpreadsheet,
+    badgeClass: "bg-amber-300 text-black",
+    accentBar: "bg-amber-300",
+    tintClass: "from-amber-950/55 via-black/30 to-transparent",
+  },
+  video: {
+    label: "Video",
+    icon: Play,
+    badgeClass: "bg-sky-400 text-black",
+    accentBar: "bg-sky-400",
+    tintClass: "from-sky-950/55 via-black/30 to-transparent",
+  },
+  resource: {
+    label: "Book",
+    icon: FileCode2,
+    badgeClass: "bg-violet-300 text-black",
+    accentBar: "bg-violet-300",
+    tintClass: "from-violet-950/55 via-black/30 to-transparent",
+  },
 };
 
 /** Title-card art for items with no image: label, texture and a kind glyph. */
@@ -35,28 +80,57 @@ const kindArt: Record<FeedCardKind, { label: string; gradient: string }> = {
 };
 
 /**
- * One 16:9 tile in a feed row, laid out like the reference wall: art with a
- * solid white chip top-right, and title + meta revealed on hover/focus on
- * desktop. Touch screens have no hover, so the copy stays visible there.
- * Coverless items print their title on the art itself so the wall is never a
- * grid of anonymous tiles. The art anchor owns the accessible name; the Save
- * button is its sibling so no button ever nests in a link.
+ * One 16:9 tile in a feed row or category grid. Resource cards sharing a
+ * subject cover carry a distinct color accent bar, kind icon badge, and an
+ * always-visible title strip so sibling cards read differently in a glance.
+ * Hover effects are gated behind `@media(hover:hover)` so touch devices never
+ * get stuck in a hovered state, and phone users can tap Info or long-press a
+ * card to open a quick preview sheet with Save.
  */
 export function FeedCard({
   item,
   variant = "standard",
   onPreview,
+  onPreviewLeave,
+  className,
 }: {
   item: FeedCardItem;
   variant?: "standard" | "portrait";
   onPreview?: (item: FeedCardItem, element: HTMLElement) => void;
+  onPreviewLeave?: () => void;
+  className?: string;
 }) {
+  const [quickPreviewOpen, setQuickPreviewOpen] = useState(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+
   const saved = useSyncExternalStore(
     subscribeToShelf,
     () => (item.save ? isBookmarked(item.save.slug) : false),
     () => false,
   );
-  const Icon = kindIcon[item.kind];
+
+  const subtype = item.resourceKind ? resourceSubtypeMeta[item.resourceKind] : null;
+  const Icon = subtype ? subtype.icon : kindIcon[item.kind];
+  // Cards with a shared subject cover (notes/papers/books) keep their title
+  // visible even on desktop so identical thumbnails are never ambiguous.
+  const alwaysShowCaption = variant === "portrait" || Boolean(subtype);
+
+  function clearLongPress() {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }
+
+  function handleTouchStart() {
+    longPressedRef.current = false;
+    clearLongPress();
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressedRef.current = true;
+      setQuickPreviewOpen(true);
+    }, 480);
+  }
 
   function handleSave() {
     if (!item.save) return;
@@ -65,130 +139,200 @@ export function FeedCard({
   }
 
   return (
-    <div
-      className={cn(
-        "group min-w-0 shrink-0 snap-start",
-        variant === "portrait" ? "feed-card--portrait" : "feed-card",
-      )}
-      onMouseEnter={(event) => onPreview?.(item, event.currentTarget)}
-    >
-      {/* The art is a dark canvas with light chrome, so it keeps the dark
-          palette lock and a reference-style outline on hover. */}
+    <>
       <div
-        data-theme-lock="dark"
         className={cn(
-          "relative overflow-hidden rounded-[4px] bg-forest ring-1 ring-white/0 transition duration-200 group-hover:ring-white/70 group-focus-within:ring-white/70",
-          variant === "portrait" ? "aspect-[2/3]" : "aspect-video",
+          "group min-w-0 shrink-0 snap-start",
+          className ? className : variant === "portrait" ? "feed-card--portrait" : "feed-card",
         )}
+        onMouseEnter={(event) => {
+          if (typeof window !== "undefined" && !window.matchMedia("(hover: hover)").matches) {
+            return;
+          }
+          onPreview?.(item, event.currentTarget);
+        }}
+        onMouseLeave={() => onPreviewLeave?.()}
       >
-        <Link
-          href={item.href}
-          aria-label={`Open ${item.title}`}
-          className="absolute inset-0 z-10 block rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-        >
-          {item.image ? (
-            <>
-              {/* Subject covers are wide banners with type printed right up to
-                  their edges. Contain them so the whole cover is legible; a
-                  blurred copy fills the letterbox instead of bare black. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.image}
-                alt=""
-                aria-hidden
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-md"
-              />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={item.image}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="absolute inset-0 size-full object-contain transition-transform duration-500 ease-out group-hover:scale-[1.02]"
-              />
-              {/* Desktop: metadata lives on the art, revealed on hover so the
-                  resting wall stays pure artwork. Touch screens have no
-                  hover, so the copy stays visible below `lg`. */}
-              <div
-                aria-hidden
-                className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent opacity-100 transition-opacity duration-200 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
-              />
-              <div className="absolute inset-x-3 bottom-3 z-10 pr-10 opacity-100 transition-opacity duration-200 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100">
-                <span className="line-clamp-2 text-[0.82rem] font-semibold leading-snug text-white">
-                  {item.title}
-                </span>
-                {item.meta ? (
-                  <span className="mt-0.5 block truncate text-[10px] text-white/70">
-                    {item.meta}
-                  </span>
-                ) : null}
-              </div>
-            </>
-          ) : (
-            // No cover: an editorial title card instead of a dead black tile —
-            // dotted texture, kind label, the item's own title, kind glyph.
-            <div
-              className={cn(
-                "absolute inset-0 bg-gradient-to-br",
-                kindArt[item.kind].gradient,
-              )}
-            >
-              <div aria-hidden className="dot-grid absolute inset-0 opacity-60" />
-              <div
-                aria-hidden
-                className="absolute inset-0 bg-[radial-gradient(120%_90%_at_12%_0%,rgba(255,255,255,0.09),transparent_62%)]"
-              />
-              <span className="label absolute left-3 top-3 z-10 text-lime/70">
-                {kindArt[item.kind].label}
-              </span>
-              <span className="absolute inset-0 grid place-items-center">
-                <span className="grid size-10 place-items-center rounded-full border border-paper/15 bg-black/20">
-                  <Icon className="size-4 text-paper/45" aria-hidden strokeWidth={1.5} />
-                </span>
-              </span>
-              <div className="absolute inset-x-3 bottom-3 z-10 pr-10">
-                <p className="line-clamp-2 font-serif text-[0.9rem] leading-[1.14] text-white">
-                  {item.title}
-                </p>
-                {item.meta ? (
-                  <p className="mt-1 truncate text-[10px] uppercase tracking-[0.08em] text-white/55">
-                    {item.meta}
-                  </p>
-                ) : null}
-              </div>
-            </div>
+        <div
+          data-theme-lock="dark"
+          className={cn(
+            "relative overflow-hidden rounded-[6px] bg-forest ring-1 ring-white/0 transition duration-200 [@media(hover:hover)]:group-hover:ring-white/70 group-focus-within:ring-white/70",
+            variant === "portrait" ? "aspect-[2/3]" : "aspect-video",
           )}
-          {item.badge ? (
-            <span className="absolute right-1.5 top-1.5 z-10 rounded-[2px] bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-black">
-              {item.badge}
-            </span>
+        >
+          {/* Distinct top accent stripe for resource kinds sharing subject art */}
+          {subtype ? (
+            <span
+              aria-hidden
+              className={cn("absolute inset-x-0 top-0 z-20 h-[3px]", subtype.accentBar)}
+            />
           ) : null}
-        </Link>
-        {item.save ? (
+
+          <Link
+            href={item.href}
+            aria-label={`Open ${item.title}`}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={clearLongPress}
+            onTouchMove={clearLongPress}
+            onTouchCancel={clearLongPress}
+            onClick={(event) => {
+              if (longPressedRef.current) {
+                event.preventDefault();
+                longPressedRef.current = false;
+              }
+            }}
+            className="absolute inset-0 z-10 block rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+          >
+            {item.image ? (
+              <>
+                {/* Subject covers are wide banners with type printed right up to
+                    their edges. Contain them so the whole cover is legible; a
+                    blurred copy fills the letterbox instead of bare black. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.image}
+                  alt=""
+                  aria-hidden
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 size-full scale-110 object-cover opacity-30 blur-md"
+                />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.image}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className={cn(
+                    "absolute inset-0 size-full transition-transform duration-500 ease-out [@media(hover:hover)]:group-hover:scale-[1.03]",
+                    variant === "portrait" ? "object-cover" : "object-contain",
+                  )}
+                />
+                <div
+                  aria-hidden
+                  className={cn(
+                    "absolute inset-0 bg-gradient-to-t transition-opacity duration-200",
+                    subtype ? subtype.tintClass : "from-black/90 via-black/25 to-transparent",
+                    alwaysShowCaption
+                      ? "opacity-100"
+                      : "opacity-100 lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
+                  )}
+                />
+                <div
+                  className={cn(
+                    "absolute inset-x-3 bottom-2.5 z-10 transition-opacity duration-200",
+                    alwaysShowCaption
+                      ? item.save
+                        ? "pr-16 lg:pr-10 opacity-100"
+                        : "pr-9 lg:pr-2 opacity-100"
+                      : "pr-16 lg:pr-10 opacity-100 lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "line-clamp-2 font-semibold leading-snug text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]",
+                      variant === "portrait" ? "font-serif text-base sm:text-lg" : "text-[0.82rem]",
+                    )}
+                  >
+                    {item.title}
+                  </span>
+                  {item.meta ? (
+                    <span className="mt-0.5 block truncate text-[10px] font-medium text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                      {item.meta}
+                    </span>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <div
+                className={cn(
+                  "absolute inset-0 bg-gradient-to-br",
+                  kindArt[item.kind].gradient,
+                )}
+              >
+                <div aria-hidden className="dot-grid absolute inset-0 opacity-60" />
+                <div
+                  aria-hidden
+                  className="absolute inset-0 bg-[radial-gradient(120%_90%_at_12%_0%,rgba(255,255,255,0.09),transparent_62%)]"
+                />
+                <span className="label absolute left-3 top-3 z-10 text-lime/70">
+                  {subtype ? subtype.label : kindArt[item.kind].label}
+                </span>
+                <span className="absolute inset-0 grid place-items-center">
+                  <span className="grid size-10 place-items-center rounded-full border border-paper/15 bg-black/20">
+                    <Icon className="size-4 text-paper/45" aria-hidden strokeWidth={1.5} />
+                  </span>
+                </span>
+                <div className="absolute inset-x-3 bottom-3 z-10 pr-16 lg:pr-10">
+                  <p className="line-clamp-2 font-serif text-[0.9rem] leading-[1.14] text-white">
+                    {item.title}
+                  </p>
+                  {item.meta ? (
+                    <p className="mt-1 truncate text-[10px] uppercase tracking-[0.08em] text-white/55">
+                      {item.meta}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            )}
+
+            {/* Top-right kind badge (color-coded for resources) */}
+            {subtype ? (
+              <span
+                className={cn(
+                  "absolute right-1.5 top-2 z-10 inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[10px] font-bold uppercase leading-tight tracking-[0.05em] shadow-sm",
+                  subtype.badgeClass,
+                )}
+              >
+                <Icon className="size-2.5" aria-hidden strokeWidth={2.4} />
+                {subtype.label}
+              </span>
+            ) : item.badge ? (
+              <span className="absolute right-1.5 top-1.5 z-10 rounded-[2px] bg-white px-1.5 py-0.5 text-[10px] font-bold uppercase leading-tight tracking-[0.05em] text-black">
+                {item.badge}
+              </span>
+            ) : null}
+          </Link>
+
+          {/* Subtle mobile info button for quick summary preview sheet */}
           <button
             type="button"
-            onClick={handleSave}
-            aria-pressed={saved}
-            aria-label={saved ? `Remove ${item.title} from Saved` : `Save ${item.title} for later`}
-            className={cn(
-              "absolute bottom-2 right-2 z-20 grid size-8 place-items-center rounded-full bg-black/60 text-white backdrop-blur-sm transition hover:bg-black/80",
-              saved
-                ? "text-lime opacity-100"
-                : "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
-            )}
+            onClick={() => setQuickPreviewOpen(true)}
+            aria-label={`Quick preview ${item.title}`}
+            className="absolute bottom-2 right-2 z-20 grid size-7 place-items-center rounded-full bg-black/65 text-white/90 backdrop-blur-sm transition hover:bg-black/85 hover:text-white lg:hidden"
           >
-            {saved ? (
-              <Check className="size-4" aria-hidden />
-            ) : (
-              <Plus className="size-4" aria-hidden />
-            )}
+            <Info className="size-3.5" aria-hidden />
           </button>
-        ) : null}
+
+          {item.save ? (
+            <button
+              type="button"
+              onClick={handleSave}
+              aria-pressed={saved}
+              aria-label={saved ? `Remove ${item.title} from Saved` : `Save ${item.title} for later`}
+              className={cn(
+                "absolute bottom-2 z-20 grid size-7 place-items-center rounded-full bg-black/65 text-white backdrop-blur-sm transition hover:bg-black/85 lg:size-8 lg:right-2",
+                item.save ? "right-10" : "right-2",
+                saved
+                  ? "text-lime opacity-100"
+                  : "opacity-100 lg:opacity-0 [@media(hover:hover)]:lg:group-hover:opacity-100 lg:group-focus-within:opacity-100",
+              )}
+            >
+              {saved ? (
+                <Check className="size-3.5 lg:size-4" aria-hidden />
+              ) : (
+                <Plus className="size-3.5 lg:size-4" aria-hidden />
+              )}
+            </button>
+          ) : null}
+        </div>
       </div>
-    </div>
+
+      {quickPreviewOpen ? (
+        <FeedQuickPreview item={item} onClose={() => setQuickPreviewOpen(false)} />
+      ) : null}
+    </>
   );
 }

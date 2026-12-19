@@ -254,7 +254,20 @@ export function LiquidThemeToggle({
       data-variant={variant}
       data-mounted={mounted ? "true" : undefined}
       data-state={mounted ? (isLight ? "light" : "dark") : undefined}
-      onClick={() => setTheme(isLight ? "dark" : "light")}
+      onClick={(event) => {
+        const anchor = lensRef.current ?? buttonRef.current;
+        const rect = anchor?.getBoundingClientRect();
+        const origin =
+          rect && rect.width > 0 && rect.height > 0
+            ? {
+                x: rect.left + rect.width / 2,
+                y: rect.top + rect.height / 2,
+              }
+            : event.clientX || event.clientY
+              ? { x: event.clientX, y: event.clientY }
+              : undefined;
+        setTheme(isLight ? "dark" : "light", origin);
+      }}
       className={cn("liquid-switch group", className)}
     >
       <span aria-hidden className="liquid-switch__track">

@@ -11,7 +11,6 @@ import { restoreDiaryEntry, saveDiaryEntry } from "@/lib/actions/diary";
 import { lockDiaryNow } from "@/lib/actions/diary-lock";
 import { DeleteDiaryEntryButton } from "@/components/diary/delete-entry-button";
 import { getDiaryStreak } from "@/lib/diary-streak";
-import { DiaryVisibilityField } from "@/components/diary/diary-visibility-field";
 import { DiaryMediaEmbeds } from "@/components/diary/diary-media-embeds";
 import { parseDiaryMediaLinks } from "@/lib/diary-media";
 
@@ -83,9 +82,9 @@ export default async function DiaryEntryPage({ params }: { params: Promise<{ id:
     <main className="mx-auto max-w-3xl px-5 py-10 md:px-10 md:py-14">
       <Link
         href="/diary"
-        className="group flex items-center gap-3 rounded-xl border border-line bg-card p-3 transition-colors hover:border-lime/40"
+        className="group flex items-center gap-3 rounded-xl border border-line bg-card p-3 transition-colors hover:border-[#ff5624]/40"
       >
-        <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-md bg-forest text-lime">
+        <span className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-md bg-forest text-[#ff5624]">
           {book?.coverMimeType ? (
             <span
               aria-hidden="true"
@@ -107,7 +106,7 @@ export default async function DiaryEntryPage({ params }: { params: Promise<{ id:
             · Open diary
           </span>
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-lime/30 bg-lime/5 px-2.5 py-1.5 text-xs text-lime">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#ff5624]/30 bg-[#ff5624]/10 px-2.5 py-1.5 text-xs text-[#ff5624]">
           <Flame aria-hidden="true" className="size-3.5" />
           {streak.currentStreak} day{streak.currentStreak === 1 ? "" : "s"}
         </span>
@@ -127,7 +126,7 @@ export default async function DiaryEntryPage({ params }: { params: Promise<{ id:
           {!tornExpired ? (
             <form action={restoreDiaryEntry} className="mt-4">
               <input type="hidden" name="id" value={entry.id} />
-              <button className="inline-flex min-h-10 items-center gap-2 rounded-sm bg-lime px-4 text-sm font-semibold text-ink">
+              <button className="inline-flex min-h-10 items-center gap-2 rounded-sm bg-[#ff5624] px-4 text-sm font-semibold text-white">
                 <RotateCcw className="size-4" aria-hidden />
                 Put this page back
               </button>
@@ -169,7 +168,7 @@ export default async function DiaryEntryPage({ params }: { params: Promise<{ id:
 
       {entry.status === "draft" ? (
         <p className="mt-5 flex items-start gap-2 rounded-md border border-line bg-card px-4 py-3 text-xs leading-6 text-muted">
-          <Clock3 className="mt-0.5 size-4 shrink-0 text-lime" aria-hidden />
+          <Clock3 className="mt-0.5 size-4 shrink-0 text-[#ff5624]" aria-hidden />
           Drafts are private and have no page number. Sealing this page gives it the next number in
           the book; until then it can be discarded without leaving a gap.
         </p>
@@ -241,12 +240,12 @@ export default async function DiaryEntryPage({ params }: { params: Promise<{ id:
                 />
               </label>
             </div>
-            <DiaryVisibilityField value={entry.visibility === "friends" ? "friends" : "private"} />
+            <input type="hidden" name="visibility" value="private" />
             <div className="flex flex-wrap gap-3">
               <button
                 name="status"
                 value="sealed"
-                className="min-h-11 rounded-sm bg-lime px-5 text-sm font-semibold text-ink"
+                className="min-h-11 rounded-full bg-[#ff5624] px-5 text-sm font-semibold text-white"
               >
                 {entry.status === "draft" ? "Seal this page" : "Save page"}
               </button>

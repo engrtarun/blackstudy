@@ -45,7 +45,7 @@ export function DiaryAutoLockWatcher() {
   const previous = useRef(pathname);
 
   useEffect(() => {
-    if (isDiaryPath(pathname)) clearUnlockHandoff();
+    if (isDiaryPath(pathname) && !isGatePath(pathname)) clearUnlockHandoff();
 
     const from = previous.current;
     previous.current = pathname;

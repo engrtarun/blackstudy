@@ -10,5 +10,10 @@ const Agentation = dynamic(
 );
 
 export function AgentationDev() {
-  return <Agentation endpoint="http://localhost:4747" appName="BlackStudy" />;
+  const endpoint = process.env.NEXT_PUBLIC_AGENTATION_ENDPOINT?.trim();
+  return endpoint ? (
+    <Agentation endpoint={endpoint} appName="BlackStudy" />
+  ) : (
+    <Agentation appName="BlackStudy" />
+  );
 }
