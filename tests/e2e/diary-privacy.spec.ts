@@ -9,7 +9,8 @@ import { runLocalD1, seedLocalVerifiedUser, sqlLiteral } from "./support/d1";
  *   1. signed out   → every /diary route bounces to /login
  *   2. another user → a page that is not yours is a 404, not a teaser
  *   3. MCP clients  → diary tools return no content while sharing is off
- *   4. friends tier → only mutual followers ever see the Friends tab
+ *   4. shared book  → only accepted members can open a collab/partner diary;
+ *      legacy per-page friends sharing is retired and never leaks
  */
 
 const MODERN_VERSION = "2026-07-28";
@@ -33,6 +34,7 @@ function modernHeaders(method: string, name?: string) {
 
 const PRIVATE_SECRET = `private-page-marker-${randomUUID()}`;
 const FRIENDS_SECRET = `friends-page-marker-${randomUUID()}`;
+const SHARED_SECRET = `shared-page-marker-${randomUUID()}`;
 
 async function loginAs(page: Page, identity: string, password: string, next: string) {
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
@@ -129,7 +131,7 @@ test("a diary page 404s for every account except its owner", async ({ page, cont
   // The stranger's own diary is empty, so nothing leaked into it either.
   const strangerDiary = await page.goto("/diary");
   expect(strangerDiary?.status()).toBe(200);
-  await expect(page.getByText("Your diary is ready when you are.")).toBeVisible();
+  await expect(page.getByText("No pages yet")).toBeVisible();
   await expect(page.getByText(PRIVATE_SECRET)).toHaveCount(0);
 });
 
@@ -190,7 +192,10 @@ test("Creator MCP diary tools stay silent until sharing is switched on", async (
   runLocalD1(`UPDATE diary_ai_sharing SET enabled = 0 WHERE user_id = ${sqlLiteral(owner)};`);
 });
 
-test("friends-tier pages appear only for mutual followers", async ({ page, context }) => {
+test("legacy friends pages stay private and shared diaries need accepted membership", async ({
+  page,
+  context,
+}) => {
   test.setTimeout(240_000);
   const unique = uniqueHandle();
   const password = "StudyPassword123!";
@@ -201,58 +206,69 @@ test("friends-tier pages appear only for mutual followers", async ({ page, conte
     phone: null,
     password,
   });
-  const mutual = seedLocalVerifiedUser({
-    name: "Mutual Friend",
+  const accepted = seedLocalVerifiedUser({
+    name: "Accepted Friend",
     username: `dfriend_${unique}`.slice(0, 24),
     email: `dfriend_${unique}@gmail.com`,
     phone: null,
     password,
   });
-  const oneWay = seedLocalVerifiedUser({
-    name: "One Way Follower",
-    username: `dclone_${unique}`.slice(0, 24),
-    email: `dclone_${unique}@gmail.com`,
+  const pending = seedLocalVerifiedUser({
+    name: "Pending Friend",
+    username: `dpend_${unique}`.slice(0, 24),
+    email: `dpend_${unique}@gmail.com`,
     phone: null,
     password,
   });
 
   const privateId = randomUUID();
   const friendsId = randomUUID();
+  const bookId = randomUUID();
+  const sharedEntryId = randomUUID();
   const now = new Date().toISOString();
   runLocalD1(
     [
+      // Per-page friends sharing is retired: these legacy rows must stay private.
       `INSERT INTO diary_entries (id, user_id, title, body, mood, tags, media_links, entry_date, created_at, updated_at, visibility) VALUES (${sqlLiteral(privateId)}, ${sqlLiteral(owner)}, 'Hidden page', ${sqlLiteral(PRIVATE_SECRET)}, null, '[]', '[]', ${sqlLiteral(now)}, ${sqlLiteral(now)}, ${sqlLiteral(now)}, 'private');`,
-      `INSERT INTO diary_entries (id, user_id, title, body, mood, tags, media_links, entry_date, created_at, updated_at, visibility) VALUES (${sqlLiteral(friendsId)}, ${sqlLiteral(owner)}, 'Open to friends', ${sqlLiteral(FRIENDS_SECRET)}, 'great', '["study"]', '[]', ${sqlLiteral(now)}, ${sqlLiteral(now)}, ${sqlLiteral(now)}, 'friends');`,
-      // Mutual: both directions. One-way: the owner does not follow back.
-      `INSERT INTO user_follows (id, follower_id, following_id, notify_email, created_at) VALUES (${sqlLiteral(randomUUID())}, ${sqlLiteral(mutual)}, ${sqlLiteral(owner)}, 0, ${sqlLiteral(now)}), (${sqlLiteral(randomUUID())}, ${sqlLiteral(owner)}, ${sqlLiteral(mutual)}, 0, ${sqlLiteral(now)}), (${sqlLiteral(randomUUID())}, ${sqlLiteral(oneWay)}, ${sqlLiteral(owner)}, 0, ${sqlLiteral(now)});`,
+      `INSERT INTO diary_entries (id, user_id, title, body, mood, tags, media_links, entry_date, created_at, updated_at, visibility) VALUES (${sqlLiteral(friendsId)}, ${sqlLiteral(owner)}, 'Legacy friends page', ${sqlLiteral(FRIENDS_SECRET)}, 'great', '["study"]', '[]', ${sqlLiteral(now)}, ${sqlLiteral(now)}, ${sqlLiteral(now)}, 'friends');`,
+      `INSERT INTO user_follows (id, follower_id, following_id, notify_email, created_at) VALUES (${sqlLiteral(randomUUID())}, ${sqlLiteral(accepted)}, ${sqlLiteral(owner)}, 0, ${sqlLiteral(now)}), (${sqlLiteral(randomUUID())}, ${sqlLiteral(owner)}, ${sqlLiteral(accepted)}, 0, ${sqlLiteral(now)});`,
+      // A collab book with one accepted member and one pending invite.
+      `INSERT INTO shared_diary_books (id, owner_user_id, invited_user_id, title, book_type, status, created_at, accepted_at, updated_at) VALUES (${sqlLiteral(bookId)}, ${sqlLiteral(owner)}, ${sqlLiteral(accepted)}, 'Shared study log', 'collab', 'accepted', ${sqlLiteral(now)}, ${sqlLiteral(now)}, ${sqlLiteral(now)});`,
+      `INSERT INTO shared_diary_members (id, book_id, user_id, status, created_at, accepted_at, updated_at) VALUES (${sqlLiteral(randomUUID())}, ${sqlLiteral(bookId)}, ${sqlLiteral(accepted)}, 'accepted', ${sqlLiteral(now)}, ${sqlLiteral(now)}, ${sqlLiteral(now)}), (${sqlLiteral(randomUUID())}, ${sqlLiteral(bookId)}, ${sqlLiteral(pending)}, 'pending', ${sqlLiteral(now)}, NULL, ${sqlLiteral(now)});`,
+      `INSERT INTO shared_diary_entries (id, book_id, author_user_id, title, body, mood, tags, media_links, entry_date, created_at, updated_at) VALUES (${sqlLiteral(sharedEntryId)}, ${sqlLiteral(bookId)}, ${sqlLiteral(owner)}, 'Our first page', ${sqlLiteral(SHARED_SECRET)}, 'great', '["study"]', '[]', ${sqlLiteral(now)}, ${sqlLiteral(now)}, ${sqlLiteral(now)});`,
     ].join(" "),
   );
 
   const profilePath = `/u/dhost_${unique}`;
+  const sharedPath = `/diary/shared/${bookId}`;
 
-  // Mutual follower: the Friends diary tab exists and shows the shared page.
+  // A mutual follower sees no Friends diary tab and none of the old page bodies.
   await loginAs(page, `dfriend_${unique}@gmail.com`, password, "/diary");
   await page.goto(profilePath);
-  const friendsTab = page.getByRole("tab", { name: /Friends diary/ });
-  await expect(friendsTab).toHaveCount(1);
-  await friendsTab.click();
-  await expect(page.getByText(FRIENDS_SECRET)).toBeVisible();
-  // The private page never travels with it.
-  await expect(page.getByText(PRIVATE_SECRET)).toHaveCount(0);
-
-  // One-way follower: no tab, no content.
-  await context.clearCookies();
-  await loginAs(page, `dclone_${unique}@gmail.com`, password, "/diary");
-  await page.goto(profilePath);
   await expect(page.getByRole("tab", { name: /Friends diary/ })).toHaveCount(0);
   await expect(page.getByText(FRIENDS_SECRET)).toHaveCount(0);
   await expect(page.getByText(PRIVATE_SECRET)).toHaveCount(0);
 
-  // Signed out: the profile is still public, the diary still is not.
-  await context.clearCookies();
-  await page.goto(profilePath);
-  await expect(page.getByRole("tab", { name: /Friends diary/ })).toHaveCount(0);
+  // Accepted members can open the shared book and read its pages only.
+  await page.goto(sharedPath);
+  await expect(page.getByRole("heading", { level: 1, name: "Shared study log" })).toBeVisible();
+  await expect(page.getByText(SHARED_SECRET)).toBeVisible();
+  await expect(page.getByText(PRIVATE_SECRET)).toHaveCount(0);
   await expect(page.getByText(FRIENDS_SECRET)).toHaveCount(0);
+
+  // Pending members are bounced before any shared page is rendered.
+  await context.clearCookies();
+  await loginAs(page, `dpend_${unique}@gmail.com`, password, "/diary");
+  await page.goto(sharedPath);
+  await expect(page).toHaveURL(/\/diary\?share=unavailable/);
+  await expect(page.getByText("That shared diary is unavailable.")).toBeVisible();
+  await expect(page.getByText(SHARED_SECRET)).toHaveCount(0);
+
+  // Signed out: the shared book sits behind the login wall, not in public.
+  await context.clearCookies();
+  await page.goto(sharedPath);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByText(SHARED_SECRET)).toHaveCount(0);
 });
 
 test("the calendar counts this month's pages in IST", async ({ page }) => {
@@ -276,7 +292,11 @@ test("the calendar counts this month's pages in IST", async ({ page }) => {
   );
 
   await loginAs(page, `dcal_${unique}@gmail.com`, password, "/diary");
-  const calendarLink = page.locator("main").getByRole("link", { name: "Calendar", exact: true });
+  // Calendar lives under the diary settings drawer's Tools section.
+  await page.getByRole("button", { name: /Diary settings for/ }).click();
+  const calendarLink = page
+    .getByRole("dialog", { name: "Diary settings" })
+    .getByRole("link", { name: "Calendar", exact: true });
   await expect(calendarLink).toBeVisible();
   await calendarLink.click();
   await expect(page).toHaveURL(/\/diary\/calendar$/);

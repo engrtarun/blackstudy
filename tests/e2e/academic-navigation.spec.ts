@@ -72,7 +72,7 @@ test.describe("Academic Hub, All Courses & Mobile Filter Navigation", () => {
     expect(postOverflow).toBe(false);
   });
 
-  test("public creator profile exposes DP/avatar, bio, articles, and Comments tab with zero PII", async ({
+  test("public creator profile exposes DP/avatar, bio, articles, and Activity tab with zero PII", async ({
     page,
     request,
   }) => {
@@ -95,8 +95,8 @@ test.describe("Academic Hub, All Courses & Mobile Filter Navigation", () => {
     }
 
     await page.goto(`/u/${authorUsername}`);
-    await expect(page.getByRole("tab", { name: /Comments/i })).toBeVisible();
-    await page.getByRole("tab", { name: /Comments/i }).click();
+    await expect(page.getByRole("tab", { name: /Activity/i })).toBeVisible();
+    await page.getByRole("tab", { name: /Activity/i }).click();
     await expect(page.locator("#panel-comments")).toBeVisible();
   });
 });
