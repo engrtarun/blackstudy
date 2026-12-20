@@ -113,7 +113,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
       )
       .toBeGreaterThanOrEqual(220);
     await expect(rail.getByRole("button", { name: "Course" })).toBeVisible();
-    await expect(rail.getByRole("link", { name: "Saved" })).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Calendar", exact: true })).toBeVisible();
     await rail.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("menu", { name: "More options" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -344,22 +344,36 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   await expect(
     page.getByText("BCA semester 3 notes").filter({ visible: true }).first(),
   ).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Articles/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Posts/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /Reposts/ })).toBeVisible();
-  // Owner tabs have no About entry; the About panel opens from the icon button.
-  await page.getByRole("button", { name: "About this profile" }).click();
-  await expect(page.getByText("Publishing totals")).toBeVisible();
+  // The owner header shows bio and inline links directly (no visitor About
+  // panel): GitHub is primary and the custom Portfolio link expands from "and 1 more".
+  await expect(
+    page
+      .locator('a[href="https://github.com/engrtarundilwal"]')
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /and 1 more/ }).click();
   await expect(page.getByRole("link", { name: /Portfolio/ })).toBeVisible();
-  await page.getByRole("tab", { name: /Articles/ }).click();
+  await page.getByRole("tab", { name: /Posts/ }).click();
   await page.screenshot({ path: testInfo.outputPath("creator-profile.png"), fullPage: true });
 
   // 5. Write draft with GIF upload + Markdown table + 2 headings + code block -> verify reading UX (ToC + Copy + Author bio + Series).
   await page.goto("/write");
   await page.getByLabel("Article title").fill(title);
-  await page.getByText(/Advanced options/).click();
-  await page.getByLabel("Series title").fill("DBMS Mastery Series");
-  await page.getByLabel("Part number").fill("1");
+  // On desktop the inspector sidebar is always visible; on mobile it opens
+  // from the icon-only Settings toggle in the sticky studio header.
+  if (!isDesktop) {
+    await page.locator('button[aria-controls="article-inspector-panel"]').click();
+    await expect(page.locator("#article-inspector-panel")).toBeVisible();
+  }
+  await page.getByLabel("Series", { exact: true }).fill("DBMS Mastery Series");
+  await page.getByLabel("Part", { exact: true }).fill("1");
   await page.getByLabel(/Hashtags/).fill("dbms, notes");
+  if (!isDesktop) {
+    await page.locator("#article-inspector-panel").getByRole("button", { name: "Done" }).click();
+  }
 
   // A cover is mandatory for submission, so upload one before writing the body.
   const coverUploadPromise = page.waitForResponse((res) =>
@@ -396,7 +410,7 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
     );
 
   await page.waitForTimeout(1400);
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByRole("button", { name: "Draft", exact: true }).click();
   // Two parallel workers share one dev server; the create action can queue
   // behind autosave and D1 writes, so allow more than the 10s default.
   await expect(page).toHaveURL(/\/articles\/dbms-guide-/, { timeout: 60_000 });
@@ -450,15 +464,17 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   // click can elapse while the dev server is still compiling the route.
   await expect(page.getByLabel("Article title")).toHaveValue(title);
   await page.waitForTimeout(1400);
-  await page.getByRole("button", { name: "Submit for review" }).click();
+  await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page).toHaveURL(`/articles/${slug}`);
   await expect(page.getByText(/Submitted for admin moderation/)).toBeVisible();
 
-  // Delete cleanup directly from the owner studio list. The old Archive tab is
-  // gone, but the delete action still redirects with the legacy query string.
+  // Delete cleanup from the owner studio: grid tiles carry no Delete control,
+  // so switch to list view first. The old Archive tab is gone, but the delete
+  // action still redirects with the legacy query string.
   await page.goto(`/u/${nextUsername}`);
-  await expect(page.getByText(title)).toBeVisible();
-  await page.getByRole("button", { name: "Delete" }).first().click();
+  await page.getByRole("button", { name: "Switch to list view" }).click();
+  await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: `Delete ${title}`, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/u/${nextUsername}\\?tab=archive&deleted=1`));
   await expect(page.getByText("Article deleted.")).toBeVisible();
 
