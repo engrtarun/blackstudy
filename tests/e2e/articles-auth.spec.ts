@@ -250,16 +250,21 @@ test("complete creator journey: editorial /articles, reading UX, creator profile
   // Verify founder Instagram-style public profile has HD DP (1080x1080), 12.2K followers, Verified blue tick, zero views, and zero email leakage.
   await page.goto("/u/engrtarundilwal");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("engrtarundilwal");
-  await expect(page.getByText("Tarun Dilwal | AgenticEngr", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("12.2K", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Tarun Dilwal | AgenticEngr", { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("12.2K", { exact: true }).filter({ visible: true }).first(),
+  ).toBeVisible();
   await expect(page.getByText(/\bviews\b/i)).toHaveCount(0);
-  await expect(page.getByLabel("Verified").first()).toBeVisible();
+  await expect(page.getByLabel("Verified").filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText("engr.tarundilwal@gmail.com")).toHaveCount(0);
   await expect
     .poll(
       async () =>
         page
           .locator("main img[alt='Tarun Dilwal | AgenticEngr']")
+          .filter({ visible: true })
           .first()
           .evaluate((el: HTMLImageElement) => (el.complete ? el.naturalWidth : 0)),
       { timeout: 15_000 },

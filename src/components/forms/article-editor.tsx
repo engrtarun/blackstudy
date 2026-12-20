@@ -1125,7 +1125,7 @@ export function ArticleEditor({
         </header>
 
         {/* Main Studio Split Layout */}
-        <div className="mx-auto grid max-w-[1380px] gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10 lg:px-8 lg:pt-8">
+        <div className="mx-auto grid max-w-[1380px] grid-cols-1 gap-6 px-4 pt-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-10 lg:px-8 lg:pt-8">
           {/* LEFT: Distraction-free Writing Canvas */}
           <div className="mx-auto w-full max-w-[780px] space-y-5">
             {statusNotice ? (
