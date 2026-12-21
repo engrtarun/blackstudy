@@ -1698,9 +1698,10 @@ Return JSON with title, dek, markdown.`,
   finalCitationAudit = citationAudit;
 }
 
+const imageByMarker = new Map(resolvedImages.map((i) => [i.marker, i]));
+const imageBriefByMarker = new Map((seo.imageBriefs ?? []).map((i) => [i.marker, i]));
+
 if (revisionReady) {
-  const imageByMarker = new Map(resolvedImages.map((i) => [i.marker, i]));
-  const imageBriefByMarker = new Map((seo.imageBriefs ?? []).map((i) => [i.marker, i]));
   let expansionPass = 0;
   let citationFixPass = 0;
   let combinedFixPass = 0;

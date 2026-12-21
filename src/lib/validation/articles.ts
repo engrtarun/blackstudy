@@ -40,6 +40,11 @@ export function isSafeMediaOrHttpUrl(value: string) {
   if (/^\/(?:subjects|avatars)\/[a-z0-9._-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(trimmed)) {
     return true;
   }
+  // Generated OG cover card (cover-picker fallback). Same-origin only, and the
+  // strict query alphabet keeps traversal, whitespace and control chars out.
+  if (trimmed === "/api/og" || trimmed.startsWith("/api/og?")) {
+    return /^\/api\/og(?:\?[A-Za-z0-9%._~!*'()&=+-]*)?$/.test(trimmed);
+  }
   try {
     const parsed = new URL(trimmed);
     return (
