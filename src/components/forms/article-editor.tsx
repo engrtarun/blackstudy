@@ -598,9 +598,10 @@ export function ArticleEditor({
         themeHex: theme === "custom" ? themeHex : null,
         accentHex: accent === "custom" ? accentHex : null,
         coverColor,
+        coverImageUrl: coverUrl,
         seed: initial?.id ?? (title || "new-article"),
       }),
-    [theme, accent, themeHex, accentHex, coverColor, initial?.id, title],
+    [theme, accent, themeHex, accentHex, coverColor, coverUrl, initial?.id, title],
   );
 
   // Debounced background draft auto-save (never touches live published items).

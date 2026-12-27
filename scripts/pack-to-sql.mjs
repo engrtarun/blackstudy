@@ -15,7 +15,7 @@ const args = process.argv.slice(2);
 const packPath = args.find((value) => !value.startsWith("--"));
 if (!packPath) {
   console.error(
-    "Usage: bun scripts/pack-to-sql.mjs <pack.json> [--status draft|published|scheduled] [--at <UTC ISO>] [--base-url http://localhost:3000] [--out file.sql] [--preview]",
+    "Usage: bun scripts/pack-to-sql.mjs <pack.json> [--status draft|published|scheduled] [--at <UTC ISO>] [--base-url http://localhost:3000] [--out file.sql] [--preview] [--allow-past]",
   );
   process.exit(1);
 }
@@ -34,6 +34,11 @@ if (!["draft", "published", "scheduled"].includes(status)) {
 // pass, but the caller has to say --preview out loud. The production path never
 // passes this flag, so a rejected pack still cannot ship.
 const preview = args.includes("--preview");
+// Catch-up escape hatch: a missed daily slot is inserted as status=scheduled
+// with its nominal (past) slot time so the deployed Cloudflare cron flips it
+// immediately, keeping IndexNow, follower notifications and revalidation
+// identical to an on-time publish. Publishable + cover checks still apply.
+const allowPast = args.includes("--allow-past");
 
 const pack = JSON.parse(readFileSync(packPath, "utf8"));
 const baseUrl = arg("--base-url", "http://localhost:3000").replace(/\/$/, "");
@@ -68,8 +73,10 @@ if (status === "scheduled") {
     console.error("Scheduled insert needs --at <UTC ISO> (or pack.publishAt).");
     process.exit(1);
   }
-  if (when < Date.now() + 60_000 && !preview) {
-    console.error("Scheduled time must be in the future. Use --status published for an immediate insert.");
+  if (when < Date.now() + 60_000 && !preview && !allowPast) {
+    console.error(
+      "Scheduled time must be in the future. Use --status published for an immediate insert, or --allow-past for a missed-slot catch-up.",
+    );
     process.exit(1);
   }
 }

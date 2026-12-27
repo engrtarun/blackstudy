@@ -1,0 +1,148 @@
+name: Daily articles
+
+# Runs the daily Tanya (08:00 IST) and Tarun (20:00 IST) slots on GitHub's
+# runners instead of a single Windows PC. Every 30 minutes the script checks
+# remote D1: a missed slot within the last 36h is caught up and goes live via
+# the existing Cloudflare cron flip; the next slot is pre-generated once it is
+# within 90 minutes. When the slot is already filled the run exits in seconds
+# without calling any model. workflow_dispatch can force an extra article or
+# print a dry brief for testing.
+
+on:
+  schedule:
+    - cron: "5,35 * * * *"
+  workflow_dispatch:
+    inputs:
+      author:
+        description: "Which author slot to process"
+        type: choice
+        default: both
+        options:
+          - both
+          - tanyagupta
+          - EngrTarunDilwal
+      provider:
+        description: "AI provider chain (auto = Gemini primary, Groq fallback)"
+        type: choice
+        default: auto
+        options:
+          - auto
+          - gemini
+          - groq
+      force:
+        description: "Ignore filled slots and publish one extra article now"
+        type: boolean
+        default: false
+      dry_brief:
+        description: "Only draft the brief (no pipeline, no D1 write)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+# One run at a time across schedule and manual dispatch: the two authors run
+# as a matrix inside a single run, and a manual force run must never overlap
+# a scheduled one while both write remote D1 state.
+concurrency:
+  group: daily-article
+  cancel-in-progress: false
+
+jobs:
+  article:
+    name: article (${{ matrix.author }})
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.author == 'both' || inputs.author == matrix.author }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        author: [tanyagupta, EngrTarunDilwal]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run daily article pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEXT_TELEMETRY_DISABLED: "1"
+          AUTHOR: ${{ matrix.author }}
+          PROVIDER: ${{ inputs.provider || 'auto' }}
+          FORCE_RUN: ${{ inputs.force || false }}
+          DRY_BRIEF: ${{ inputs.dry_brief || false }}
+        run: |
+          set -euo pipefail
+          args=(--author "$AUTHOR" --provider "$PROVIDER")
+          if [ "$FORCE_RUN" = "true" ]; then args+=(--force); fi
+          if [ "$DRY_BRIEF" = "true" ]; then args+=(--dry-brief); fi
+          bun scripts/daily-article.mjs "${args[@]}"
+
+      - name: Write run summary
+        if: always()
+        env:
+          AUTHOR: ${{ matrix.author }}
+        run: |
+          LOG=$(ls -t ".cache/daily/logs/"*-"${AUTHOR}".log 2>/dev/null | head -n 1 || true)
+          {
+            echo "### ${AUTHOR}"
+            if [ -n "$LOG" ]; then
+              echo '```'
+              tail -n 30 "$LOG"
+              echo '```'
+            else
+              echo "_No run log was written._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload pipeline logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-article-${{ matrix.author }}-${{ github.run_id }}
+          path: |
+            .cache/daily/logs/
+            .cache/daily/articles/*.pack.json
+            .cache/daily/articles/*.run.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Report failure as a GitHub issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHOR: ${{ matrix.author }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="[daily-article] ${AUTHOR} pipeline failing"
+          BODY="The daily article run for \`${AUTHOR}\` failed. Logs: ${RUN_URL}"
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      - name: Close failure issue after recovery
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHOR: ${{ matrix.author }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="[daily-article] ${AUTHOR} pipeline failing"
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          if [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "Recovered: ${RUN_URL}"
+          fi

@@ -19,7 +19,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { buildOgCover, pickCover, searchCommons } from "../src/lib/cover-picker.ts";
+import {
+  buildOgCover,
+  ogCoverAccent,
+  pickCover,
+  searchCoverCandidates,
+} from "../src/lib/cover-picker.ts";
+import { accentForSeed } from "../src/lib/cover-accent.ts";
 import { coverColorFromUrl } from "./cover-color.mjs";
 
 const args = process.argv.slice(2);
@@ -719,20 +725,21 @@ async function resolveImage(image) {
   if (image.url) return { ...image, resolved: true };
   const tries = [image.query, image.queryAlt].filter(Boolean);
   for (const query of tries) {
-    const found = await searchCommons(query);
+    const found = await searchCoverCandidates(query);
     if (found.length) {
       const pick = found[0];
-      console.log(`  image ${image.marker}: ${pick.title} (${pick.licence})`);
+      console.log(`  image ${image.marker}: ${pick.title} (${pick.licence}, ${pick.provider})`);
       return {
         ...image,
         url: pick.url,
-        credit: `${pick.licence}, via Wikimedia Commons`,
+        credit: `${pick.licence}, via ${pick.provider}`,
         alt: image.alt ?? pick.title.replace(/^File:/, "").replace(/\.[a-z]+$/i, ""),
         resolved: true,
       };
     }
+    await sleep(350);
   }
-  console.warn(`  image ${image.marker}: no acceptable Commons result`);
+  console.warn(`  image ${image.marker}: no acceptable free image result`);
   return { ...image, resolved: false };
 }
 
@@ -755,8 +762,20 @@ async function resolveCover() {
     return cached;
   }
 
+  const queries = [
+    ...new Set(
+      [
+        spec.query,
+        spec.queryAlt,
+        ...(brief.images ?? []).map((image) => image.query),
+        ...(brief.images ?? []).map((image) => image.queryAlt),
+      ]
+        .map((value) => String(value ?? "").trim())
+        .filter(Boolean),
+    ),
+  ];
   const result = await pickCover({
-    queries: [spec.query, spec.queryAlt].filter(Boolean),
+    queries,
     context: {
       topic: brief.topic,
       promise: brief.promise,
@@ -772,6 +791,9 @@ async function resolveCover() {
           verdict.relevant ? "keep" : "drop"
         }${tokens}`,
       );
+    },
+    onSearchError: (query, error) => {
+      console.warn(`  cover search failed "${query}": ${String(error?.message ?? error).slice(0, 120)}`);
     },
   });
   if (result.source === "og") console.log("  cover: no candidate cleared 6/10, using /api/og");
@@ -1055,12 +1077,38 @@ const claimLines = claims
 // The citation auditor judges each sentence against the verbatim quote, not the
 // shorter claim summary. Writers that only see the summary overreach, then the
 // audit flags them and the fix pass guesses. Show the quote alongside the summary.
-const groundedClaimLines = claims
-  .map((c, i) => {
-    const quote = String(c.quote ?? "").replace(/\s+/g, " ").trim().slice(0, 260);
-    return `[${i + 1}] (${c.confidence}, ${c.sourceKind}) ${c.claim}${quote ? `\n    verbatim quote: "${quote}"` : ""}`;
-  })
-  .join("\n");
+const groundedClaimLineList = claims.map((c, i) => {
+  const quote = String(c.quote ?? "").replace(/\s+/g, " ").trim().slice(0, 260);
+  return `[${i + 1}] (${c.confidence}, ${c.sourceKind}) ${c.claim}${quote ? `\n    verbatim quote: "${quote}"` : ""}`;
+});
+const groundedClaimLines = groundedClaimLineList.join("\n");
+
+/**
+ * Revision prompts only need the claims the article already cites (plus every
+ * flagged citation and a small reserve so a rewrite can substitute a claim).
+ * Sending all 40-60 grounded claims made the revise prompt ~7.7k tokens, which
+ * left no room for the 2k-token JSON answer on Groq's 8k TPM free tier.
+ */
+function groundedClaimsFor(markdown, extraNumbers = []) {
+  const cited = new Set(citationNumbers(String(markdown ?? "")));
+  for (const n of extraNumbers) if (Number.isInteger(n)) cited.add(n);
+  const picked = [];
+  for (let i = 0; i < groundedClaimLineList.length; i += 1) {
+    if (cited.has(i + 1)) picked.push(groundedClaimLineList[i]);
+  }
+  if (picked.length < 14) {
+    for (let i = 0; i < Math.min(14, groundedClaimLineList.length); i += 1) {
+      if (!picked.includes(groundedClaimLineList[i])) picked.push(groundedClaimLineList[i]);
+    }
+  }
+  return picked.join("\n");
+}
+
+function flaggedCitationNumbers(lines) {
+  return (lines ?? [])
+    .map((line) => Number(String(line).match(/^\[(\d+)\]/)?.[1]))
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
 
 mkdirSync(outDir, { recursive: true });
 const evidencePath = join(outDir, `${brief.id}.evidence.md`);
@@ -1198,7 +1246,16 @@ const cover = await resolveCover();
 // The reader skin follows the cover's dominant colour. A decode failure is not
 // fatal: the page falls back to the slug skin and the pack records null.
 let coverColor = loadCheckpoint("cover-color");
-if (!coverColor && cover.url) {
+if (cover.url?.startsWith("/api/og")) {
+  // Generated cards carry their own per-article accent (`color=` param, or a
+  // title hash for legacy URLs). Never decode them and never hardcode lime:
+  // the stored cover_color must match what /api/og actually paints.
+  coverColor =
+    ogCoverAccent(cover) ??
+    accentForSeed(`${brief.topic}|${brief.voice?.eyebrow ?? authorUsername}`);
+  saveCheckpoint("cover-color", coverColor);
+  console.log(`  cover colour: ${coverColor} (generated card accent)`);
+} else if (!coverColor && cover.url) {
   try {
     coverColor = await coverColorFromUrl(cover.url);
     if (coverColor) {
@@ -1209,9 +1266,6 @@ if (!coverColor && cover.url) {
     console.warn(`  cover colour skipped: ${error.message}`);
   }
 }
-// The generated card is ink + lime, so its dominant colour is known without a
-// decode; this keeps an /api/og cover from losing the on-brand skin.
-if (!coverColor && cover.url?.startsWith("/api/og")) coverColor = "#c8f169";
 const imageMarkers = resolvedImages.filter((i) => i.resolved).map((i) => `[[IMAGE:${i.marker}]]`).join(", ");
 
 // ------------------------------------------------------------------ stage 5
@@ -1678,7 +1732,7 @@ Failed citation pairs (fix or remove the citation; do not invent a new claim):
 ${citationAudit.flaggedSentences?.length ? citationAudit.flaggedSentences.map((line) => `- ${line}`).join("\n") : "- none"}
 
 Claims you may use (the verbatim quote is the limit of what each claim supports):
-${groundedClaimLines}
+${groundedClaimsFor(draft.markdown, flaggedCitationNumbers(citationAudit.flaggedSentences))}
 
 Return JSON with title, dek, markdown.`,
     schema: {
@@ -1755,7 +1809,7 @@ Fixed editorial design (do not change the minutes or pass names):
 ${JSON.stringify(brief.editorialDesign ?? null, null, 2)}
 
 Claims you may use (the verbatim quote is the limit of what each claim supports):
-${groundedClaimLines}
+${groundedClaimsFor(finalDraft.markdown, flaggedCitationNumbers(flagged))}
 
 Full article to expand and fix:
 ${finalDraft.markdown}
@@ -1801,7 +1855,7 @@ Failed citation pairs (must all be fixed):
 ${flagged.map((line) => `- ${line}`).join("\n")}
 
 Claims you may cite (the verbatim quote is the limit of what each claim supports):
-${groundedClaimLines}
+${groundedClaimsFor(finalDraft.markdown, flaggedCitationNumbers(flagged))}
 
 Return JSON with title, dek, markdown.`,
         schema: {

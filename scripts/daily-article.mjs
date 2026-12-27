@@ -8,15 +8,26 @@
 //   ... --attempts 2    topics to try if a run fails or is not publishable
 //
 // Picks the next seeded topic for the author, fetches free sources (Wikipedia +
-// OpenAlex abstracts) and pre-resolves two Commons images, asks Groq for the
-// grounded brief, runs scripts/tanya-article.mjs with --provider groq, verifies
-// the pack gates, and schedules the pack on remote D1 for the author's IST slot.
-// The already-deployed Cloudflare cron flips due scheduled rows to published.
+// OpenAlex abstracts) and pre-resolves two free images, drafts the grounded
+// brief (Gemini primary, Groq fallback), runs scripts/tanya-article.mjs with the
+// same provider chain, verifies the pack gates, and inserts the pack on remote
+// D1 for the author's IST slot. The already-deployed Cloudflare cron flips due
+// scheduled rows to published (IndexNow, follower notifications, revalidation).
+//
+// Slot planning (run every 30 min from GitHub Actions or locally):
+// - Missed slot within --catchup-hours (latest first) is caught up and goes
+//   live ~3 minutes after insert through the same scheduled path.
+// - The next slot is pre-generated once it is within --pregen-minutes.
+// - Nothing to do exits 0 without touching any model.
+//
+// Seed state lives in remote D1 `site_settings` (`daily_article_state`) so a
+// fresh GitHub Actions checkout does not restart the topic rotation at seed 0.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { searchCommons } from "../src/lib/cover-picker.ts";
+import { candidateSlots, findTargetSlot } from "../src/lib/daily-schedule.ts";
+import { searchCoverCandidates } from "../src/lib/cover-picker.ts";
 import { AUTHOR_SEEDS } from "./daily-topics.mjs";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -119,13 +130,32 @@ const seeds = AUTHOR_SEEDS[username];
 const dryBrief = args.includes("--dry-brief");
 const force = args.includes("--force");
 const attempts = Math.max(1, Number(arg("--attempts", "2")) || 2);
+const catchupHours = Math.max(0, Number(arg("--catchup-hours", "36")) || 36);
+const pregenMinutes = Math.max(0, Number(arg("--pregen-minutes", "90")) || 90);
+const requestedProvider = String(arg("--provider", process.env.ARTICLE_PROVIDER || "auto")).toLowerCase();
 
 loadDevVars();
+const GEMINI_KEY = process.env.GEMINI_API_KEY;
 const GROQ_KEY = process.env.GROQ_API_KEY;
-if (!GROQ_KEY) {
-  console.error("GROQ_API_KEY missing (.dev.vars or environment)");
+// Provider chain: Gemini primary (higher free-tier TPM, can finish a full
+// article), Groq backup on the next attempt. `--provider groq` or `gemini`
+// pins one provider for debugging.
+const PROVIDER_CHAIN = (() => {
+  if (requestedProvider === "gemini") return GEMINI_KEY ? ["gemini"] : [];
+  if (requestedProvider === "groq") return GROQ_KEY ? ["groq"] : [];
+  const chain = [];
+  if (GEMINI_KEY) chain.push("gemini");
+  if (GROQ_KEY) chain.push("groq");
+  return chain;
+})();
+if (!PROVIDER_CHAIN.length) {
+  console.error(
+    `No usable AI key for provider="${requestedProvider}". Set GEMINI_API_KEY (preferred) or GROQ_API_KEY in .dev.vars / environment.`,
+  );
   process.exit(1);
 }
+const D1_STATE_KEY = "daily_article_state";
+const MINUTE_MS = 60 * 1000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let logFile = null;
@@ -147,27 +177,24 @@ function initLog(slotTag) {
   return logFile;
 }
 
-// ------------------------------------------------------------------ slots
-const IST_MS = 5.5 * 3600 * 1000;
-function pickSlot(now = new Date()) {
-  const istNow = new Date(now.getTime() + IST_MS);
-  for (let addDays = 0; addDays < 4; addDays += 1) {
-    const y = istNow.getUTCFullYear();
-    const m = istNow.getUTCMonth();
-    const d = istNow.getUTCDate() + addDays;
-    // IST wall-clock slot hour converted to UTC: IST = UTC + 5:30.
-    const utc = new Date(Date.UTC(y, m, d, author.slotHourIST, 0, 0) - IST_MS);
-    if (utc.getTime() > now.getTime() + 20 * 60 * 1000) {
-      const ist = new Date(utc.getTime() + IST_MS);
-      const dateIST = ist.toISOString().slice(0, 10);
-      return { iso: utc.toISOString(), dateIST };
-    }
-  }
-  throw new Error("could not compute a future slot");
-}
+// Slot planning (catch-up + pre-generation) lives in src/lib/daily-schedule.ts
+// so the rules are unit-tested without D1; this script only supplies the rows.
 
 // ------------------------------------------------------------------ state
 function loadState() {
+  try {
+    const rows = d1Query(
+      `SELECT value FROM site_settings WHERE key = ${sqlStr(D1_STATE_KEY)} LIMIT 1`,
+    );
+    if (rows.length && rows[0].value) {
+      const remote = JSON.parse(rows[0].value);
+      if (remote && typeof remote === "object") return remote;
+    }
+  } catch (error) {
+    log(
+      `state: D1 read unavailable (${String(error?.message ?? error).slice(0, 160)}); using local .cache/daily/state.json`,
+    );
+  }
   try {
     return JSON.parse(readFileSync(STATE_FILE, "utf8"));
   } catch {
@@ -177,6 +204,16 @@ function loadState() {
 function saveState(state) {
   mkdirSync(dirname(STATE_FILE), { recursive: true });
   writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), "utf8");
+  try {
+    const json = JSON.stringify(state);
+    d1Query(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES (${sqlStr(D1_STATE_KEY)}, ${sqlStr(
+        json,
+      )}, ${sqlStr(new Date().toISOString())}) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    );
+  } catch (error) {
+    log(`WARN: could not persist pipeline state to D1: ${String(error?.message ?? error).slice(0, 200)}`);
+  }
 }
 function pickSeed(state) {
   const entry = (state[username] ??= { cursor: 0, used: [], lastSlot: null });
@@ -526,7 +563,21 @@ const BRIEF_SCHEMA = {
   required: ["topic", "angle", "promise", "disclosure", "mustInclude", "avoid", "imageBriefs"],
 };
 
-async function groqBrief(seed, sources, digest) {
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+/** Gemini's responseSchema rejects JSON-Schema keywords Groq needs, so strip them. */
+function withoutAdditionalProperties(node) {
+  if (Array.isArray(node)) return node.map(withoutAdditionalProperties);
+  if (!node || typeof node !== "object") return node;
+  const out = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "additionalProperties") continue;
+    out[key] = withoutAdditionalProperties(value);
+  }
+  return out;
+}
+
+function briefPrompt(seed, digest) {
   const system = `You are the planning editor for BlackStudy. You write concise briefs for a daily article written by ${author.voice.name}. ${author.voice.bio} Voice: ${author.voice.tone}. You use only the supplied sources. Return strict JSON only.`;
   const user = `Topic seed: ${seed.topic}
 Source search query: ${seed.q}
@@ -546,6 +597,81 @@ Write the article brief:
 - avoid: 5 specific mistakes or unsupported claims to avoid; always include fabricated personal anecdotes, guaranteed marks/scores/ranks, and claims without a source.
 - imageBriefs: exactly 2 entries. marker is a unique kebab-case id; query and queryAlt are 2-4 word Wikimedia Commons image search phrases that should find a relevant diagram/photo; role is "prove", "explain" or "show"; alt is descriptive and <= 125 chars; caption is one sentence without credit text.
 Do not promise medical, legal, financial or guaranteed-result advice.`;
+  return { system, user };
+}
+
+async function geminiBrief(seed, digest) {
+  const { system, user } = briefPrompt(seed, digest);
+  const explicitModel = arg("--brief-model", null);
+  const models = [
+    ...new Set([explicitModel, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"].filter(Boolean)),
+  ];
+  let lastError = null;
+  for (const model of models) {
+    const body = {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: {
+        temperature: 0.45,
+        maxOutputTokens: 4096,
+        responseMimeType: "application/json",
+        responseSchema: withoutAdditionalProperties(BRIEF_SCHEMA),
+      },
+    };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const started = Date.now();
+      try {
+        const response = await fetch(`${GEMINI_BASE}/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "x-goog-api-key": GEMINI_KEY, "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(120_000),
+        });
+        const text = await response.text();
+        if (response.ok) {
+          const json = JSON.parse(text);
+          const candidate = json.candidates?.[0];
+          const raw = (candidate?.content?.parts ?? [])
+            .filter((part) => part.thought !== true)
+            .map((part) => part.text)
+            .filter(Boolean)
+            .join("");
+          let parsed;
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            throw new Error(`brief non-JSON: ${raw.slice(0, 160)}`);
+          }
+          log(
+            `brief ok gemini ${model} ${(Date.now() - started) / 1000}s tokens=${
+              json.usageMetadata?.totalTokenCount ?? "?"
+            }`,
+          );
+          return parsed;
+        }
+        lastError = new Error(`brief gemini ${model} HTTP ${response.status}: ${text.slice(0, 250)}`);
+        if (response.status === 429 || response.status >= 500) {
+          const retryAfter = Number(response.headers.get("retry-after"));
+          const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 5000 * (attempt + 1);
+          if (attempt < 2) {
+            log(`brief gemini ${response.status}; waiting ${(wait / 1000).toFixed(1)}s`);
+            await sleep(Math.min(30_000, wait));
+            continue;
+          }
+        }
+        break;
+      } catch (error) {
+        lastError = error;
+        log(`brief gemini attempt ${attempt + 1} failed: ${String(error?.message ?? error).slice(0, 200)}`);
+        if (attempt < 2) await sleep(4000 * (attempt + 1));
+      }
+    }
+  }
+  throw lastError ?? new Error("gemini brief failed");
+}
+
+async function groqBrief(seed, digest) {
+  const { system, user } = briefPrompt(seed, digest);
   const body = {
     model: arg("--brief-model", "openai/gpt-oss-20b"),
     messages: [
@@ -623,6 +749,24 @@ Do not promise medical, legal, financial or guaranteed-result advice.`;
   throw lastError ?? new Error("brief generation failed");
 }
 
+/**
+ * Draft the brief with the first provider that answers. The order follows the
+ * same chain as the article pipeline: Gemini first, Groq as backup.
+ */
+async function generateBrief(seed, digest) {
+  let lastError = null;
+  for (const candidate of PROVIDER_CHAIN) {
+    try {
+      if (candidate === "gemini") return { raw: await geminiBrief(seed, digest), provider: "gemini" };
+      return { raw: await groqBrief(seed, digest), provider: "groq" };
+    } catch (error) {
+      lastError = error;
+      log(`brief provider ${candidate} failed: ${String(error?.message ?? error).slice(0, 240)}`);
+    }
+  }
+  throw lastError ?? new Error("brief generation failed");
+}
+
 // ------------------------------------------------------------------ images
 const COMMON_IMAGES = [
   "open book",
@@ -666,7 +810,7 @@ async function resolveBriefImages(imageBriefs, seed) {
     let pickedQuery = null;
     for (const query of [...new Set(queries)]) {
       try {
-        const candidates = await searchCommons(query);
+        const candidates = await searchCoverCandidates(query);
         for (const candidate of candidates) {
           if (!usedUrls.has(candidate.url)) {
             picked = candidate;
@@ -693,7 +837,7 @@ async function resolveBriefImages(imageBriefs, seed) {
       alt: String(spec.alt ?? picked.title.replace(/^File:/, "")).slice(0, 125),
       caption: spec.caption ?? "",
       url: picked.url,
-      credit: `${picked.licence}, via Wikimedia Commons`,
+      credit: `${picked.licence}, via ${picked.provider}`,
       sourcePage: picked.page,
       page: picked.page,
       licence: picked.licence,
@@ -720,7 +864,8 @@ async function buildBrief(seed, slot) {
   if (sources.length < 3) {
     throw new Error(`only ${sources.length} usable source(s) found for ${seed.id}`);
   }
-  const raw = await groqBrief(seed, sources, digest);
+  const { raw, provider: briefProvider } = await generateBrief(seed, digest);
+  log(`brief drafted by ${briefProvider}`);
   const topic = String(raw.topic ?? seed.topic).slice(0, 180);
   const mustInclude = (Array.isArray(raw.mustInclude) ? raw.mustInclude : [])
     .map(String)
@@ -777,7 +922,7 @@ async function buildBrief(seed, slot) {
 }
 
 // ------------------------------------------------------------------ pipeline
-function runPipeline(briefPath) {
+function runPipeline(briefPath, provider) {
   mkdirSync(ARTICLES_DIR, { recursive: true });
   // A previous failed run with the same brief id leaves draft/revised
   // checkpoints behind. Regenerate them from the cached claims so a retry
@@ -787,7 +932,7 @@ function runPipeline(briefPath) {
     rmSync(join(ARTICLES_DIR, `${briefId}.${name}.json`), { force: true });
   }
   const started = Date.now();
-  log(`running article pipeline for ${briefPath}`);
+  log(`running article pipeline for ${briefPath} (provider=${provider})`);
   const result = spawnSync(
     process.execPath,
     [
@@ -795,7 +940,7 @@ function runPipeline(briefPath) {
       "--brief",
       briefPath,
       "--provider",
-      "groq",
+      provider,
       "--author",
       username,
       "--out",
@@ -879,42 +1024,46 @@ function d1Query(sql) {
 function sqlStr(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
-function slotAlreadyFilled(slotIso) {
-  const t = Date.parse(slotIso);
-  const lo = new Date(t - 30 * 60 * 1000).toISOString();
-  const hi = new Date(t + 45 * 60 * 1000).toISOString();
-  const rows = d1Query(
+function filledRowsForWindow(now, hourIST, lookbackHours, lookaheadMinutes) {
+  const slots = candidateSlots(now, hourIST, lookbackHours, lookaheadMinutes);
+  if (!slots.length) return [];
+  const lo = new Date(Date.parse(slots[0].iso) - 30 * MINUTE_MS).toISOString();
+  const hi = new Date(Date.parse(slots[slots.length - 1].iso) + 45 * MINUTE_MS).toISOString();
+  return d1Query(
     `SELECT id, slug, status, scheduled_for, published_at FROM articles WHERE author_id = (SELECT id FROM users WHERE username = ${sqlStr(
       username,
     )}) AND ((scheduled_for IS NOT NULL AND scheduled_for >= ${sqlStr(lo)} AND scheduled_for <= ${sqlStr(
       hi,
-    )}) OR (published_at IS NOT NULL AND published_at >= ${sqlStr(lo)} AND published_at <= ${sqlStr(hi)})) LIMIT 5`,
+    )}) OR (published_at IS NOT NULL AND published_at >= ${sqlStr(lo)} AND published_at <= ${sqlStr(
+      hi,
+    )})) ORDER BY COALESCE(scheduled_for, published_at) LIMIT 20`,
   );
-  return rows;
 }
 
-function schedulePack(pack, packPath, slotIso) {
+function schedulePack(pack, packPath, slotIso, allowPast = false) {
   const existing = d1Query(`SELECT id, status FROM articles WHERE slug = ${sqlStr(pack.slug)} LIMIT 3`);
   if (existing.length) {
     throw new Error(`slug "${pack.slug}" already exists in production (${existing[0].status}); refusing to overwrite`);
   }
   const sqlPath = join(ROOT, ".cache", "publish", `${pack.slug}.sql`);
-  const convert = spawnSync(
-    process.execPath,
-    [
-      join(ROOT, "scripts", "pack-to-sql.mjs"),
-      packPath,
-      "--status",
-      "scheduled",
-      "--at",
-      slotIso,
-      "--base-url",
-      PROD_BASE,
-      "--out",
-      sqlPath,
-    ],
-    { cwd: ROOT, encoding: "utf8", env: process.env },
-  );
+  const convertArgs = [
+    join(ROOT, "scripts", "pack-to-sql.mjs"),
+    packPath,
+    "--status",
+    "scheduled",
+    "--at",
+    slotIso,
+    "--base-url",
+    PROD_BASE,
+    "--out",
+    sqlPath,
+  ];
+  if (allowPast && Date.parse(slotIso) < Date.now() + 60_000) convertArgs.push("--allow-past");
+  const convert = spawnSync(process.execPath, convertArgs, {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: process.env,
+  });
   if (convert.status !== 0) {
     throw new Error(`pack-to-sql failed: ${(convert.stderr || convert.stdout || "").slice(0, 500)}`);
   }
@@ -933,57 +1082,99 @@ function schedulePack(pack, packPath, slotIso) {
   if (row.status !== "scheduled" || Date.parse(row.scheduled_for) !== Date.parse(slotIso)) {
     throw new Error(`unexpected row after insert: ${JSON.stringify(row)}`);
   }
-  log(`scheduled ${row.slug} id=${row.id} for ${slotIso} (status=${row.status})`);
+  log(`scheduled ${row.slug} id=${row.id} for ${slotIso} (status=${row.status}; due cron flips it to published)`);
   return row;
 }
 
 // ------------------------------------------------------------------ main
 async function main() {
-  const state = loadState();
   const now = new Date();
-  const slot = pickSlot(now);
-  initLog(slot.iso);
-  log(`author=${username} now=${now.toISOString()} slot=${slot.iso} (IST date ${slot.dateIST})`);
-  log(`production target: ${PROD_BASE} article insertion only; no Worker/Pages deploy`);
-
-  if (!dryBrief && !force) {
-    const filled = slotAlreadyFilled(slot.iso);
-    if (filled.length) {
-      log(`slot already has an article (${filled[0].slug}, ${filled[0].status}); skipping. Use --force to override.`);
-      return 0;
-    }
+  const state = loadState();
+  let rows = [];
+  try {
+    rows = filledRowsForWindow(now, author.slotHourIST, catchupHours, pregenMinutes);
+  } catch (error) {
+    initLog("slot-read-failed");
+    log(`FAILED: could not read production slot state: ${String(error?.message ?? error).slice(0, 500)}`);
+    return 1;
   }
+  const coveredSlots = Array.isArray(state[username]?.coveredSlots)
+    ? state[username].coveredSlots
+    : [];
+  const target = findTargetSlot({
+    now,
+    hourIST: author.slotHourIST,
+    rows,
+    coveredSlots,
+    catchupHours,
+    pregenMinutes,
+    force,
+  });
+  initLog(target?.iso ?? "skip");
+  if (!target) {
+    log(
+      `author=${username} now=${now.toISOString()} — no empty slot in [-${catchupHours}h, +${pregenMinutes}m]; nothing to do.`,
+    );
+    return 0;
+  }
+  // A pre-generated row keeps the slot time as scheduled_for. A catch-up row
+  // (or a run that overran its slot) is inserted ~3 minutes ahead so the
+  // deployed Cloudflare cron flips it to published on its next 5-min tick with
+  // the normal IndexNow / notifications / revalidation side effects; its
+  // nominal slot is recorded in D1 state `coveredSlots` so the same missed slot
+  // is never caught up twice.
+  log(
+    `author=${username} now=${now.toISOString()} nominal-slot=${target.iso} (IST date ${target.dateIST}) mode=${
+      target.mode
+    }${target.forced ? " forced" : ""} provider-chain=${PROVIDER_CHAIN.join(">")}`,
+  );
+  log(`production target: ${PROD_BASE} article insertion only; no Worker/Pages deploy`);
 
   let lastError = null;
   for (let round = 1; round <= attempts; round += 1) {
+    const provider = PROVIDER_CHAIN[(round - 1) % PROVIDER_CHAIN.length];
     const seed = pickSeed(state);
     try {
-      log(`--- attempt ${round}/${attempts} ---`);
-      const { brief, briefPath } = await buildBrief(seed, slot);
+      log(`--- attempt ${round}/${attempts} provider=${provider} seed=${seed.id} ---`);
+      const { brief, briefPath } = await buildBrief(seed, target);
       if (dryBrief) {
         log(`dry-brief complete: ${briefPath} (state not advanced)`);
         return 0;
       }
-      const packPath = runPipeline(briefPath);
+      const packPath = runPipeline(briefPath, provider);
       const pack = validatePack(packPath);
       log(
-        `pack ok: ${pack.title} | ${pack.gates?.wordCount} words | ${pack.gates?.images} images | ${pack.gates?.citations} citations | cover=${pack.coverImageUrl} | publishable=${pack.publishable}`,
+        `pack ok: ${pack.title} | ${pack.gates?.wordCount} words | ${pack.gates?.images} images | ${pack.gates?.citations} citations | cover=${pack.coverImageUrl} | colour=${pack.coverColor ?? "auto"} | publishable=${pack.publishable}`,
       );
-      const row = schedulePack(pack, packPath, slot.iso);
+      // Keep the slot time only when the row is still comfortably in the
+      // future; a catch-up or an overrun goes live ~3 minutes from now.
+      const keepSlotTime = target.mode === "scheduled" && Date.parse(target.iso) > Date.now() + 90_000;
+      const publishAt = keepSlotTime ? target.iso : new Date(Date.now() + 3 * MINUTE_MS).toISOString();
+      const row = schedulePack(pack, packPath, publishAt, false);
       const entry = (state[username] ??= { cursor: 0, used: [], lastSlot: null });
-      entry.lastSlot = slot.iso;
+      entry.lastSlot = target.iso;
+      entry.coveredSlots = [
+        ...new Set([...(Array.isArray(entry.coveredSlots) ? entry.coveredSlots : []), target.iso]),
+      ].slice(-20);
       entry.lastSuccess = {
         at: new Date().toISOString(),
-        slot: slot.iso,
+        slot: target.iso,
+        publishAt,
+        mode: target.mode,
+        provider,
         seed: seed.id,
         brief: briefPath,
         pack: packPath,
         slug: pack.slug,
         id: row.id,
         title: pack.title,
+        coverImageUrl: pack.coverImageUrl,
+        coverColor: pack.coverColor ?? null,
       };
       saveState(state);
-      log(`DONE slug=${pack.slug} live-at=${slot.iso} (Cloudflare cron flips due scheduled rows every 5 min)`);
+      log(
+        `DONE slug=${pack.slug} nominal-slot=${target.iso} publish-at=${publishAt} mode=${target.mode} provider=${provider} (Cloudflare cron flips due scheduled rows every 5 min)`,
+      );
       return 0;
     } catch (error) {
       lastError = error;

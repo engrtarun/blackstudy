@@ -77,6 +77,7 @@ function FeaturedLeadCard({
     themeHex: article.themeHex,
     accentHex: article.accentHex,
     coverColor: article.coverColor,
+    coverImageUrl: article.coverImageUrl,
     seed: article.slug,
   });
 

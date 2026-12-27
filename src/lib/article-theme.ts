@@ -18,6 +18,7 @@ import {
   normaliseHex,
   rgbToHsl,
 } from "./article-color";
+import { accentForSeed, ogAccentForUrl } from "./cover-accent";
 
 export const ARTICLE_THEMES = [
   "auto",
@@ -123,6 +124,8 @@ export type ArticleSkinInput = {
   themeHex?: string | null;
   accentHex?: string | null;
   coverColor?: string | null;
+  /** Cover URL. `/api/og` cards render a per-article accent derived from it. */
+  coverImageUrl?: string | null;
   /** Slug, so the no-cover fallback is stable. */
   seed: string;
 };
@@ -210,9 +213,20 @@ function resolveWordmarkColors(background: string, hueSourceHex: string, accentH
 }
 
 export function resolveArticleSkin(input: ArticleSkinInput): ArticleSkin {
-  const coverColor = normaliseHex(input.coverColor);
+  // Generated `/api/og` cards name their accent in the URL (or hash their
+  // title). The URL wins over `cover_color` so legacy rows stored with the old
+  // shared lime skin pick up their own card tint without a DB backfill.
+  const ogAccent = ogAccentForUrl(input.coverImageUrl);
   const themeHex = normaliseHex(input.themeHex);
   const accentHex = normaliseHex(input.accentHex);
+
+  // A neutral/greyscale cover photo cannot tint a page on its own, so borrow the
+  // deterministic seed accent instead of giving every black-and-white photo lime.
+  let coverColor = ogAccent ?? normaliseHex(input.coverColor);
+  if (coverColor) {
+    const rgb = hexToRgb(coverColor);
+    if (rgb && rgbToHsl(rgb).s < 0.1) coverColor = accentForSeed(input.seed);
+  }
 
   let theme: ArticleTheme = isArticleTheme(input.theme) ? input.theme : "auto";
   let accent: ArticleAccent = isArticleAccent(input.accent) ? input.accent : "auto";
