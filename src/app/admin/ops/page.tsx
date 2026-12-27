@@ -15,7 +15,9 @@ import {
   Zap,
 } from "lucide-react";
 import { getAdminPlatformCounts, listRecentAdminUsers } from "@/db/admin-ops-queries";
+import { getDailyPipelineStatus } from "@/db/daily-pipeline-queries";
 import { getEnv } from "@/db";
+import { formatIstDateTime } from "@/lib/article-schedule";
 import { getSiteSettings } from "@/db/site-queries";
 import { getCloudflareSnapshot } from "@/lib/cloudflare-api";
 import { analyticsSourceStatuses, readSiteAnalytics, type AnalyticsRow } from "@/lib/site-analytics";
@@ -187,12 +189,13 @@ export default async function AdminOpsPage({
   const error = typeof sp.error === "string" ? sp.error : "";
   const count = typeof sp.count === "string" ? Number(sp.count) : null;
 
-  const [snapshot, counts, recentUsers, settings, sourceStatuses] = await Promise.all([
+  const [snapshot, counts, recentUsers, settings, sourceStatuses, dailyPipeline] = await Promise.all([
     getCloudflareSnapshot(),
     getAdminPlatformCounts(),
     listRecentAdminUsers(),
     getSiteSettings(),
     analyticsSourceStatuses(),
+    getDailyPipelineStatus(),
   ]);
   const [env, analytics] = await Promise.all([
     getEnv(),
@@ -656,6 +659,121 @@ export default async function AdminOpsPage({
             </table>
           </div>
         ) : null}
+      </section>
+
+      {/* Daily articles ------------------------------------------------------ */}
+      <section id="daily-articles" className="scroll-mt-24 space-y-4">
+        <div className="border-b border-line pb-3">
+          <h2 className="font-serif text-2xl text-paper">Daily articles</h2>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
+            GitHub Actions runs the Tanya (08:00 IST) and Tarun (20:00 IST) slots against remote D1.
+            Missed slots are caught up and every article carries a cover so cards stay distinct.
+            State lives in <code className="text-paper">site_settings.daily_article_state</code>.
+          </p>
+        </div>
+        {dailyPipeline.stateUpdatedAt ? (
+          <p className="text-xs text-muted">
+            Pipeline state updated {formatRelativeTime(dailyPipeline.stateUpdatedAt)}. Scheduled rows
+            are flipped to published by the Cloudflare cron every 5 minutes.
+          </p>
+        ) : (
+          <AdminNotice tone="warning" title="No pipeline state in D1 yet">
+            The first successful GitHub Actions run writes{" "}
+            <code className="text-paper">daily_article_state</code> after inserting an article.
+          </AdminNotice>
+        )}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {dailyPipeline.authors.map((author) => {
+            const success = author.lastSuccess;
+            const next = author.scheduled[0] ?? null;
+            return (
+              <AdminPanel
+                key={author.username}
+                title={
+                  <span className="flex flex-wrap items-baseline gap-2">
+                    {author.name ?? author.username}
+                    <span className="font-mono text-[0.7rem] font-normal text-muted">
+                      @{author.username}
+                    </span>
+                  </span>
+                }
+                description={
+                  author.lastSlot
+                    ? `Last covered slot ${formatIstDateTime(author.lastSlot) ?? author.lastSlot} · seed cursor ${author.cursor} · ${author.usedCount} topics used`
+                    : "No slot recorded yet."
+                }
+              >
+                <dl className="space-y-3 text-xs leading-5">
+                  <div>
+                    <dt className="label text-muted">Last success</dt>
+                    <dd className="mt-1 text-paper">
+                      {success?.slug ? (
+                        <Link href={`/articles/${success.slug}`} className="hover:text-lime">
+                          {success.title ?? success.slug}
+                        </Link>
+                      ) : (
+                        <span className="text-muted">No successful run recorded in D1 state.</span>
+                      )}
+                      {success?.at ? (
+                        <span className="ml-2 text-muted">
+                          {formatRelativeTime(success.at)}
+                          {success.provider ? ` · ${success.provider}` : ""}
+                          {success.mode ? ` · ${success.mode}` : ""}
+                          {success.coverColor ? ` · ${success.coverColor}` : ""}
+                        </span>
+                      ) : null}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="label text-muted">Next scheduled</dt>
+                    <dd className="mt-1 text-paper">
+                      {next ? (
+                        <>
+                          <span className="font-mono text-[0.7rem] text-lime">
+                            {formatIstDateTime(next.scheduledFor) ?? next.scheduledFor}
+                          </span>{" "}
+                          <span>{next.title}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted">
+                          Nothing queued; the next run pre-generates the slot within 90 minutes of
+                          publish time.
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  {author.recent.length > 0 ? (
+                    <div>
+                      <dt className="label text-muted">Recently published</dt>
+                      <dd className="mt-1">
+                        <ul className="space-y-1">
+                          {author.recent.map((row) => (
+                            <li key={row.id} className="flex items-baseline gap-2">
+                              <span
+                                aria-hidden
+                                className="inline-block size-2 shrink-0 rounded-full border border-line"
+                                style={{ backgroundColor: row.coverColor ?? undefined }}
+                              />
+                              <Link
+                                href={`/articles/${row.slug}`}
+                                className="truncate text-paper hover:text-lime"
+                              >
+                                {row.title}
+                              </Link>
+                              <span className="ml-auto shrink-0 text-[0.7rem] text-muted">
+                                {row.publishedAt ? formatRelativeTime(row.publishedAt) : ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </AdminPanel>
+            );
+          })}
+        </div>
       </section>
 
       {/* Storage + data ------------------------------------------------------ */}

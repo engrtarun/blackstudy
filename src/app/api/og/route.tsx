@@ -1,4 +1,9 @@
 import { ImageResponse } from "next/og";
+import {
+  accentForSeed,
+  normaliseCoverAccent,
+  ogBackgroundForAccent,
+} from "@/lib/cover-accent";
 
 function clampText(raw: string | null, fallback: string, maxLen: number): string {
   const cleaned = (raw ?? "").replace(/[\r\n\t]+/g, " ").trim();
@@ -7,8 +12,11 @@ function clampText(raw: string | null, fallback: string, maxLen: number): string
 }
 
 /**
- * Dynamic PNG Open Graph card rendered in BlackStudy's Ink × Ivory × Acid Lime
- * palette without external font fetches so CSP and Edge/Worker constraints stay clean.
+ * Dynamic PNG Open Graph card rendered in BlackStudy's ink palette with a
+ * per-article accent. `color=rrggbb` pins the accent (the article pipeline
+ * writes it and stores the same hex as `cover_color`); cards without it hash
+ * their title so every article still gets its own tint instead of the old
+ * shared lime.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -24,6 +32,8 @@ export async function GET(request: Request) {
   );
   const eyebrow = clampText(searchParams.get("eyebrow"), "BLACKSTUDY OPEN LIBRARY", 40).toUpperCase();
   const code = clampText(searchParams.get("code"), "", 24).toUpperCase();
+  const accent = normaliseCoverAccent(searchParams.get("color")) ?? accentForSeed(title);
+  const background = ogBackgroundForAccent(accent, 0.18);
 
   return new ImageResponse(
     (
@@ -34,13 +44,27 @@ export async function GET(request: Request) {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          backgroundColor: "#0B0D0C",
+          backgroundColor: background,
           color: "#F1F0E8",
           padding: "56px 64px",
           fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-          borderTop: "6px solid #C8F169",
+          borderTop: `6px solid ${accent}`,
+          position: "relative",
         }}
       >
+        <div
+          style={{
+            position: "absolute",
+            right: "-120px",
+            top: "-140px",
+            width: "460px",
+            height: "460px",
+            borderRadius: "9999px",
+            backgroundColor: accent,
+            opacity: 0.12,
+            display: "flex",
+          }}
+        />
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
             <div
@@ -48,14 +72,14 @@ export async function GET(request: Request) {
                 width: "14px",
                 height: "14px",
                 borderRadius: "9999px",
-                backgroundColor: "#C8F169",
+                backgroundColor: accent,
               }}
             />
             <span
               style={{
                 fontSize: "20px",
                 letterSpacing: "0.14em",
-                color: "#C8F169",
+                color: accent,
                 fontWeight: 600,
               }}
             >
@@ -68,7 +92,7 @@ export async function GET(request: Request) {
                 fontSize: "20px",
                 letterSpacing: "0.08em",
                 color: "#0B0D0C",
-                backgroundColor: "#C8F169",
+                backgroundColor: accent,
                 padding: "8px 16px",
                 borderRadius: "9999px",
                 fontWeight: 700,
@@ -95,7 +119,7 @@ export async function GET(request: Request) {
             style={{
               fontSize: "26px",
               lineHeight: 1.4,
-              color: "#989C96",
+              color: "#C9CBC5",
               fontWeight: 400,
             }}
           >
@@ -108,13 +132,13 @@ export async function GET(request: Request) {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            borderTop: "1px solid #262A27",
+            borderTop: "1px solid rgba(241, 240, 232, 0.16)",
             paddingTop: "24px",
             fontSize: "20px",
-            color: "#989C96",
+            color: "#C9CBC5",
           }}
         >
-          <span style={{ color: "#F1F0E8", fontWeight: 600 }}>BlackStudy</span>
+          <span style={{ color: accent, fontWeight: 700 }}>BlackStudy</span>
           <span>Free · Open Syllabus Index · No Login Required</span>
         </div>
       </div>
