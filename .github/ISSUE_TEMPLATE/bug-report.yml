@@ -1,7 +1,7 @@
 name: Bug report
 description: A page, link, filter, or form is broken or shows the wrong thing.
 title: "[Bug] "
-labels: ["type: bug", "needs triage"]
+labels: ["type/bug", "status/needs-triage"]
 body:
   - type: input
     id: page
