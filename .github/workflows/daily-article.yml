@@ -42,9 +42,8 @@ permissions:
   contents: read
   issues: write
 
-# One run at a time across schedule and manual dispatch: the two authors run
-# as a matrix inside a single run, and a manual force run must never overlap
-# a scheduled one while both write remote D1 state.
+# One run at a time across schedule and manual dispatch: a manual force run
+# must never overlap a scheduled one while both write remote D1 state.
 concurrency:
   group: daily-article
   cancel-in-progress: false
@@ -52,13 +51,20 @@ concurrency:
 jobs:
   article:
     name: article (${{ matrix.author }})
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.author == 'both' || inputs.author == matrix.author }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
     strategy:
       fail-fast: false
+      # Authors share the `site_settings.daily_article_state` row (read at the
+      # start, written at the end), so they must not run in parallel or one
+      # author's cursor/coveredSlots update would overwrite the other's.
+      max-parallel: 1
       matrix:
         author: [tanyagupta, EngrTarunDilwal]
+    env:
+      # workflow_dispatch `author` selects which matrix leg does real work; a
+      # schedule run leaves inputs empty, so every leg runs.
+      SELECTED_AUTHOR: ${{ inputs.author || 'both' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,6 +76,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run daily article pipeline
+        if: ${{ env.SELECTED_AUTHOR == 'both' || env.SELECTED_AUTHOR == matrix.author }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -88,7 +95,7 @@ jobs:
           bun scripts/daily-article.mjs "${args[@]}"
 
       - name: Write run summary
-        if: always()
+        if: always() && (env.SELECTED_AUTHOR == 'both' || env.SELECTED_AUTHOR == matrix.author)
         env:
           AUTHOR: ${{ matrix.author }}
         run: |
@@ -134,7 +141,7 @@ jobs:
           fi
 
       - name: Close failure issue after recovery
-        if: success()
+        if: success() && (env.SELECTED_AUTHOR == 'both' || env.SELECTED_AUTHOR == matrix.author)
         env:
           GH_TOKEN: ${{ github.token }}
           AUTHOR: ${{ matrix.author }}
