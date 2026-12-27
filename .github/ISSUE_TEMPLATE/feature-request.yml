@@ -1,7 +1,7 @@
 name: Feature request
 description: Propose a focused improvement to the library, design, or workflow.
 title: "[Feature] "
-labels: ["type: feature", "needs triage"]
+labels: ["type/feature", "status/needs-triage"]
 body:
   - type: textarea
     id: problem

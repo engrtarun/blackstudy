@@ -1,7 +1,7 @@
 name: Add a resource
 description: Suggest notes, a question paper, a video, or reference material for any course.
 title: "[Resource] "
-labels: ["content", "needs triage"]
+labels: ["type/support", "status/needs-triage"]
 body:
   - type: markdown
     attributes:

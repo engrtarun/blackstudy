@@ -70,8 +70,9 @@ AUDIT.local.md
 # Extracted website references (local scratch, not project content)
 /references/
 
-# Local OpenCode commands (machine-specific)
-/.opencode/
+# Local OpenCode files are machine-specific; the shared agent skill kit is committed
+/.opencode/*
+!/.opencode/skill/
 
 # Local UI-extraction scratch (screenshots, snapshots, helper skills)
 /blackstudy-home.html
@@ -81,3 +82,4 @@ AUDIT.local.md
 /scripts/mobile-hero-check.js
 /skills/page-layout-extractor/
 /skills/web-ui-extractor/
+.codegraph/

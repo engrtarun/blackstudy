@@ -1,7 +1,7 @@
 name: Course or subject suggestion
 description: Ask for a course, university, semester, or subject that is missing.
 title: "[Course] "
-labels: ["content", "course", "needs triage"]
+labels: ["type/feature", "type/docs", "status/needs-triage"]
 body:
   - type: markdown
     attributes:
