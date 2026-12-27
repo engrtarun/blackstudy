@@ -1281,7 +1281,10 @@ if (draft) {
   model: MODELS.strong,
   thinking: "high",
   temperature: 0.65,
-  maxOutputTokens: 14000,
+  // Gemini counts thought tokens inside maxOutputTokens; 14k truncated the
+  // draft on high thinking and pushed a whole run into the Groq fallback.
+  // All Gemini 3.x models allow 65,536 output tokens, so leave real headroom.
+  maxOutputTokens: 32000,
   system: `You are ${voiceName}, ${voiceBio} Voice: ${voiceTone}. You explain research in plain English.
 
 HARD GATES (checked mechanically; a miss rejects the draft):
@@ -1685,7 +1688,7 @@ if (savedRevision) {
     model: MODELS.strong,
     thinking: "medium",
     temperature: 0.5,
-    maxOutputTokens: 12000,
+    maxOutputTokens: 24000,
     timeoutMs: 180_000,
     system:
       `You revise ${voiceName}'s article. Fix every high-severity issue, every unsupported claim, and every mechanical gate failure. Keep the existing title and dek unless the brief's promise is factually wrong there; a revision is not a rebrand. Never invent a fact, number, study, quote or personal story; every cited sentence must stay inside the verbatim quote of the claim it cites.
@@ -1782,7 +1785,7 @@ if (revisionReady) {
       finalDraft = await callJson({
         label: "revise-expand",
         model: MODELS.strong,
-        maxOutputTokens: 12000,
+        maxOutputTokens: 24000,
         temperature: 0.45,
         timeoutMs: 180_000,
         system:
@@ -1838,7 +1841,7 @@ Return JSON with title, dek, markdown.`,
       finalDraft = await callJson({
         label: "revise-citations",
         model: MODELS.strong,
-        maxOutputTokens: 12000,
+        maxOutputTokens: 24000,
         temperature: 0.35,
         timeoutMs: 180_000,
         system:

@@ -67,8 +67,10 @@ export function ArticleEditorialCard({
       )}
       style={
         {
-          "--card-skin-bg": "var(--color-forest)",
-          "--card-skin-accent": skin.accent,
+          "--card-skin-bg": skin.background,
+          // The resolved hex (not the theme keyword): `auto` is not a valid CSS
+          // colour, so passing it left every card hairline transparent.
+          "--card-skin-accent": skin.accentColor,
         } as CSSProperties
       }
     >
@@ -76,7 +78,7 @@ export function ArticleEditorialCard({
       <span
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] opacity-75 transition-opacity group-hover:opacity-100"
-        style={{ backgroundColor: skin.accent }}
+        style={{ backgroundColor: skin.accentColor }}
       />
       <Link
         href={`/articles/${article.slug}`}
